@@ -61,7 +61,8 @@ export const loadersApi = {
 
 export const javaApi = {
   runtimes: (): Promise<JavaRuntime[]> => http.get("/api/v1/java/runtimes"),
-  scan: (): Promise<JavaScanResult> => http.post("/api/v1/java/scan"),
+  scan: (options: { deep?: boolean } = {}): Promise<JavaScanResult> =>
+    http.post("/api/v1/java/scan", options),
   recommend: (version: string): Promise<JavaRecommendation> =>
     http.get(`/api/v1/java/recommendations?version=${encodeURIComponent(version)}`),
   validate: (path: string): Promise<JavaRuntime> =>

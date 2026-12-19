@@ -1,3 +1,6 @@
-onlyBuiltDependencies:
-  - electron
-  - esbuild
+packages:
+  - "."
+
+allowBuilds:
+  "electron": true
+  "esbuild": true

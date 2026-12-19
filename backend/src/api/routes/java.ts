@@ -10,9 +10,14 @@ import {
   checkJavaCompatibility,
 } from "../../core/java/java-compatibility-engine.js";
 import { parseJavaVersion } from "../../core/java/java-version-parser.js";
+import { Events } from "../../websocket/events.js";
 
 const javaPathSchema = z.object({
   path: z.string().min(1).max(512),
+});
+
+const javaScanSchema = z.object({
+  deep: z.boolean().optional(),
 });
 
 export async function javaRoutes(app: FastifyInstance, c: AppContainer): Promise<void> {
@@ -21,9 +26,24 @@ export async function javaRoutes(app: FastifyInstance, c: AppContainer): Promise
     return ok(reply, await c.java.list());
   });
 
-  /** POST /api/v1/java/scan — force a fresh detection pass */
-  app.post("/api/v1/java/scan", async (_req, reply) => {
-    return ok(reply, await c.java.scan());
+  /**
+   * POST /api/v1/java/scan — force a fresh detection pass.
+   * Optional `{ "deep": true }` body or `?deep=true` walks every mounted
+   * drive (slow, bounded by a time budget) in addition to the fast sources.
+   */
+  app.post("/api/v1/java/scan", async (req, reply) => {
+    const query = (req.query ?? {}) as { deep?: string | boolean };
+    const queryDeep = query.deep === true || query.deep === "true" || query.deep === "1";
+    const rawBody = req.body;
+    const emptyBody =
+      rawBody === undefined ||
+      rawBody === null ||
+      (typeof rawBody === "object" && !Array.isArray(rawBody) && Object.keys(rawBody).length === 0);
+    const body = emptyBody ? {} : parseBody(javaScanSchema, rawBody);
+    const deep = body.deep === true || queryDeep;
+    const result = await c.java.scan({ deep });
+    c.bus.publish(Events.JAVA_SCAN_DONE, { count: result.runtimes.length, deep });
+    return ok(reply, result);
   });
 
   /**

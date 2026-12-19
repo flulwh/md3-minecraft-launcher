@@ -187,6 +187,29 @@ export interface JavaRuntime {
 export interface JavaScanResult {
   runtimes: JavaRuntime[];
   scannedAt: number;
+  stats?: JavaScanStats;
+}
+
+export interface JavaScanSourceCounts {
+  env: number;
+  path: number;
+  wellKnown: number;
+  registry: number;
+  managed: number;
+  deep: number;
+}
+
+export interface JavaScanStats {
+  candidates: number;
+  unique: number;
+  probed: number;
+  cached: number;
+  failed: number;
+  durationMs: number;
+  deep: boolean;
+  sources: JavaScanSourceCounts;
+  dirsScanned?: number;
+  deepScanTimedOut?: boolean;
 }
 
 export interface JavaRecommendation {

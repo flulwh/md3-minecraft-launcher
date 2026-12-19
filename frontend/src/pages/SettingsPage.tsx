@@ -339,28 +339,68 @@ function JavaSection() {
     }
   };
 
+  const handleScan = (deep: boolean) => {
+    scan.mutate(deep, {
+      onSuccess: (r) => {
+        const stats = r.stats;
+        if (!stats) {
+          toast.success(`扫描完成，发现 ${r.runtimes.length} 个 Java 运行时`);
+          return;
+        }
+        const parts = [
+          `耗时 ${(stats.durationMs / 1000).toFixed(1)} 秒`,
+          `候选 ${stats.candidates}`,
+          `实测 ${stats.probed}`,
+          stats.cached > 0 ? `缓存命中 ${stats.cached}` : null,
+          stats.dirsScanned !== undefined ? `浏览目录 ${stats.dirsScanned}` : null,
+          stats.deepScanTimedOut ? "已触及时间上限，结果可能不完整" : null,
+        ].filter((part): part is string => part !== null);
+        toast.success(`${deep ? "深度扫描" : "扫描"}完成，发现 ${r.runtimes.length} 个 Java 运行时（${parts.join(" · ")}）`);
+      },
+      onError: () => toast.error(deep ? "深度扫描失败" : "扫描失败"),
+    });
+  };
+
   return (
     <Section id="sec-java" icon="coffee" title="Java 运行时">
       <Box sx={{ display: "flex", alignItems: "center", mb: 1.5 }}>
         <Typography variant="caption" sx={{ color: "text.secondary" }}>
           检测到 {runtimes.length} 个运行时 · 启动时按 Minecraft 版本要求自动匹配
         </Typography>
-        <Tooltip title="重新扫描系统中的 Java">
-          <IconButton
-            aria-label="扫描 Java"
-            onClick={() =>
-              scan.mutate(undefined, {
-                onSuccess: (r) => toast.success(`扫描完成，发现 ${r.runtimes.length} 个 Java 运行时`),
-                onError: () => toast.error("扫描失败"),
-              })
-            }
-            disabled={scan.isPending}
-            sx={{ ml: "auto" }}
-          >
-            {scan.isPending ? <CircularProgress size={18} /> : <AppIcon name="refresh" size={20} />}
-          </IconButton>
-        </Tooltip>
+        <Box sx={{ ml: "auto", display: "flex", alignItems: "center", gap: 0.5, flexShrink: 0 }}>
+          <Tooltip title="深度扫描全部磁盘：遍历所有挂载盘查找 Java（较慢，受时间预算限制）">
+            <span>
+              <Button
+                size="small"
+                variant="outlined"
+                onClick={() => handleScan(true)}
+                disabled={scan.isPending}
+                startIcon={<AppIcon name="hard_drive" size={16} />}
+                sx={{ whiteSpace: "nowrap" }}
+              >
+                深度扫描
+              </Button>
+            </span>
+          </Tooltip>
+          <Tooltip title="重新扫描系统中的 Java">
+            <span>
+              <IconButton
+                aria-label="扫描 Java"
+                onClick={() => handleScan(false)}
+                disabled={scan.isPending}
+              >
+                {scan.isPending ? <CircularProgress size={18} /> : <AppIcon name="refresh" size={20} />}
+              </IconButton>
+            </span>
+          </Tooltip>
+        </Box>
       </Box>
+
+      {scan.data?.stats && (
+        <Typography variant="caption" sx={{ color: "text.secondary", display: "block", mb: 1 }}>
+          {`上次扫描：${scan.data.stats.deep ? "深度" : "快速"} · 耗时 ${(scan.data.stats.durationMs / 1000).toFixed(1)}s · 候选 ${scan.data.stats.candidates} · 实测 ${scan.data.stats.probed} · 缓存 ${scan.data.stats.cached}${scan.data.stats.dirsScanned !== undefined ? ` · 目录 ${scan.data.stats.dirsScanned}` : ""}${scan.data.stats.deepScanTimedOut ? " · 触及时间上限" : ""}`}
+        </Typography>
+      )}
 
       {/* Manual path input */}
       <Box sx={{ display: "flex", gap: 1, mb: 2 }}>

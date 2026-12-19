@@ -239,7 +239,7 @@ export function useJavaRuntimes() {
 export function useJavaScan() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => javaApi.scan(),
+    mutationFn: (deep?: boolean) => javaApi.scan(deep === true ? { deep: true } : {}),
     onSuccess: () => void qc.invalidateQueries({ queryKey: qk.java }),
   });
 }

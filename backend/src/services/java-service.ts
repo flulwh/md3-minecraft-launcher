@@ -1,10 +1,11 @@
-import { JavaRuntime } from "../core/java/java-runtime-manager.js";
+import { JavaRuntime, JavaScanOptions, JavaScanStats } from "../core/java/java-runtime-manager.js";
 import { Database } from "../infrastructure/database/database.js";
 import { Logger } from "../config/logger.js";
 
 export interface JavaScanResult {
   runtimes: JavaRuntime[];
   scannedAt: number;
+  stats?: JavaScanStats;
 }
 
 /**
@@ -20,8 +21,9 @@ export class JavaService {
     private readonly logger: Logger,
   ) {}
 
-  async scan(): Promise<JavaScanResult> {
-    const detected = await this.manager.detectAll();
+  async scan(options: JavaScanOptions = {}): Promise<JavaScanResult> {
+    const detection = await this.manager.detectAllDetailed(options);
+    const detected = detection.runtimes;
 
     // Merge manually-added (explicit) runtimes from the database so they
     // survive cache invalidation and re-scans.
@@ -55,7 +57,11 @@ export class JavaService {
     for (const rt of runtimes) byPath.set(rt.path.toLowerCase(), rt);
     const unique = [...byPath.values()].sort((a, b) => b.majorVersion - a.majorVersion);
 
-    this.cache = { runtimes: unique, scannedAt: Date.now() };
+    this.cache = {
+      runtimes: unique,
+      scannedAt: Date.now(),
+      stats: { ...detection.stats, unique: unique.length },
+    };
 
     for (const rt of detected) {
       await this.db.client.javaRuntimeRecord.upsert({
@@ -77,7 +83,10 @@ export class JavaService {
       });
     }
 
-    this.logger.info({ count: unique.length }, "java scan complete");
+    this.logger.info(
+      { count: unique.length, durationMs: detection.stats.durationMs, deep: detection.stats.deep },
+      "java scan complete",
+    );
     return this.cache;
   }
 
