@@ -1,12 +1,11 @@
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
-import { useNavigate } from "react-router-dom";
+import { Link as RouterLink } from "react-router-dom";
 import { AppIcon } from "../design-system/AppIcon";
 import { useAccounts, useHealth } from "../hooks/queries";
 import { resolveAccount } from "../lib/actions";
 import { downloadStore } from "../stores/downloadStore";
 import { fmtSpeed } from "../lib/format";
-import { API_BASE } from "../api/http";
 import { STATUSBAR_HEIGHT } from "../theme/tokens";
 import { uiStore } from "../stores/uiStore";
 import { wsStore } from "../stores/wsStore";
@@ -14,7 +13,6 @@ import { wsStore } from "../stores/wsStore";
 export function StatusBar() {
   const health = useHealth();
   const accounts = useAccounts();
-  const navigate = useNavigate();
   const connected = wsStore((s) => s.connected);
   const overrides = downloadStore((s) => s.overrides);
   const currentAccountId = uiStore((s) => s.currentAccountId);
@@ -43,9 +41,9 @@ export function StatusBar() {
         borderColor: "divider",
       }}
     >
-      <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+      <Box role="status" aria-live="polite" sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
         <Box
-          aria-label={connected ? "已连接" : "未连接"}
+          aria-hidden="true"
           sx={{
             width: 8,
             height: 8,
@@ -54,7 +52,7 @@ export function StatusBar() {
           }}
         />
         <Typography variant="caption" sx={{ color: "text.secondary" }}>
-          {API_BASE.replace(/^https?:\/\//, "")}
+          {connected && health.isSuccess ? "服务已连接" : "服务未连接"}
         </Typography>
       </Box>
 
@@ -62,9 +60,10 @@ export function StatusBar() {
 
       {speed > 0 && (
         <Typography
+          component={RouterLink}
+          to="/downloads"
           variant="caption"
-          sx={{ display: "flex", alignItems: "center", gap: 0.5, color: "text.secondary", cursor: "pointer" }}
-          onClick={() => navigate("/downloads")}
+          sx={{ display: "flex", alignItems: "center", gap: 0.5, color: "text.secondary", textDecoration: "none", "&:hover": { color: "text.primary" } }}
         >
           <AppIcon name="download" size={14} />
           {active.length} 个任务 · {fmtSpeed(speed)}
@@ -72,9 +71,10 @@ export function StatusBar() {
       )}
 
       <Typography
+        component={RouterLink}
+        to="/accounts"
         variant="caption"
-        sx={{ display: "flex", alignItems: "center", gap: 0.75, cursor: "pointer", color: "text.secondary" }}
-        onClick={() => navigate("/accounts")}
+        sx={{ display: "flex", alignItems: "center", gap: 0.75, color: "text.secondary", textDecoration: "none", "&:hover": { color: "text.primary" } }}
       >
         <AppIcon name="person" size={14} />
         {account?.username ?? "未选择账户"}

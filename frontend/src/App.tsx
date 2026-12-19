@@ -2,6 +2,7 @@ import { CssBaseline, GlobalStyles, ThemeProvider } from "@mui/material";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import { useEffect } from "react";
+import { MotionConfig } from "motion/react";
 import { ApiError } from "./api/http";
 import { AppShell } from "./layout/AppShell";
 import { AccountsPage } from "./pages/AccountsPage";
@@ -48,12 +49,17 @@ function ProvisioningFailureListener(): null {
 export function App(): React.JSX.Element {
   return (
     <QueryClientProvider client={queryClient}>
+      <MotionConfig reducedMotion="user">
       <ThemeProvider theme={theme} defaultMode="system">
         <CssBaseline enableColorScheme />
         <GlobalStyles
           styles={{
             "html, body, #root": { height: "100%" },
-            body: { overscrollBehavior: "none" },
+            "@media (prefers-reduced-motion: reduce)": { "*": { scrollBehavior: "auto !important" } },
+            "@media (pointer: fine)": { html: { overscrollBehavior: "none" } },
+            "@media (pointer: coarse)": { "input, textarea, select": { fontSize: "16px !important" } },
+            "button, a, input, select, textarea": { touchAction: "manipulation" },
+            "[role=link], button, a": { WebkitTapHighlightColor: "transparent" },
             "::selection": { bgcolor: "primary.container" },
             "*::-webkit-scrollbar": { width: 10, height: 10 },
             "*::-webkit-scrollbar-thumb": {
@@ -64,7 +70,7 @@ export function App(): React.JSX.Element {
             },
             "*::-webkit-scrollbar-thumb:hover": { background: "rgba(128,128,128,0.55)", backgroundClip: "content-box", border: "2px solid transparent" },
             "*:focus-visible": {
-              outline: `2px solid ${theme.palette.primary.main}`,
+              outline: "2px solid #549944",
               outlineOffset: 2,
             },
           }}
@@ -87,6 +93,7 @@ export function App(): React.JSX.Element {
           </Routes>
         </HashRouter>
       </ThemeProvider>
+      </MotionConfig>
     </QueryClientProvider>
   );
 }

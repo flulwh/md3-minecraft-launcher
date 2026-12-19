@@ -56,7 +56,7 @@ export function MarketplacePage() {
   });
 
   return (
-    <Box component="section">
+    <Box component="section" sx={{ p: { xs: 2.5, md: 4 }, maxWidth: 1280, mx: "auto" }}>
       <PageHeader
         title="市场"
         description="浏览 Mod、资源包与光影包，内容会按所选实例的游戏版本与加载器适配"

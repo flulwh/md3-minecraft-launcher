@@ -1,7 +1,8 @@
 import Box from "@mui/material/Box";
 import Snackbar from "@mui/material/Snackbar";
-import { useEffect } from "react";
-import { Outlet, useNavigate } from "react-router-dom";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { Outlet, useLocation, useNavigate, useNavigationType } from "react-router-dom";
+import { motion, useReducedMotion } from "motion/react";
 import type { ContentKind, DownloadProgressData, EventEnvelope } from "../api/types";
 import { CommandPalette } from "./CommandPalette";
 import { Sidebar } from "./Sidebar";
@@ -136,8 +137,25 @@ function dispatchWsEvent(env: EventEnvelope, qc: ReturnType<typeof useQueryClien
 export function AppShell() {
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
+  const reducedMotion = useReducedMotion();
+  const navigationType = useNavigationType();
+  const mainRef = useRef<HTMLElement>(null);
+  const scrollPositions = useRef(new Map<string, number>());
   const live = useLiveSessions();
   const downloads = useDownloads();
+
+  useLayoutEffect(() => {
+    const main = mainRef.current;
+    if (!main) return;
+    main.scrollTop = navigationType === "POP" ? scrollPositions.current.get(location.key) ?? 0 : 0;
+    const path = location.pathname;
+    const title = path === "/" ? "启动" : path.startsWith("/instances/") ? "实例详情" :
+      path.startsWith("/instances") ? "实例" : path.startsWith("/marketplace") ? "市场" :
+      path.startsWith("/downloads") ? "下载" : path.startsWith("/accounts") ? "账户" : "设置";
+    document.title = `${title} · Minecraft Launcher`;
+    return () => { scrollPositions.current.set(location.key, main.scrollTop); };
+  }, [location.key, location.pathname, navigationType]);
 
   useEffect(() => {
     bindActions({ qc, navigate: (p) => navigate(p) });
@@ -194,7 +212,7 @@ export function AppShell() {
         }
         if (e.key === "Enter") {
           const target = e.target as HTMLElement | null;
-          if (target && ["INPUT", "TEXTAREA"].includes(target.tagName)) return;
+          if (target && (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable)) return;
           e.preventDefault();
           const history = qc.getQueryData<{ sessions: { instanceId: string; startedAt: string }[] }>(
             [...qk.historySessions],
@@ -212,35 +230,24 @@ export function AppShell() {
   const dismissToast = toastStore((s) => s.dismiss);
 
   return (
-    <Box sx={{ height: "100vh", display: "flex", flexDirection: "column", overflow: "hidden" }}>
+    <Box sx={{ height: "100dvh", display: "flex", flexDirection: "column", overflow: "hidden" }}>
+      <Box component="a" href="#main-content" onClick={(event) => { event.preventDefault(); mainRef.current?.focus(); }}
+        sx={{ position: "fixed", top: 8, left: 8, zIndex: 2000, px: 2, py: 1, bgcolor: "background.paper", color: "text.primary", border: "2px solid", borderColor: "primary.main", borderRadius: 1, transform: "translateY(-150%)", "&:focus-visible": { transform: "translateY(0)" } }}>
+        跳转到主要内容
+      </Box>
       <TitleBar />
       <Box sx={{ flex: 1, display: "flex", minHeight: 0 }}>
         <Sidebar />
-        <Box component="main" sx={{ flex: 1, minWidth: 0, overflowY: "auto" }} aria-live="polite">
-          <Outlet />
-        </Box>
-        {!connected && (
-          <Box
-            role="status"
-            sx={{
-              position: "fixed",
-              top: 8,
-              left: "50%",
-              transform: "translateX(-50%)",
-              zIndex: (t) => t.zIndex.snackbar,
-              px: 1.5,
-              py: 0.75,
-              borderRadius: 2,
-              bgcolor: "warning.container",
-              color: "warning.onContainer",
-              typography: "caption",
-              fontWeight: 500,
-              boxShadow: 1,
-            }}
+        <Box component="main" id="main-content" ref={mainRef} tabIndex={-1} sx={{ flex: 1, minWidth: 0, overflowY: "auto", scrollPadding: 2, outline: "none" }}>
+          <motion.div
+            key={location.pathname}
+            initial={reducedMotion ? false : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
           >
-            后端连接已断开，正在重连…
-          </Box>
-        )}
+            <Outlet />
+          </motion.div>
+        </Box>
       </Box>
       <StatusBar />
       <CommandPalette />

@@ -1,4 +1,4 @@
-﻿import { createTheme } from "@mui/material/styles";
+import { createTheme } from "@mui/material/styles";
 import type { Theme, ThemeOptions } from "@mui/material/styles";
 import type { Palette } from "@mui/material/styles";
 import { FONT_STACK, MONO_STACK, MOTION, RADIUS } from "./tokens";
@@ -33,16 +33,16 @@ export const createAppTheme = (): Theme =>
         palette: {
           mode: "light",
           primary: {
-            main: "#3f6837",
+            main: "#315b9a",
             contrastText: "#ffffff",
-            container: "#bff0ae",
-            onContainer: "#0b2104",
+            container: "#dbe6f6",
+            onContainer: "#172e50",
           },
           secondary: {
-            main: "#57634a",
+            main: "#576273",
             contrastText: "#ffffff",
-            container: "#dbe7c8",
-            onContainer: "#151e0b",
+            container: "#e3e8ef",
+            onContainer: "#202c3b",
           },
           tertiary: {
             main: "#00696d",
@@ -66,18 +66,18 @@ export const createAppTheme = (): Theme =>
             container: "#ffddb3", onContainer: "#2b1700",
           },
           info: { main: "#00696d", contrastText: "#ffffff" },
-          background: { default: "#f9faef", paper: "#f3f4e9" },
+          background: { default: "#f3f4f6", paper: "#ffffff" },
           surfaceContainerLowest: "#ffffff",
-          surfaceContainerLow: "#f3f4e9",
-          surfaceContainer: "#edefe3",
-          surfaceContainerHigh: "#e7e8de",
-          surfaceContainerHighest: "#e2e3d8",
-          outline: "#73796d",
-          outlineVariant: "#c3c8ba",
-          divider: "#c3c8ba",
+          surfaceContainerLow: "#f5f6f8",
+          surfaceContainer: "#eceef1",
+          surfaceContainerHigh: "#e4e7eb",
+          surfaceContainerHighest: "#e5e7eb",
+          outline: "#747c88",
+          outlineVariant: "#dce0e5",
+          divider: "#e2e5e9",
           text: {
-            primary: "#1a1c16",
-            secondary: "#43483f",
+            primary: "#1b2028",
+            secondary: "#555f6d",
             disabled: "rgba(26, 28, 22, 0.38)",
           },
         },
@@ -86,16 +86,16 @@ export const createAppTheme = (): Theme =>
         palette: {
           mode: "dark",
           primary: {
-            main: "#a4d489",
-            contrastText: "#1b3703",
-            container: "#2c4f15",
-            onContainer: "#bff0ae",
+            main: "#9bb9eb",
+            contrastText: "#142643",
+            container: "#283e60",
+            onContainer: "#dbe6f6",
           },
           secondary: {
             main: "#bfcbad",
             contrastText: "#2a331f",
             container: "#404a34",
-            onContainer: "#dbe7c8",
+            onContainer: "#e3e8ef",
           },
           tertiary: {
             main: "#80d4d8",
@@ -119,18 +119,18 @@ export const createAppTheme = (): Theme =>
             container: "#5f4200", onContainer: "#ffddb3",
           },
           info: { main: "#80d4d8", contrastText: "#003639" },
-          background: { default: "#12140e", paper: "#1a1c16" },
-          surfaceContainerLowest: "#0c0f09",
-          surfaceContainerLow: "#1a1c16",
-          surfaceContainer: "#1e201a",
-          surfaceContainerHigh: "#282b24",
-          surfaceContainerHighest: "#33362e",
-          outline: "#8d9385",
-          outlineVariant: "#43483f",
-          divider: "#43483f",
+          background: { default: "#13171d", paper: "#1b2028" },
+          surfaceContainerLowest: "#101319",
+          surfaceContainerLow: "#1b2028",
+          surfaceContainer: "#20252d",
+          surfaceContainerHigh: "#292f38",
+          surfaceContainerHighest: "#343b45",
+          outline: "#919aa6",
+          outlineVariant: "#555f6d",
+          divider: "#555f6d",
           text: {
-            primary: "#e2e3d8",
-            secondary: "#c3c8ba",
+            primary: "#e5e7eb",
+            secondary: "#b7c0cc",
             disabled: "rgba(226, 227, 216, 0.35)",
           },
         },
@@ -146,7 +146,8 @@ export const createAppTheme = (): Theme =>
       MuiButton: {
         styleOverrides: {
           root: {
-            borderRadius: RADIUS.full,
+            borderRadius: RADIUS.sm,
+            boxShadow: "none",
             textTransform: "none",
             fontWeight: 500,
           },
@@ -158,6 +159,7 @@ export const createAppTheme = (): Theme =>
           sizeSmall: { paddingInline: 14 },
         },
       },
+      MuiButtonBase: { defaultProps: { disableRipple: true } },
       MuiIconButton: {
         defaultProps: { size: "small" },
       },
@@ -171,6 +173,7 @@ export const createAppTheme = (): Theme =>
         styleOverrides: {
           root: ({ theme }) => ({
             backgroundImage: "none",
+            boxShadow: "none",
             border: `1px solid ${pal(theme).outlineVariant}`,
             borderRadius: RADIUS.md,
           }),
@@ -208,11 +211,12 @@ export const createAppTheme = (): Theme =>
       },
       MuiChip: {
         styleOverrides: {
+          root: { borderRadius: RADIUS.sm },
           sizeSmall: { height: 22 },
         },
       },
       MuiTab: {
-        styleOverrides: { root: { textTransform: "none" } },
+        styleOverrides: { root: { textTransform: "none", minHeight: 40, fontWeight: 600 } },
       },
       MuiTooltip: {
         defaultProps: { arrow: true },

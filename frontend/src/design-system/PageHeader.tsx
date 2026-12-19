@@ -19,11 +19,11 @@ export function PageHeader({ title, description, actions }: PageHeaderProps) {
       }}
     >
       <Box sx={{ minWidth: 0 }}>
-        <Box component="h1" sx={{ m: 0, typography: "h4", color: "text.primary" }}>
+        <Box component="h1" sx={{ m: 0, fontSize: { xs: 26, md: 30 }, lineHeight: 1.2, fontWeight: 750, letterSpacing: "-.04em", color: "text.primary" }}>
           {title}
         </Box>
         {description && (
-          <Box component="p" sx={{ m: 0, mt: 0.5, typography: "body2", color: "text.secondary" }}>
+          <Box component="p" sx={{ m: 0, mt: 0.75, typography: "body2", color: "text.secondary" }}>
             {description}
           </Box>
         )}

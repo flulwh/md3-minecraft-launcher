@@ -1,7 +1,8 @@
 import type { ApiErrorEnvelope } from "./types";
 
 export const API_BASE: string =
-  (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "http://127.0.0.1:8787";
+  (import.meta.env.VITE_API_BASE_URL as string | undefined) ??
+  (import.meta.env.DEV ? "" : "http://127.0.0.1:8787");
 
 export class ApiError extends Error {
   constructor(

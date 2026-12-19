@@ -2,7 +2,7 @@ import Box from "@mui/material/Box";
 import Card from "@mui/material/Card";
 import Chip from "@mui/material/Chip";
 import Typography from "@mui/material/Typography";
-import { useNavigate } from "react-router-dom";
+import { Link as RouterLink } from "react-router-dom";
 import type { MarketItemSummary } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
 
@@ -19,20 +19,21 @@ function typeLabel(type: string): string {
 }
 
 export function MarketItemCard({ item }: { item: MarketItemSummary }) {
-  const navigate = useNavigate();
-
   return (
     <Card
-      onClick={() => navigate(`/marketplace/item/${encodeURIComponent(item.id)}`)}
+      component={RouterLink}
+      to={`/marketplace/item/${encodeURIComponent(item.id)}`}
       sx={{
         p: 1.75,
         display: "flex",
+        color: "text.primary",
+        textDecoration: "none",
         gap: 1.75,
         cursor: "pointer",
-        transition: (t) => t.transitions.create(["background-color", "border-color"]),
+        borderRadius: 3,
+        transition: "transform 200ms ease, border-color 200ms ease, box-shadow 200ms ease",
         "&:hover": {
-          bgcolor: "surfaceContainerHigh",
-          borderColor: "outline",
+          borderColor: "#a3bd9a",
         },
       }}
     >
