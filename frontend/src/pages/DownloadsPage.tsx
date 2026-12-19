@@ -7,14 +7,14 @@ import LinearProgress from "@mui/material/LinearProgress";
 import Paper from "@mui/material/Paper";
 import Skeleton from "@mui/material/Skeleton";
 import Typography from "@mui/material/Typography";
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AppIcon } from "../design-system/AppIcon";
 import { PageHeader } from "../design-system/PageHeader";
 import { StateView } from "../design-system/StateView";
-import { DownloadTaskRow } from "../components/DownloadTaskRow";
+import { DownloadTaskRow, type DownloadControlAction } from "../components/DownloadTaskRow";
 import { installStore } from "../stores/installStore";
-import { useDownloads, useInstances } from "../hooks/queries";
+import { useDownloadControl, useDownloads, useInstances } from "../hooks/queries";
 import { fmtBytes, fmtSpeed } from "../lib/format";
 import { INSTALL_LIVE_PHASES, INSTALL_PHASE_LABEL, installPhaseColor } from "../lib/installPhase";
 import type { InstallationSnapshot, InstanceDto } from "../api/types";
@@ -29,13 +29,31 @@ const FILTERS: Array<{ key: StatusFilter; label: string }> = [
   { key: "failed", label: "失败" },
 ];
 
+// Fixed-height rows make windowing cheap: only the rows intersecting the
+// scroll viewport (plus a small overscan) exist in the DOM. A large asset
+// install can produce thousands of tasks, and mounting all of them at once
+// stalls rendering and makes scrolling janky.
+const DOWNLOAD_ROW_HEIGHT = 64;
+const OVERSCAN_ROWS = 6;
+const FALLBACK_VIEWPORT_HEIGHT = 600;
+
 export function DownloadsPage() {
   const downloads = useDownloads();
   const instances = useInstances();
   const navigate = useNavigate();
   const installs = installStore((s) => s.active);
+  const control = useDownloadControl();
+  const controlMutate = control.mutate;
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("downloading");
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const [scrollTop, setScrollTop] = useState(0);
+  const [viewportHeight, setViewportHeight] = useState(FALLBACK_VIEWPORT_HEIGHT);
+
+  const onControl = useCallback(
+    (taskId: string, action: DownloadControlAction) => controlMutate({ taskId, action }),
+    [controlMutate],
+  );
 
   const tasks = useMemo(() => {
     if (!downloads.data) return [];
@@ -59,10 +77,33 @@ export function DownloadsPage() {
     return list;
   }, [tasks, statusFilter, query]);
 
-  // Rendering every asset file at once can freeze the UI; cap the rows shown.
-  const displayCap = 500;
-  const displayed = filtered.slice(0, displayCap);
-  const capped = filtered.length > displayCap;
+  // Measure the scroll viewport so the window adapts to resized windows.
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const measure = () => {
+      if (el.clientHeight > 0) setViewportHeight(el.clientHeight);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [filtered.length, downloads.isLoading, Boolean(downloads.error)]);
+
+  // Changing the filter or search query shows a different list from the top.
+  useEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = 0;
+    setScrollTop(0);
+  }, [statusFilter, query]);
+
+  const totalRows = filtered.length;
+  const maxScrollTop = Math.max(0, totalRows * DOWNLOAD_ROW_HEIGHT - viewportHeight);
+  const windowScrollTop = Math.min(scrollTop, maxScrollTop);
+  const startIndex = Math.max(0, Math.floor(windowScrollTop / DOWNLOAD_ROW_HEIGHT) - OVERSCAN_ROWS);
+  const visibleCount = Math.ceil(viewportHeight / DOWNLOAD_ROW_HEIGHT) + OVERSCAN_ROWS * 2;
+  const endIndex = Math.min(totalRows, startIndex + visibleCount);
+  const visibleTasks = filtered.slice(startIndex, endIndex);
 
   return (
     <Box sx={{ p: 3, maxWidth: 1000, mx: "auto" }}>
@@ -131,17 +172,28 @@ export function DownloadsPage() {
           ) : undefined
         }
       >
-        <Paper sx={{ overflow: "hidden" }} role="list">
-          {capped && (
-            <Box sx={{ px: 2, py: 1, borderBottom: 1, borderColor: "divider", color: "text.secondary", fontSize: 13 }}>
-              显示前 {displayCap} 条，共 {filtered.length} 条（使用搜索或筛选缩小范围）
-            </Box>
-          )}
-          {displayed.map((task) => (
-            <Box role="listitem" key={task.taskId}>
-              <DownloadTaskRow task={task} />
+        <Paper
+          ref={listRef}
+          role="list"
+          onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
+          sx={{
+            maxHeight: "min(60vh, 640px)",
+            overflowY: "auto",
+            overflowX: "hidden",
+            overscrollBehavior: "contain",
+          }}
+        >
+          {startIndex > 0 && <Box aria-hidden sx={{ height: startIndex * DOWNLOAD_ROW_HEIGHT }} />}
+          {visibleTasks.map((task) => (
+            <Box
+              role="listitem"
+              key={task.taskId}
+              sx={{ height: DOWNLOAD_ROW_HEIGHT, overflow: "hidden" }}
+            >
+              <DownloadTaskRow task={task} onControl={onControl} />
             </Box>
           ))}
+          {endIndex < totalRows && <Box aria-hidden sx={{ height: (totalRows - endIndex) * DOWNLOAD_ROW_HEIGHT }} />}
         </Paper>
       </StateView>
     </Box>

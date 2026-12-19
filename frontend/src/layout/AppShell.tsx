@@ -48,7 +48,7 @@ function dispatchWsEvent(env: EventEnvelope, qc: ReturnType<typeof useQueryClien
       const ids = Array.isArray((d as { tasks?: unknown }).tasks)
         ? (d as { tasks: Array<{ taskId: string }> }).tasks.map((t) => t.taskId)
         : [(d as { taskId: string }).taskId];
-      for (const tid of ids) downloadStore.getState().onCompleted(tid);
+      downloadStore.getState().onCompletedBatch(ids);
       void qc.invalidateQueries({ queryKey: qk.downloads });
       break;
     }
@@ -186,6 +186,10 @@ export function AppShell() {
     // Events can be missed while disconnected; refresh the corresponding snapshots.
     void qc.invalidateQueries({ queryKey: qk.downloads });
     void qc.invalidateQueries({ queryKey: qk.liveSessions });
+    // The backend may have restarted and reconciled interrupted installs while
+    // this client was offline; refetch instance rows so persisted status chips
+    // (e.g. a stale "安装中") do not survive the reconnect.
+    void qc.invalidateQueries({ queryKey: qk.instances });
     let cancelled = false;
     void instancesApi
       .activeInstalls()

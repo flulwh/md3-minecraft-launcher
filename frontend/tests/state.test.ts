@@ -25,6 +25,20 @@ describe("frontend state reconciliation", () => {
     expect(Object.keys(downloadStore.getState().overrides)).toEqual(["active"]);
   });
 
+  it("removes a batch of completed downloads in one update", () => {
+    const progress = (taskId: string) => ({ taskId, kind: "asset", progressPct: 50,
+      receivedBytes: 5, totalBytes: 10, speedBps: 1, etaSec: 5 });
+    downloadStore.getState().onProgressBatch([progress("a"), progress("b"), progress("c")]);
+    const before = downloadStore.getState().overrides;
+    downloadStore.getState().onCompletedBatch(["a", "b", "missing"]);
+    expect(Object.keys(downloadStore.getState().overrides)).toEqual(["c"]);
+    expect(downloadStore.getState().overrides).not.toBe(before);
+
+    const unchanged = downloadStore.getState().overrides;
+    downloadStore.getState().onCompletedBatch(["missing"]);
+    expect(downloadStore.getState().overrides).toBe(unchanged);
+  });
+
   it("checks the backend before timing out a launch and handles instances independently", async () => {
     vi.useFakeTimers();
     const live = vi.spyOn(launchApi, "liveSessions").mockResolvedValue({ live: true, sessions: [

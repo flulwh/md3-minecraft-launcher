@@ -9,6 +9,16 @@ async function main(): Promise<void> {
   const container = new AppContainer(config);
   await container.db.connect();
 
+  // Repair instance rows stuck in a transient install status by a previous
+  // process exit. Install sessions live in memory only, so these rows would
+  // otherwise show "安装中" forever despite the files being present.
+  try {
+    const reconciled = await container.installs.reconcileInterruptedInstalls();
+    if (reconciled > 0) container.logger.info({ reconciled }, "repaired interrupted installations");
+  } catch (err) {
+    container.logger.error({ err }, "failed to reconcile interrupted installations");
+  }
+
   // Rebuild the download queue from tasks interrupted by a prior shutdown/crash.
   try {
     const resumed = await container.resumeDownloads();

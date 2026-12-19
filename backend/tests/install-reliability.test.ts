@@ -55,6 +55,70 @@ describe("installation lifecycle reliability", () => {
   });
 });
 
+describe("interrupted installation reconciliation", () => {
+  function managerWithInstances(
+    instances: Array<Record<string, unknown>>,
+    setStatus: ReturnType<typeof vi.fn> = vi.fn(async () => {}),
+  ) {
+    const publish = vi.fn();
+    const manager = new InstallationManager(
+      makeConfig(), {} as never, {} as never, {} as never, {} as never,
+      { list: vi.fn(async () => instances), setStatus } as never,
+      {} as never,
+      { stats: () => ({ aggregateSpeedBps: 0 }) } as never,
+      { publish } as never, makeLogger(),
+    );
+    return { manager, setStatus, publish };
+  }
+
+  it("restores complete rows to READY, resets incomplete rows to CREATED, and skips live sessions", async () => {
+    const instances = [
+      { id: "complete", status: "INSTALLING", loader: "fabric", minecraftVersion: "1.21.4", loaderVersion: "0.20.1" },
+      { id: "incomplete", status: "INSTALLING", loader: "fabric", minecraftVersion: "1.21.4", loaderVersion: "0.20.1" },
+      { id: "unprovable", status: "UPDATING", loader: "forge", minecraftVersion: "1.21.4", loaderVersion: null },
+      { id: "live", status: "INSTALLING", loader: "fabric", minecraftVersion: "1.21.4", loaderVersion: "0.20.1" },
+      { id: "ready", status: "READY", loader: "fabric", minecraftVersion: "1.21.4", loaderVersion: "0.20.1" },
+    ];
+    const { manager, setStatus } = managerWithInstances(instances);
+    const sessions = (manager as unknown as { sessions: Map<string, unknown> }).sessions;
+    sessions.set("live", { phase: "DOWNLOADING" });
+    vi.spyOn(manager as unknown as { verifyInstallation: (i: unknown) => Promise<unknown[]> }, "verifyInstallation")
+      .mockImplementation(async (instance: unknown) => {
+        const id = (instance as { id: string }).id;
+        if (id === "complete") return [];
+        if (id === "unprovable") throw new Error("metadata unavailable");
+        return [{ path: "client.jar", reason: "missing" }];
+      });
+
+    await expect(manager.reconcileInterruptedInstalls()).resolves.toBe(3);
+    expect(setStatus).toHaveBeenCalledTimes(3);
+    expect(setStatus).toHaveBeenCalledWith("complete", "READY", { installedAt: expect.any(Date), lastError: null });
+    expect(setStatus).toHaveBeenCalledWith("incomplete", "CREATED", { installedAt: null, lastError: null });
+    expect(setStatus).toHaveBeenCalledWith("unprovable", "CREATED", { installedAt: null, lastError: null });
+    expect(setStatus).not.toHaveBeenCalledWith("live", expect.anything(), expect.anything());
+    expect(setStatus).not.toHaveBeenCalledWith("ready", expect.anything(), expect.anything());
+  });
+
+  it("persists a terminal phase before publishing its snapshot", async () => {
+    let finishPersist!: () => void;
+    const setStatus = vi.fn(() => new Promise<void>((resolve) => { finishPersist = resolve; }));
+    const { manager, publish } = managerWithInstances([], setStatus);
+    const session = {
+      instanceId: "one", phase: "FINALIZING", pending: new Map(), completedBytes: 0, trackerOff: vi.fn(),
+    };
+    const sessions = (manager as unknown as { sessions: Map<string, unknown> }).sessions;
+    sessions.set("one", session);
+    (manager as unknown as { setPhase: (a: string, b: unknown, c: string, d: string) => void })
+      .setPhase("one", session, "one", "READY");
+
+    expect(publish).not.toHaveBeenCalled();
+    finishPersist();
+    await vi.waitFor(() => expect(publish).toHaveBeenCalledTimes(1));
+    expect(setStatus).toHaveBeenCalledWith("one", "READY", { installedAt: expect.any(Date), lastError: null });
+    expect(publish.mock.calls[0]?.[1]).toMatchObject({ instanceId: "one", phase: "READY", instanceStatus: "READY" });
+  });
+});
+
 describe("asset installation", () => {
   it("plans missing assets with their content checksum and avoids materializing incomplete legacy layouts", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "install-assets-")); dirs.push(dir);

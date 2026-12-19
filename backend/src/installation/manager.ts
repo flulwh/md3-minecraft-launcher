@@ -149,6 +149,53 @@ export class InstallationManager {
     return out;
   }
 
+  /**
+   * Repairs instance rows left in a transient lifecycle status by a backend
+   * crash/restart during an install. Sessions are in-memory only, so at
+   * startup a persisted INSTALLING/UPDATING/UNINSTALLING row has no live
+   * owner; without this the UI would show "安装中" forever even though the
+   * game files exist (and may already be launchable).
+   *
+   * A complete game directory is restored to READY; anything incomplete is
+   * returned to CREATED so the user can start the (cache-assisted) install
+   * again. Returns the number of rows repaired.
+   */
+  async reconcileInterruptedInstalls(): Promise<number> {
+    const transient = new Set<string>(["INSTALLING", "UPDATING", "UNINSTALLING"]);
+    let repaired = 0;
+    for (const instance of await this.instances.list()) {
+      if (!transient.has(instance.status) || this.sessions.has(instance.id)) continue;
+      let complete = false;
+      try {
+        complete = (await this.verifyInstallation(instance)).length === 0;
+        if (complete && BINARY_PATCH_LOADERS.has(instance.loader)) {
+          await this.verifyLoaderClientForgeMarker(instance);
+        }
+      } catch (err) {
+        this.logger.warn({ instanceId: instance.id, err }, "could not verify interrupted installation");
+      }
+      try {
+        if (complete) {
+          await this.instances.setStatus(instance.id, "READY", {
+            installedAt: new Date(),
+            lastError: null,
+          });
+          this.logger.info({ instanceId: instance.id, previousStatus: instance.status }, "interrupted install reconciled as READY");
+        } else {
+          await this.instances.setStatus(instance.id, "CREATED", {
+            installedAt: null,
+            lastError: null,
+          });
+          this.logger.warn({ instanceId: instance.id, previousStatus: instance.status }, "interrupted install reconciled as CREATED");
+        }
+        repaired += 1;
+      } catch (err) {
+        this.logger.error({ instanceId: instance.id, err }, "failed to reconcile interrupted installation");
+      }
+    }
+    return repaired;
+  }
+
   /** Builds a plan for a potential install (no bytes are fetched). */
   plan(instance: {
     id: string;
@@ -649,14 +696,28 @@ export class InstallationManager {
     }
     s.phase = phase;
     const status = instanceStatusForPhase(phase);
-    if (phase === "READY") {
-      void this.instances.setStatus(instanceId, status, {
-        installedAt: new Date(),
-        lastError: null,
-      });
-    } else {
-      void this.instances.setStatus(instanceId, status);
+    const persisted =
+      phase === "READY"
+        ? this.instances.setStatus(instanceId, status, {
+            installedAt: new Date(),
+            lastError: null,
+          })
+        : this.instances.setStatus(instanceId, status);
+    if (TERMINAL_PHASES.has(phase)) {
+      // Persist the terminal status BEFORE publishing the WebSocket snapshot.
+      // The UI clears its live chip and refetches /instances on READY/FAILED/
+      // CANCELLED; publishing first races that refetch against this DB write
+      // and briefly (or, with a slow write, visibly) resurrects "安装中".
+      void persisted
+        .catch((err) => {
+          this.logger.error({ instanceId, phase, err }, "failed to persist terminal install phase");
+        })
+        .finally(() => this.publish(instanceId, s));
+      return;
     }
+    void persisted.catch((err) => {
+      this.logger.error({ instanceId, phase, err }, "failed to persist install phase");
+    });
     this.publish(instanceId, s);
   }
 

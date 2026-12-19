@@ -1,5 +1,6 @@
 import { Logger } from "../../config/logger.js";
 import { AppError } from "../../errors/index.js";
+import { parseMavenName } from "../libraries/maven.js";
 import { VersionMetadataStore } from "./version-metadata-store.js";
 import {
   ArgumentsSection,
@@ -28,8 +29,19 @@ export class MissingParentError extends AppError {
   }
 }
 
-function mavenName(lib: Library | undefined): string | null {
-  return lib?.name ?? null;
+/**
+ * Identity of a library for inheritance merging. Version is deliberately
+ * excluded: a child profile bundling a newer build of the same Maven artifact
+ * (e.g. Fabric's ASM 9.10.1 over vanilla's ASM 9.6) must replace the parent
+ * entry instead of putting both jars on the classpath. Classifier and
+ * extension remain part of the identity so distinct native/zip artifacts are
+ * kept side by side.
+ */
+function libraryKey(lib: Library | undefined): string | null {
+  if (lib?.name === undefined) return null;
+  const coords = parseMavenName(lib.name);
+  if (coords === null) return null;
+  return `${coords.group}:${coords.artifact}:${coords.classifier ?? ""}@${coords.extension}`;
 }
 
 /**
@@ -163,7 +175,7 @@ export class VersionResolver {
     const byCoord = new Map<string, number>();
     const out: Library[] = [];
     for (const lib of all) {
-      const coord = mavenName(lib);
+      const coord = libraryKey(lib);
       if (coord === null) {
         out.push(lib);
         continue;

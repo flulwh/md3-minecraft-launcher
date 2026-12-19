@@ -3,9 +3,9 @@ import IconButton from "@mui/material/IconButton";
 import LinearProgress from "@mui/material/LinearProgress";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
+import { memo } from "react";
 import type { DownloadTaskSnapshot } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
-import { useDownloadControl } from "../hooks/queries";
 import { basename, fmtBytes, fmtEta, fmtSpeed } from "../lib/format";
 import { downloadStore } from "../stores/downloadStore";
 
@@ -42,8 +42,15 @@ const STATUS_COLOR: Record<string, string> = {
 
 const FALLBACK_META = { icon: "file_download", label: "其他" };
 
-export function DownloadTaskRow({ task }: { task: DownloadTaskSnapshot }) {
-  const control = useDownloadControl();
+export type DownloadControlAction = "pause" | "resume" | "cancel";
+
+interface DownloadTaskRowProps {
+  task: DownloadTaskSnapshot;
+  /** Shared control callback: one mutation lives on the page, not in every row. */
+  onControl: (taskId: string, action: DownloadControlAction) => void;
+}
+
+function DownloadTaskRowBase({ task, onControl }: DownloadTaskRowProps) {
   // Subscribe only to this task's live progress so each progress frame only
   // re-renders this row instead of the whole page. This keeps the list smooth
   // (and other pages responsive) while batch asset downloads stream in.
@@ -121,12 +128,12 @@ export function DownloadTaskRow({ task }: { task: DownloadTaskSnapshot }) {
         {t.status === "downloading" && (
           <>
             <Tooltip title="暂停">
-              <IconButton aria-label={`暂停 ${basename(t.dest)}`} onClick={() => control.mutate({ taskId: t.taskId, action: "pause" })}>
+              <IconButton aria-label={`暂停 ${basename(t.dest)}`} onClick={() => onControl(t.taskId, "pause")}>
                 <AppIcon name="pause" size={18} />
               </IconButton>
             </Tooltip>
             <Tooltip title="取消">
-              <IconButton aria-label={`取消 ${basename(t.dest)}`} onClick={() => control.mutate({ taskId: t.taskId, action: "cancel" })}>
+              <IconButton aria-label={`取消 ${basename(t.dest)}`} onClick={() => onControl(t.taskId, "cancel")}>
                 <AppIcon name="close" size={18} />
               </IconButton>
             </Tooltip>
@@ -135,12 +142,12 @@ export function DownloadTaskRow({ task }: { task: DownloadTaskSnapshot }) {
         {t.status === "paused" && (
           <>
             <Tooltip title="继续">
-              <IconButton aria-label={`继续 ${basename(t.dest)}`} onClick={() => control.mutate({ taskId: t.taskId, action: "resume" })}>
+              <IconButton aria-label={`继续 ${basename(t.dest)}`} onClick={() => onControl(t.taskId, "resume")}>
                 <AppIcon name="play_arrow" filled size={18} />
               </IconButton>
             </Tooltip>
             <Tooltip title="取消">
-              <IconButton aria-label={`取消 ${basename(t.dest)}`} onClick={() => control.mutate({ taskId: t.taskId, action: "cancel" })}>
+              <IconButton aria-label={`取消 ${basename(t.dest)}`} onClick={() => onControl(t.taskId, "cancel")}>
                 <AppIcon name="close" size={18} />
               </IconButton>
             </Tooltip>
@@ -150,3 +157,25 @@ export function DownloadTaskRow({ task }: { task: DownloadTaskSnapshot }) {
     </Box>
   );
 }
+
+function sameTask(a: DownloadTaskSnapshot, b: DownloadTaskSnapshot): boolean {
+  return (
+    a.taskId === b.taskId &&
+    a.kind === b.kind &&
+    a.dest === b.dest &&
+    a.status === b.status &&
+    a.receivedBytes === b.receivedBytes &&
+    a.totalBytes === b.totalBytes &&
+    a.progressPct === b.progressPct &&
+    a.speedBps === b.speedBps &&
+    a.etaSec === b.etaSec &&
+    a.error === b.error
+  );
+}
+
+// Skip re-rendering rows whose task snapshot did not change. The only
+// per-frame updates come from the row's own downloadStore subscription.
+export const DownloadTaskRow = memo(
+  DownloadTaskRowBase,
+  (prev, next) => prev.onControl === next.onControl && sameTask(prev.task, next.task),
+);

@@ -8,6 +8,7 @@ interface DownloadStore {
   onProgress: (data: DownloadProgressData) => void;
   onProgressBatch: (list: DownloadProgressData[]) => void;
   onCompleted: (taskId: string) => void;
+  onCompletedBatch: (taskIds: string[]) => void;
   onFailed: (taskId: string, error?: string) => void;
 }
 
@@ -27,6 +28,7 @@ export const downloadStore = create<DownloadStore>((set) => ({
   onProgress: (data) => downloadStore.getState().onProgressBatch([data]),
   onProgressBatch: (list) =>
     set((state) => {
+      if (list.length === 0) return state;
       const overrides = { ...state.overrides };
       for (const data of list) {
         const prev = overrides[data.taskId];
@@ -44,15 +46,22 @@ export const downloadStore = create<DownloadStore>((set) => ({
       }
       return { lastEventAt: Date.now(), overrides };
     }),
-  onCompleted: (taskId) => set((state) => removeKey(state, taskId)),
-  onFailed: (taskId) => set((state) => removeKey(state, taskId)),
+  onCompleted: (taskId) => set((state) => removeKeys(state, [taskId])),
+  // A single batched completion frame can carry hundreds of asset tasks.
+  // Remove them in one set() so the store copies the override map only once.
+  onCompletedBatch: (taskIds) => set((state) => removeKeys(state, taskIds)),
+  onFailed: (taskId) => set((state) => removeKeys(state, [taskId])),
 }));
 
-function removeKey(
+function removeKeys(
   state: Pick<DownloadStore, "overrides">,
-  taskId: string,
+  taskIds: string[],
 ): Pick<DownloadStore, "overrides"> {
-  const next = { ...state.overrides };
-  delete next[taskId];
-  return { overrides: next };
+  let next: Record<string, DownloadTaskSnapshot> | null = null;
+  for (const taskId of taskIds) {
+    if (!Object.prototype.hasOwnProperty.call(state.overrides, taskId)) continue;
+    if (!next) next = { ...state.overrides };
+    delete next[taskId];
+  }
+  return next ? { overrides: next } : state;
 }

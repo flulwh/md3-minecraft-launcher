@@ -265,9 +265,9 @@ export class InstanceService {
   async setStatus(
     id: string,
     status: string,
-    opts?: { installedAt?: Date; lastError?: string | null },
+    opts?: { installedAt?: Date | null; lastError?: string | null },
   ): Promise<void> {
-    const data: { status: string; installedAt?: Date; lastError?: string | null } = { status };
+    const data: { status: string; installedAt?: Date | null; lastError?: string | null } = { status };
     if (opts?.installedAt !== undefined) data.installedAt = opts.installedAt;
     if (opts !== undefined && "lastError" in opts) data.lastError = opts.lastError;
     await this.db.client.instance.update({ where: { id }, data });
