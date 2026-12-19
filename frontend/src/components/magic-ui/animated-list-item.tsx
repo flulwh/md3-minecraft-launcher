@@ -5,17 +5,18 @@
  * The Tailwind classes were removed and reduced-motion support was added.
  */
 import type { ReactNode } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
+import { motionTokens, useMotionPreferences } from "../../motion";
 
 export function AnimatedListItem({ children }: { children: ReactNode }) {
-  const reducedMotion = useReducedMotion();
+  const { reduce: reducedMotion, effective } = useMotionPreferences();
   return (
     <motion.div
-      initial={reducedMotion ? false : { y: 4, opacity: 0 }}
+      initial={reducedMotion ? false : { y: effective === "full" ? 4 : 0, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
-      exit={reducedMotion ? undefined : { y: 4, opacity: 0 }}
-      transition={{ type: "spring", stiffness: 350, damping: 40 }}
-      layout={!reducedMotion}
+      exit={reducedMotion ? undefined : { y: effective === "full" ? 4 : 0, opacity: 0 }}
+      transition={motionTokens.spring.snappy}
+      layout={effective === "full"}
       style={{ width: "100%" }}
     >
       {children}

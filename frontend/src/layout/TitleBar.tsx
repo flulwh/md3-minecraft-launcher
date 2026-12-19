@@ -59,7 +59,7 @@ export function TitleBar() {
       }}
     >
       <Box sx={{ typography: "caption", fontWeight: 650, color: "text.secondary", userSelect: "none", letterSpacing: ".04em" }}>
-        Minecraft Launcher
+        flu <Box component="span" sx={{ color: "text.disabled", fontWeight: 400, mx: 1 }}>/</Box> Minecraft 启动器
       </Box>
       <Box sx={{ flexGrow: 1 }} />
       <Box component="button" onClick={() => uiStore.getState().setPaletteOpen(true)} aria-label="打开命令面板" sx={{

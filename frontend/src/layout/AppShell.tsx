@@ -2,7 +2,7 @@ import Box from "@mui/material/Box";
 import Snackbar from "@mui/material/Snackbar";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { Outlet, useLocation, useNavigate, useNavigationType } from "react-router-dom";
-import { motion, useReducedMotion } from "motion/react";
+import { MotionPage } from "../motion";
 import type { ContentKind, DownloadProgressData, EventEnvelope } from "../api/types";
 import { CommandPalette } from "./CommandPalette";
 import { Sidebar } from "./Sidebar";
@@ -23,7 +23,7 @@ import { qk } from "../hooks/queries";
 import { useDownloads, useLiveSessions } from "../hooks/queries";
 import { bindActions } from "../lib/actions";
 import { startLaunch } from "../lib/actions";
-import { STATUSBAR_HEIGHT } from "../theme/tokens";
+import { APP_NAME, STATUSBAR_HEIGHT } from "../theme/tokens";
 
 function dispatchWsEvent(env: EventEnvelope, qc: ReturnType<typeof useQueryClient>): void {
   switch (env.type) {
@@ -138,7 +138,6 @@ export function AppShell() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
-  const reducedMotion = useReducedMotion();
   const navigationType = useNavigationType();
   const mainRef = useRef<HTMLElement>(null);
   const scrollPositions = useRef(new Map<string, number>());
@@ -153,7 +152,7 @@ export function AppShell() {
     const title = path === "/" ? "启动" : path.startsWith("/instances/") ? "实例详情" :
       path.startsWith("/instances") ? "实例" : path.startsWith("/marketplace") ? "市场" :
       path.startsWith("/downloads") ? "下载" : path.startsWith("/accounts") ? "账户" : "设置";
-    document.title = `${title} · Minecraft Launcher`;
+    document.title = `${title} · ${APP_NAME}`;
     return () => { scrollPositions.current.set(location.key, main.scrollTop); };
   }, [location.key, location.pathname, navigationType]);
 
@@ -239,14 +238,9 @@ export function AppShell() {
       <Box sx={{ flex: 1, display: "flex", minHeight: 0 }}>
         <Sidebar />
         <Box component="main" id="main-content" ref={mainRef} tabIndex={-1} sx={{ flex: 1, minWidth: 0, overflowY: "auto", scrollPadding: 2, outline: "none" }}>
-          <motion.div
-            key={location.pathname}
-            initial={reducedMotion ? false : { opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.2, ease: "easeOut" }}
-          >
+          <MotionPage key={location.pathname}>
             <Outlet />
-          </motion.div>
+          </MotionPage>
         </Box>
       </Box>
       <StatusBar />

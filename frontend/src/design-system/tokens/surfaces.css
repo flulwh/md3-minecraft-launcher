@@ -1,0 +1,18 @@
+/* Semantic bridge to the existing light/dark MUI palette. No blur by default. */
+:root {
+  --flu-surface-solid: var(--mui-palette-background-paper, #ffffff);
+  --flu-surface-elevated: var(--mui-palette-surfaceContainerLow, #f5f6f8);
+  --flu-surface-floating: var(--mui-palette-background-paper, #ffffff);
+  --flu-surface-ambient: var(--mui-palette-background-default, #f3f4f6);
+  --flu-surface-glass: var(--mui-palette-background-paper, #ffffff);
+  --flu-border: var(--mui-palette-divider, #dce0e5);
+  --flu-shadow-floating: 0 16px 48px rgb(0 0 0 / 22%);
+  --flu-radius-control: 4px;
+  --flu-radius-overlay: 8px;
+  --flu-z-overlay: 1300;
+}
+/* Opt-in, only for small overlays; callers can keep the solid fallback. */
+@supports (backdrop-filter: blur(12px)) {
+  .flu-glass { background: color-mix(in srgb, var(--flu-surface-glass) 88%, transparent); backdrop-filter: blur(12px); }
+}
+@media (prefers-reduced-transparency: reduce) { .flu-glass { background: var(--flu-surface-glass); backdrop-filter: none; } }

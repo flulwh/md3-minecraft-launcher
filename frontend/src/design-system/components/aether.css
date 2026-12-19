@@ -1,0 +1,20 @@
+/* Semantic values fall back to neutral colors outside the current MUI bridge. */
+.aether-button {
+  --aether-button-bg: var(--mui-palette-background-paper, #fff);
+  --aether-button-fg: var(--mui-palette-text-primary, #1b2029);
+  appearance: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 36px; padding: 0 14px; border: 1px solid var(--mui-palette-divider, #dce0e5);
+  border-radius: 4px; background: var(--aether-button-bg); color: var(--aether-button-fg);
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.aether-button:hover:not(:disabled) { border-color: var(--mui-palette-text-secondary, #667085); }
+.aether-button:focus-visible { outline: 2px solid var(--mui-palette-primary-main, #315b9a); outline-offset: 2px; }
+.aether-button:disabled { cursor: not-allowed; opacity: .56; }
+.aether-button--primary { --aether-button-bg: var(--mui-palette-primary-main, #315b9a); --aether-button-fg: var(--mui-palette-primary-contrastText, #fff); border-color: transparent; }
+.aether-button--danger { --aether-button-bg: var(--mui-palette-error-main, #ba1a1a); --aether-button-fg: var(--mui-palette-error-contrastText, #fff); border-color: transparent; }
+.aether-spinner { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: aether-spin .8s linear infinite; }
+@keyframes aether-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .aether-button { transition: none; } .aether-spinner { animation: none; } }
+:root[data-motion="reduced"] .aether-button, :root[data-motion="off"] .aether-button { transition: none; }
+:root[data-motion="reduced"] .aether-spinner, :root[data-motion="off"] .aether-spinner { animation: none; }

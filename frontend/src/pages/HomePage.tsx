@@ -50,20 +50,22 @@ export function HomePage() {
   const totalSpeed = activeTasks.reduce((sum, task) => sum + task.speedBps, 0);
 
   return (
-    <Box sx={{ p: { xs: 2.5, md: 4 }, maxWidth: 1200, mx: "auto" }}>
-      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2, mb: 3 }}>
-        <Box>
-          <Typography component="h1" sx={{ fontSize: { xs: 24, md: 27 }, fontWeight: 650, letterSpacing: "-.02em", lineHeight: 1.2 }}>开始游戏</Typography>
-          <Typography sx={{ color: "text.secondary", fontSize: 13, mt: .75 }}>选择一个实例，继续你的游戏。</Typography>
+    <Box sx={{ p: { xs: 2.5, md: 4, xl: 5 }, maxWidth: 1320, mx: "auto" }}>
+      <Box sx={{ position: "relative", overflow: "hidden", display: "flex", alignItems: "end", justifyContent: "space-between", gap: 2, mb: 3, minHeight: { xs: 180, md: 220 }, p: { xs: 2.5, md: 3.5 }, borderRadius: "8px", backgroundColor: "#e8ece5", backgroundImage: `linear-gradient(90deg, rgba(249,251,246,.98) 0%, rgba(249,251,246,.9) 26%, rgba(249,251,246,.25) 65%, transparent 100%), url("${import.meta.env.BASE_URL}images/flu-world.jpg")`, backgroundSize: "cover", backgroundPosition: "center 57%", border: "1px solid #dce3d9" }}>
+        <Box sx={{ position: "relative", color: "#172219" }}>
+          <Typography aria-hidden="true" sx={{ fontSize: 10, fontWeight: 700, letterSpacing: ".14em", color: "#526754", mb: 1.3 }}>FLU / MINECRAFT JAVA</Typography>
+          <Typography component="h1" sx={{ fontSize: { xs: 27, md: 34 }, fontWeight: 700, letterSpacing: "-.04em", lineHeight: 1.2 }}>开始游戏</Typography>
+          <Typography sx={{ color: "#3d5140", fontSize: 13, mt: .8 }}>你的实例、账户和游戏，都在这里。</Typography>
         </Box>
-        <Button variant="outlined" onClick={() => setCreateOpen(true)} startIcon={<AppIcon name="add" size={18} />}
-          sx={{ color: "text.primary", borderColor: "divider", bgcolor: "background.paper", height: 38, borderRadius: "6px" }}>
+        <Button variant="contained" onClick={() => setCreateOpen(true)} startIcon={<AppIcon name="add" size={18} />}
+          sx={{ position: "relative", flexShrink: 0, color: "#fff", bgcolor: "#293e2d", boxShadow: "none", height: 38, borderRadius: "5px", "&:hover": { bgcolor: "#1b3020", boxShadow: "none" } }}>
           新建实例
         </Button>
       </Box>
 
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 1fr) 280px" }, gap: 2 }}>
-        <Card sx={{ borderRadius: "6px", overflow: "hidden", boxShadow: "none", display: "flex", flexDirection: "column" }}>
+      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 1fr) 250px" }, gap: { xs: 2, lg: 3 } }}>
+        <Card component="section" aria-label="当前实例" sx={{ borderRadius: "6px", overflow: "hidden", boxShadow: "none", display: "flex", flexDirection: "column" }}>
+          <Box sx={{ minWidth: 0, display: "flex", flexDirection: "column", flex: 1 }}>
           <Box sx={{ px: 2.5, py: 1.5, display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid", borderColor: "divider" }}>
             <Typography sx={{ fontSize: 12, fontWeight: 650, color: "text.secondary" }}>当前实例</Typography>
             <Button component={RouterLink} to="/instances" size="small" endIcon={<AppIcon name="arrow_forward" size={15} />} sx={{ color: "text.secondary", fontSize: 12 }}>管理实例</Button>
@@ -112,20 +114,21 @@ export function HomePage() {
               </Box>
             </Box>
           )}
+          </Box>
         </Card>
 
-        <Card sx={{ borderRadius: "6px", boxShadow: "none", p: 2.5, display: "flex", flexDirection: "column", gap: 1.5 }}>
-          <Typography sx={{ fontSize: 14, fontWeight: 700 }}>快捷操作</Typography>
+        <Box component="section" aria-label="快捷操作" sx={{ px: { xs: 0, lg: 1.5 }, pt: 1, display: "flex", flexDirection: "column", gap: 1 }}>
+          <Typography sx={{ fontSize: 12, color: "text.secondary", fontWeight: 700, mb: .5, px: 1 }}>快捷操作</Typography>
           <QuickLink icon="view_in_ar" title="管理实例" detail="版本、加载器与配置" to="/instances" />
           <QuickLink icon="explore" title="内容市场" detail="Mod、资源包与光影" to="/marketplace" />
           <QuickLink icon="account_circle" title="管理账户" detail="选择游戏账户" to="/accounts" />
-        </Card>
+        </Box>
       </Box>
 
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(0, 1.5fr) minmax(260px, 1fr)" }, gap: 2, mt: 3 }}>
         <Box>
           <SectionHeading title="最近使用" action="全部实例" to="/instances" />
-          <Card sx={{ borderRadius: "6px", boxShadow: "none", overflow: "hidden" }}>
+          <Box sx={{ borderTop: "1px solid", borderColor: "divider", overflow: "hidden" }}>
             {instances.isError ? <EmptyRow text="实例列表暂不可用" action="重试" onClick={() => void instances.refetch()} /> :
               instances.isLoading ? <EmptyRow text="正在加载实例…" /> :
               recent.length ? recent.map((instance) => (
@@ -142,18 +145,18 @@ export function HomePage() {
                   </Box>
                 </AnimatedListItem>
               )) : <EmptyRow text={current ? "没有其他最近使用的实例" : "创建实例后会显示在这里"} />}
-          </Card>
+          </Box>
         </Box>
         <Box>
           <SectionHeading title="下载" action="查看任务" to="/downloads" />
-          <Card sx={{ borderRadius: "6px", boxShadow: "none", p: 2, minHeight: 80 }}>
+          <Box sx={{ borderTop: "1px solid", borderColor: "divider", py: 2, minHeight: 80 }}>
             <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
               <AppIcon name="download" size={20} />
               <Box><Typography sx={{ fontSize: 13, fontWeight: 650 }}>{topTask ? `${activeTasks.length} 个任务进行中` : downloads.isError ? "无法获取下载状态" : downloads.data ? "没有进行中的任务" : "正在获取下载状态…"}</Typography>
                 {topTask && <Typography sx={{ fontSize: 11.5, color: "text.secondary", mt: .3 }}>{fmtSpeed(totalSpeed)}</Typography>}</Box>
             </Box>
             {topTask && <LinearProgress variant="determinate" value={Math.max(0, Math.min(100, topTask.progressPct))} sx={{ mt: 2 }} />}
-          </Card>
+          </Box>
         </Box>
       </Box>
       <CreateInstanceDialog open={createOpen} onClose={() => setCreateOpen(false)} onCreated={(id) => navigate(`/instances/${id}`)} />
@@ -162,7 +165,7 @@ export function HomePage() {
 }
 
 function InstanceMark() {
-  return <Box aria-hidden sx={{ width: 52, height: 52, flexShrink: 0, borderRadius: "4px", background: "#303d50", border: "1px solid #46576d", display: "grid", placeItems: "center", color: "#d9e4f4" }}><AppIcon name="deployed_code" size={28} /></Box>;
+  return <Box aria-hidden sx={{ width: 52, height: 52, flexShrink: 0, borderRadius: "4px", background: "#25352b", border: "1px solid #48634d", display: "grid", placeItems: "center", color: "#c5e2b9" }}><AppIcon name="deployed_code" size={28} /></Box>;
 }
 function Detail({ label, value }: { label: string; value: string }) {
   return <Box><Typography sx={{ fontSize: 11, color: "text.secondary", mb: .6 }}>{label}</Typography><Typography sx={{ fontSize: 13, fontWeight: 600 }}>{value}</Typography></Box>;

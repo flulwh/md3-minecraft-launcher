@@ -1,7 +1,7 @@
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import Card from "@mui/material/Card";
 import Chip from "@mui/material/Chip";
+import Card from "@mui/material/Card";
 import InputBase from "@mui/material/InputBase";
 import LinearProgress from "@mui/material/LinearProgress";
 import Paper from "@mui/material/Paper";
@@ -64,44 +64,34 @@ export function DownloadsPage() {
   const displayed = filtered.slice(0, displayCap);
   const capped = filtered.length > displayCap;
 
-  const activeCount = tasks.filter((t) => t.status === "downloading").length;
-
   return (
     <Box sx={{ p: 3, maxWidth: 1000, mx: "auto" }}>
       <PageHeader title="下载" description="游戏文件、组件库与资源的实时下载任务" />
 
-      <Box sx={{ display: "flex", gap: 1.5, flexWrap: "wrap", mb: 2.5 }}>
-        <StatCard icon="download" label="进行中" value={String(activeCount + (stats?.queued ?? 0))} />
-        <StatCard icon="speed" label="总速度" value={fmtSpeed(stats?.aggregateSpeedBps ?? 0)} />
-        <StatCard icon="check_circle" label="已完成" value={String(stats?.completedTotal ?? 0)} />
-        <StatCard icon="error" label="失败" value={String(stats?.failedTotal ?? 0)} />
+      <Box component="dl" aria-label="下载概况" sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(4, minmax(0, 1fr))" }, m: 0, mb: 3, borderTop: 1, borderBottom: 1, borderColor: "divider" }}>
+        <Stat label="进行中 / 排队" value={stats ? String(stats.active + stats.queued) : "—"} />
+        <Stat label="总速度" value={stats ? fmtSpeed(stats.aggregateSpeedBps) : "—"} />
+        <Stat label="已完成" value={stats ? String(stats.completedTotal) : "—"} />
+        <Stat label="失败" value={stats ? String(stats.failedTotal) : "—"} />
       </Box>
 
       <ActiveInstalls installs={installs} instances={instances.data ?? []} navigate={navigate} />
 
-      <Paper sx={{ display: "flex", alignItems: "center", gap: 1.5, p: 1, pl: 1.5, mb: 2, flexWrap: "wrap", bgcolor: "surfaceContainerLow" }}>
-        <AppIcon name="search" size={20} />
-        <InputBase
-          placeholder="按文件名或类型筛选…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          inputProps={{ "aria-label": "筛选下载任务" }}
-          sx={{ flex: 1, minWidth: 160 }}
-        />
-        <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
+      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1.5, mb: 1.5, flexWrap: "wrap" }}>
+        <Box role="group" aria-label="按状态筛选" sx={{ display: "flex", gap: .5, flexWrap: "wrap" }}>
           {FILTERS.map((f) => (
-            <Chip
-              key={f.key}
-              size="small"
-              clickable
-              label={f.label}
-              variant={statusFilter === f.key ? "filled" : "outlined"}
-              color={statusFilter === f.key ? "primary" : "default"}
-              onClick={() => setStatusFilter(f.key)}
-            />
+            <Button key={f.key} size="small" aria-pressed={statusFilter === f.key} onClick={() => setStatusFilter(f.key)}
+              sx={{ color: statusFilter === f.key ? "primary.main" : "text.secondary", borderRadius: "4px", fontWeight: statusFilter === f.key ? 700 : 500, bgcolor: statusFilter === f.key ? "action.selected" : "transparent" }}>
+              {f.label}
+            </Button>
           ))}
         </Box>
-      </Paper>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 200, border: 1, borderColor: "divider", borderRadius: "4px", px: 1.2, py: .4 }}>
+          <AppIcon name="search" size={18} />
+          <InputBase placeholder="筛选文件或类型…" value={query} onChange={(e) => setQuery(e.target.value)}
+            inputProps={{ "aria-label": "筛选下载任务" }} sx={{ flex: 1, fontSize: 13 }} />
+        </Box>
+      </Box>
 
       <StateView
         loading={downloads.isLoading}
@@ -158,32 +148,12 @@ export function DownloadsPage() {
   );
 }
 
-function StatCard({ icon, label, value }: { icon: string; label: string; value: string }) {
+function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <Card sx={{ px: 2.5, py: 1.5, display: "flex", alignItems: "center", gap: 1.5, flex: 1, minWidth: 150 }}>
-      <Box
-        sx={{
-          width: 36,
-          height: 36,
-          borderRadius: "50%",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          bgcolor: "secondary.container",
-          color: "secondary.onContainer",
-        }}
-      >
-        <AppIcon name={icon} size={19} />
-      </Box>
-      <Box>
-        <Typography variant="caption" sx={{ color: "text.secondary", display: "block" }}>
-          {label}
-        </Typography>
-        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-          {value}
-        </Typography>
-      </Box>
-    </Card>
+    <Box sx={{ py: 1.75, pr: 2, minWidth: 0 }}>
+      <Typography component="dt" sx={{ color: "text.secondary", fontSize: 12 }}>{label}</Typography>
+      <Typography component="dd" sx={{ m: 0, mt: .4, fontSize: 19, lineHeight: 1.25, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>{value}</Typography>
+    </Box>
   );
 }
 

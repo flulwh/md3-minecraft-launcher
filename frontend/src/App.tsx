@@ -2,7 +2,8 @@ import { CssBaseline, GlobalStyles, ThemeProvider } from "@mui/material";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import { useEffect } from "react";
-import { MotionConfig } from "motion/react";
+import { MotionProvider } from "./motion";
+import "./design-system/tokens/surfaces.css";
 import { ApiError } from "./api/http";
 import { AppShell } from "./layout/AppShell";
 import { AccountsPage } from "./pages/AccountsPage";
@@ -49,8 +50,8 @@ function ProvisioningFailureListener(): null {
 export function App(): React.JSX.Element {
   return (
     <QueryClientProvider client={queryClient}>
-      <MotionConfig reducedMotion="user">
-      <ThemeProvider theme={theme} defaultMode="system">
+      <MotionProvider>
+      <ThemeProvider theme={theme} defaultMode="light">
         <CssBaseline enableColorScheme />
         <GlobalStyles
           styles={{
@@ -93,7 +94,7 @@ export function App(): React.JSX.Element {
           </Routes>
         </HashRouter>
       </ThemeProvider>
-      </MotionConfig>
+      </MotionProvider>
     </QueryClientProvider>
   );
 }
