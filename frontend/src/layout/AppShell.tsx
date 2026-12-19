@@ -52,6 +52,12 @@ function dispatchWsEvent(env: EventEnvelope, qc: ReturnType<typeof useQueryClien
       void qc.invalidateQueries({ queryKey: qk.downloads });
       break;
     }
+    case "download.state": {
+      const { taskId } = env.data as { taskId: string; status: "paused" | "cancelled" };
+      downloadStore.getState().onCompleted(taskId);
+      void qc.invalidateQueries({ queryKey: qk.downloads });
+      break;
+    }
     case "download.failed":
       downloadStore.getState().onFailed(
         (env.data as { taskId: string }).taskId,

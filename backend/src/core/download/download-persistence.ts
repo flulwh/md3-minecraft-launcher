@@ -12,7 +12,8 @@ export function attachDownloadPersistence(
   manager: DownloadManager,
   db: Database,
   logger: Logger,
-): void {
+): { flush: () => Promise<void> } {
+  const pending = new Map<string, Promise<void>>();
   const persist = (record: {
     id: string;
     kind: string;
@@ -28,8 +29,10 @@ export function attachDownloadPersistence(
     status: string;
     error?: string | null;
   }): void => {
-    db.client.downloadTaskRecord
-      .upsert({
+    // Serialize writes per task so a slow pending write cannot overwrite a
+    // later pause/completion. One failed write must not block later states.
+    const previous = pending.get(record.id) ?? Promise.resolve();
+    const next = previous.then(() => db.client.downloadTaskRecord.upsert({
         where: { id: record.id },
         create: {
           id: record.id,
@@ -60,13 +63,15 @@ export function attachDownloadPersistence(
           urlsJson: record.urlsJson ?? null,
           finishedAt: terminal(record.status) ? new Date() : null,
         },
-      })
-      .catch((err) => {
+      })).then(() => undefined)
+      .catch((err: unknown) => {
         logger.error(
           { err, taskId: record.id, status: record.status },
           "failed to persist download task",
         );
       });
+    pending.set(record.id, next);
+    void next.then(() => { if (pending.get(record.id) === next) pending.delete(record.id); });
   };
 
   manager.events.on("task-added", (snap: DownloadTaskSnapshot) => {
@@ -82,7 +87,7 @@ export function attachDownloadPersistence(
       priority: snap.priority ?? 0,
       bytesTotal: snap.totalBytes,
       bytesDone: snap.receivedBytes,
-      status: "pending",
+      status: snap.status,
     });
   });
 
@@ -91,29 +96,32 @@ export function attachDownloadPersistence(
       id: snap.taskId,
       kind: snap.kind,
       url: snap.url ?? "",
+      urlsJson: snap.urls ? JSON.stringify(snap.urls) : null,
       targetPath: snap.dest,
       hashAlgorithm: snap.hashAlgorithm ?? null,
       hashValue: snap.hashValue ?? null,
       provider: snap.provider ?? null,
       priority: snap.priority ?? 0,
-      bytesTotal: snap.totalBytes ?? snap.receivedBytes,
+      bytesTotal: snap.totalBytes,
       bytesDone: snap.receivedBytes,
       status: snap.status,
       error: snap.error ?? null,
     });
   };
 
+  manager.events.on("task-paused", terminalHandler);
   manager.events.on("task-completed", terminalHandler);
   manager.events.on("task-failed", terminalHandler);
   manager.events.on("task-cancelled", terminalHandler);
+  return { flush: async () => { while (pending.size > 0) await Promise.all([...pending.values()]); } };
 }
 
-const RESUMEABLE = ["pending", "downloading"];
+const RESUMEABLE = ["pending", "downloading", "paused"];
 
 /**
- * Rebuilds the download queue from tasks that were interrupted by a shutdown/crash.
- * Recovers the request from the stored record (full mirror list, checksum, size)
- * and re-enqueues it; partial .part files let DownloadTask resume with Range.
+ * Rebuilds pending/downloading tasks and restores paused tasks in a held state.
+ * Stable IDs let lifecycle writes update the original record; .part files allow
+ * the download task to request the remaining bytes when it is resumed.
  */
 export async function resumeInterruptedDownloads(
   manager: DownloadManager,
@@ -127,9 +135,6 @@ export async function resumeInterruptedDownloads(
 
   let resumed = 0;
   for (const rec of active) {
-    // Clear the stale record so the freshly re-enqueued task writes a new one.
-    await db.client.downloadTaskRecord.delete({ where: { id: rec.id } }).catch(() => undefined);
-
     const urls = parseUrls(rec.urlsJson, rec.url);
     if (urls.length === 0) continue;
 
@@ -149,7 +154,11 @@ export async function resumeInterruptedDownloads(
     };
 
     try {
-      manager.enqueue(request);
+      const restored = manager.enqueue(request, { taskId: rec.id, paused: rec.status === "paused" });
+      if (restored.taskId !== rec.id) {
+        logger.warn({ taskId: rec.id, dest: rec.targetPath }, "duplicate destination during download recovery; record retained");
+        continue;
+      }
       resumed += 1;
     } catch (err) {
       logger.warn({ err, dest: rec.targetPath }, "failed to resume interrupted download");
@@ -168,7 +177,8 @@ function parseUrls(urlsJson: string | null, primary: string): string[] {
     try {
       const parsed = JSON.parse(urlsJson) as unknown;
       if (Array.isArray(parsed) && parsed.every((u) => typeof u === "string")) {
-        return (parsed as string[]).filter((u) => u.length > 0);
+        const urls = (parsed as string[]).filter((u) => u.length > 0);
+        if (urls.length > 0) return urls;
       }
     } catch {
       /* malformed; fall through to primary url */

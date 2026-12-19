@@ -81,8 +81,8 @@ export async function javaRoutes(app: FastifyInstance, c: AppContainer): Promise
     const version = typeof q.version === "string" ? q.version : "";
     const resolved = await c.versions.resolve(version);
     const requiredMajor =
-      requiredMajorForVersion(resolved.id) ??
       resolved.javaVersion?.majorVersion ??
+      requiredMajorForVersion(resolved.id) ??
       c.java.fallbackMajor(resolved.id);
     const recommended = recommendedMajorForVersion(resolved.id);
     let runtimes: JavaRuntime[] = [];
@@ -96,7 +96,7 @@ export async function javaRoutes(app: FastifyInstance, c: AppContainer): Promise
       requiredMajorVersion: requiredMajor,
       recommendedMajorVersion: recommended,
       declaredByMetadata: resolved.javaVersion !== undefined,
-      compatible: runtimes.filter((r) => r.majorVersion >= requiredMajor),
+      compatible: runtimes.filter((r) => r.available !== false && r.majorVersion >= requiredMajor),
     });
   });
 

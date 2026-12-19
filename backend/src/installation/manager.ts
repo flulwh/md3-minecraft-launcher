@@ -164,20 +164,12 @@ export class InstallationManager {
    * was negotiated by the UI so the plotted download size is the one confirmed.
    */
   start(instanceId: string, opts?: { plan?: InstallationPlan }): void {
-    if (this.isInstalling(instanceId)) {
+    if (this.sessions.has(instanceId)) {
       throw new AppError(
         "INSTALL_IN_PROGRESS",
         `Instance '${instanceId}' is already being installed`,
         409,
       );
-    }
-    // If a previous terminal result is still lingering (failed/cancelled), clear
-    // it so the new attempt publishes fresh snapshots instead of reusing the
-    // stale session that hasn't been explicitly consumed by the UI yet.
-    const previous = this.sessions.get(instanceId);
-    if (previous) {
-      previous.trackerOff();
-      this.sessions.delete(instanceId);
     }
     const onProgress = this.onDownloadProgress(instanceId);
     const onCompleted = this.onTaskCompleted(instanceId);
@@ -507,46 +499,25 @@ export class InstallationManager {
     return count;
   }
 
-  /**
-   * Runs a loader build while racing a cancel request. Returns `true` when the
-   * user cancelled mid-build (the build is abandoned to finish detached — it
-   * writes only to the idempotent global library/version store), or `false`
-   * when the build settled with the result in `fn`'s promise. Build errors are
-   * re-thrown so the main run loop handles them normally.
-   *
-   * Uses Promise.race instead of a polling interval so cancel is observed
-   * immediately when requested rather than up to 250ms late (#12).
-   */
+  /** A cancelled build may still be running in the shared store; adapters do not
+   * yet provide cancellation. Stop waiting, but do not treat it as terminated. */
   private async runLoaderBuildWithCancel(
     s: Session,
     fn: () => Promise<unknown>,
   ): Promise<boolean> {
-    let buildError: unknown = null;
-    const buildResult = fn().catch((err) => {
-      buildError = err;
-      return null;
-    });
-    let cancelResolve: ((v: true) => void) | null = null;
-    const cancelPromise = new Promise<true>((resolve) => {
-      cancelResolve = resolve;
-    });
-    // Check initial state (race-free if cancel is requested before entering)
     if (s.control === "cancel") return true;
-    // Periodically re-check the session control at up to 4Hz — combined with
-    // Promise.race on build settling, the user's click is honored within one
-    // tick of the next resolution, not held up by long polling.
-    const tickPromise = new Promise<true>((resolve) => {
-      const id = setInterval(() => {
-        if (s.control === "cancel") {
-          clearInterval(id);
-          resolve(true);
-        }
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const cancelled = new Promise<true>((resolve) => {
+      timer = setInterval(() => {
+        if (s.control === "cancel") resolve(true);
       }, 250);
+      timer.unref?.();
     });
-    const wasCancelled = await Promise.race([cancelPromise, tickPromise, buildResult.then(() => false)]);
-    if (wasCancelled === true) return true;
-    if (buildError !== null) throw buildError;
-    return false;
+    try {
+      return await Promise.race([cancelled, Promise.resolve().then(fn).then(() => false as const)]);
+    } finally {
+      if (timer) clearInterval(timer);
+    }
   }
 
   private async verifyLoaderClientForgeMarker(instance: {

@@ -365,7 +365,7 @@ function JavaSection() {
     <Section id="sec-java" icon="coffee" title="Java 运行时">
       <Box sx={{ display: "flex", alignItems: "center", mb: 1.5 }}>
         <Typography variant="caption" sx={{ color: "text.secondary" }}>
-          检测到 {runtimes.length} 个运行时 · 启动时按 Minecraft 版本要求自动匹配
+          列出 {runtimes.length} 个运行时（含不可用的手动路径）· 启动时按 Minecraft 版本要求自动匹配
         </Typography>
         <Box sx={{ ml: "auto", display: "flex", alignItems: "center", gap: 0.5, flexShrink: 0 }}>
           <Tooltip title="深度扫描全部磁盘：遍历所有挂载盘查找 Java（较慢，受时间预算限制）">
@@ -459,7 +459,7 @@ function JavaSection() {
                 typography: "caption",
               }}
             >
-              <Chip size="small" color="primary" variant="outlined" label={`Java ${rt.majorVersion}`} />
+              <Chip size="small" color="primary" variant="outlined" label={`Java ${rt.majorVersion}${rt.available === false ? " · 不可用" : ""}`} />
               <span>{rt.architecture}</span>
               <Chip size="small" variant="outlined" label={rt.source === "system" ? "系统" : rt.source === "managed" ? "托管" : "手动"} sx={{ justifySelf: "start" }} />
               <Tooltip title={rt.path}>

@@ -73,7 +73,7 @@ export class YggdrasilAuthService {
       };
     }
 
-    this.logger.warn({ status: res.status, error: res.body?.error }, "yggdrasil authenticate failed");
+    this.logger.warn({ status: res.status }, "yggdrasil authenticate failed");
     throw this.__toAuthError(res, "Logging in to the auth server failed");
   }
 
@@ -103,7 +103,7 @@ export class YggdrasilAuthService {
       };
     }
 
-    this.logger.warn({ status: res.status, error: res.body?.error }, "yggdrasil refresh failed");
+    this.logger.warn({ status: res.status }, "yggdrasil refresh failed");
     throw this.__toAuthError(res, "Refreshing the access token failed");
   }
 
@@ -121,7 +121,10 @@ export class YggdrasilAuthService {
       // actually-invalid token instead of forcing a spurious re-login.
       throw new AuthNetworkError(err);
     }
-    return res.status === 204 || res.status === 200;
+    if (res.status === 204 || res.status === 200) return true;
+    if (res.status === 401 || res.status === 403) return false;
+    // Server errors/rate limits are not evidence that a credential is invalid.
+    throw new AuthNetworkError(new Error(`认证服务返回 HTTP ${res.status}`));
   }
 
   // ---------------------------------------------------------------- helpers

@@ -291,9 +291,9 @@ export function CreateInstanceDialog({ open, onClose, onCreated }: CreateInstanc
           >
             <MenuItem value="">自动选择（按版本要求）</MenuItem>
             {(java.data ?? []).map((rt) => (
-              <MenuItem key={rt.path} value={rt.path}>
+              <MenuItem key={rt.path} value={rt.path} disabled={rt.available === false}>
                 Java {rt.majorVersion} · {rt.architecture}
-                {rt.vendor ? ` · ${rt.vendor}` : ""}
+                {rt.vendor ? ` · ${rt.vendor}` : ""}{rt.available === false ? " · 不可用" : ""}
               </MenuItem>
             ))}
           </TextField>

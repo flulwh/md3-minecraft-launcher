@@ -89,7 +89,7 @@ const MATCHERS: Matcher[] = [
     category: "jvm_crash",
     severity: "fatal",
     summary: "Java 虚拟机崩溃（Native Crash）",
-    detail: "JVM 在 native 层崩溃（hs_err_*.log 已生成），通常是原生库、驱动或 Java 版本与图形栈不匹配。",
+    detail: "日志包含 JVM 原生崩溃线索；可能与原生库、驱动或 Java 图形栈有关，需检查实际崩溃报告。",
     autoFixable: false,
     suggestedFix: "查看日志目录中的 hs_err_pid*.log，尝试切换其他 Java 版本或更新显卡驱动。",
     patterns: [
@@ -122,9 +122,7 @@ const MATCHERS: Matcher[] = [
     suggestedFix: "在实例设置中切换到该 Minecraft 版本推荐的 Java（或使用「自动选择」）。",
     patterns: [
       /UnsupportedClassVersionError/i,
-      /Cannot load main class/i,
       /Bad major version/i,
-      /Exception in thread "main" java\.lang\.NoClassDefFoundError/i,
     ],
   },
   {
@@ -244,17 +242,8 @@ export function analyzeCrash(input: CrashInput): CrashDiagnosis {
 
   const exitCode = describeExitCode(input.exitCode, input.signal);
 
-  // An OOM-kill (137) without a matching log line still reads as OOM.
-  if (exitCode.severity === "fatal" && input.exitCode === 137 && !findings.some((f) => f.category === "oom")) {
-    findings.unshift({
-      category: "oom",
-      severity: "fatal",
-      summary: "Java 内存不足（OOM-kill）",
-      detail: "进程被操作系统以 exit 137 强制终止，通常是物理内存耗尽。",
-      autoFixable: true,
-      suggestedFix: "减少内存分配，关闭其他占用内存的软件，或增大系统可用内存。",
-    });
-  }
+  // Exit 137 can result from SIGKILL for several reasons; without a matching
+  // log line it is not sufficient evidence of an out-of-memory kill.
 
   return {
     exitCode,

@@ -150,6 +150,14 @@ export class DownloadTask {
     this.currentAbort?.abort();
   }
 
+  /** Cancel a queued or already-paused task, when no stream owns its .part file. */
+  cancelBeforeStart(): void {
+    this.cancelRequested = true;
+    this.pauseRequested = false;
+    this.removePart();
+    this.statusValue = "cancelled";
+  }
+
   prepareResume(): void {
     this.pauseRequested = false;
     this.cancelRequested = false;

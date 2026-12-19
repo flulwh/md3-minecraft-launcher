@@ -33,6 +33,8 @@ export interface JavaRuntime {
   versionString?: string;
   vendor?: string;
   source: "system" | "managed" | "explicit";
+  /** False when a saved manual path failed its most recent probe. */
+  available?: boolean;
 }
 
 export interface JavaScanOptions {
@@ -86,15 +88,15 @@ interface ProbeStats {
   failed: number;
 }
 
-function execCapture(bin: string, args: string[]): Promise<{ stdout: string; stderr: string }> {
+function execCapture(bin: string, args: string[]): Promise<{ stdout: string; stderr: string; ok: boolean }> {
   return new Promise((resolve) => {
     execFile(
       bin,
       args,
       { timeout: PROBE_TIMEOUT_MS, windowsHide: true, encoding: "utf8", maxBuffer: 1024 * 1024 },
-      (_err, stdout, stderr) => {
+      (err, stdout, stderr) => {
         // `java -version` writes to stderr by design and still exits 0.
-        resolve({ stdout: stdout ?? "", stderr: stderr ?? "" });
+        resolve({ stdout: stdout ?? "", stderr: stderr ?? "", ok: err === null });
       },
     );
   });
@@ -233,6 +235,7 @@ export class JavaRuntimeManager {
    * Preference: exact match > closest higher version.
    */
   selectForRequirement(available: JavaRuntime[], requiredMajor: number | undefined): JavaRuntime {
+    available = available.filter((rt) => rt.available !== false);
     if (available.length === 0) {
       throw new JavaRuntimeNotFoundError("No Java runtime detected on this system");
     }
@@ -267,7 +270,10 @@ export class JavaRuntimeManager {
     // `javaVersion` block normally carries the authoritative value).
     if (major >= 2) return 21;
     if (minor >= 21) return 21; // 1.21+
-    if (minor === 20) return 21; // 1.20.5+ needs 21; 21 also runs 1.20 - 1.20.4
+    if (minor === 20) {
+      const patch = Number.parseInt(versionId.split(".")[2] ?? "0", 10);
+      return patch >= 5 ? 21 : 17;
+    }
     if (minor >= 18) return 17; // 1.18 - 1.19.x
     if (minor >= 17) return 16; // 1.17.x
     return 8; // 1.16 and earlier
@@ -474,9 +480,10 @@ export class JavaRuntimeManager {
 
   private async probe(bin: string): Promise<JavaRuntime | null> {
     const versionRes = await execCapture(bin, ["-version"]);
+    if (!versionRes.ok) return null;
     const combined = `${versionRes.stdout}\n${versionRes.stderr}`;
     const parsedVersion = parseJavaVersionOutput(combined);
-    if (!parsedVersion) return null;
+    if (!parsedVersion || parsedVersion.majorVersion <= 0) return null;
 
     let architecture = process.arch === "ia32" ? "x86" : process.arch === "x64" ? "x86_64" : process.arch;
     try {

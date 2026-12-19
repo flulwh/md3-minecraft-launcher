@@ -1,9 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
+import type AdmZip from "adm-zip";
+import { z } from "zod";
 import { AppConfig } from "../config/env.js";
 import { Logger } from "../config/logger.js";
 import { EventBus, Events } from "../websocket/events.js";
-import { InstanceService, InstanceDto } from "../services/instance-service.js";
+import { InstanceService, InstanceDto, instanceCreateSchema } from "../services/instance-service.js";
 import { ValidationError, AppError } from "../errors/index.js";
 import { resolveInside } from "../utils/paths.js";
 import { ExtractBudget } from "../utils/zip-safety.js";
@@ -16,7 +18,7 @@ export interface ImportResult {
   instance: InstanceDto;
   format: "md3" | "mrpack";
   fileCount: number;
-  /** mrpack packs carry overrides only; base game needs a follow-up install. */
+  /** Shared game files must be installed and verified after import. */
   pendingInstall: boolean;
 }
 
@@ -29,21 +31,22 @@ interface Md3Manifest {
   loaderVersion?: string | null;
 }
 
-interface MrpackIndex {
-  formatVersion?: number;
-  versionId?: string;
-  name?: string;
-  loaders?: string[];
-}
+const mrpackSchema = z.object({
+  formatVersion: z.literal(1),
+  game: z.literal("minecraft"),
+  name: z.string().optional(),
+  dependencies: z.record(z.string().min(1)),
+  files: z.array(z.object({ env: z.object({ client: z.enum(["required", "optional", "unsupported"]).optional() }).optional() })),
+});
 
 /**
  * Imports an exported MD3 instance pack (`.zip` with pack.json) or a Modrinth
  * `.mrpack` into a brand new instance.
  *
- * MD3 packs are fully self-contained → immediately READY.
- * Mrpack carriers only `overrides/` → instance is created CREATED so the
- * standard plan/install flow provisions the base Minecraft + loader, then a
- * follow-up /install applies the overrides.
+ * Instance exports do not include the shared game cache: all imports require
+ * an installation/verification step before the instance can be marked ready.
+ * mrpack support is limited to overrides-only packs until referenced files can
+ * be downloaded safely and tracked as part of the import transaction.
  */
 export class ImportManager {
   constructor(
@@ -90,37 +93,48 @@ export class ImportManager {
     const packEntry = zip.getEntry("pack.json") ?? zip.getEntry("./pack.json");
     let manifest: Md3Manifest;
     try {
+      if (!packEntry || packEntry.header.size > 4 * 1024 * 1024) throw new Error("invalid manifest");
       manifest = JSON.parse(packEntry.getData().toString("utf8")) as Md3Manifest;
     } catch {
       throw new ValidationError("实例包内 pack.json 损坏");
     }
-    if (manifest.format !== "md3-instance") {
+    if (!manifest || manifest.format !== "md3-instance" || manifest.version !== 1 ||
+        typeof manifest.minecraftVersion !== "string" || !manifest.minecraftVersion.trim() ||
+        (manifest.loader !== undefined && !["vanilla", "fabric", "forge", "neoforge", "quilt"].includes(manifest.loader))) {
       throw new ValidationError("不是有效的 MD3 实例包");
     }
 
     const name = opts.name?.trim() || manifest.name || "导入的实例";
-    const matched = await this.createFor(name, manifest.minecraftVersion || "", manifest.loader || "vanilla", manifest.loaderVersion);
-    const instanceRoot = this.instanceRoot(matched.id);
-
-    let fileCount = 0;
     const budget = new ExtractBudget();
-    for (const entry of entries) {
+    const base = path.resolve(this.config.instancesDir, "__import_validation__");
+    const selected = (entries as AdmZip.IZipEntry[]).flatMap((entry) => {
       const rel = entry.entryName.replace(/\\/g, "/").replace(/^(\.\/)+/, "");
-      if (rel === "pack.json" || rel === "") continue;
+      if (rel === "pack.json" || rel === "") return [];
       budget.reserve(entry);
-      const safe = resolveInside(instanceRoot, rel);
-      if (entry.isDirectory) {
-        fs.mkdirSync(safe, { recursive: true });
-        continue;
+      if (resolveInside(base, rel) === base) throw new ValidationError("实例包包含无效路径");
+      return [{ entry, rel }];
+    });
+    const matched = await this.createFor(name, manifest.minecraftVersion, manifest.loader || "vanilla", manifest.loaderVersion);
+    const instanceRoot = this.instanceRoot(matched.id);
+    let fileCount = 0;
+    try {
+      for (const { entry, rel } of selected) {
+        const safe = resolveInside(instanceRoot, rel);
+        if (entry.isDirectory) {
+          fs.mkdirSync(safe, { recursive: true });
+          continue;
+        }
+        fileCount += 1;
+        fs.mkdirSync(path.dirname(safe), { recursive: true });
+        fs.writeFileSync(safe, entry.getData());
       }
-      fileCount += 1;
-      fs.mkdirSync(path.dirname(safe), { recursive: true });
-      fs.writeFileSync(safe, entry.getData());
+    } catch (err) {
+      await this.markImportFailure(matched.id, err);
+      throw err;
     }
 
-    await this.instances.setStatus(matched.id, "READY", { installedAt: new Date() });
     this.publish(matched.id);
-    return { instance: await this.instances.get(matched.id), format: "md3", fileCount, pendingInstall: false };
+    return { instance: await this.instances.get(matched.id), format: "md3", fileCount, pendingInstall: true };
   }
 
   private async importMrpack(
@@ -129,35 +143,67 @@ export class ImportManager {
     opts: ImportOptions,
   ): Promise<ImportResult> {
     const indexEntry = zip.getEntry("modrinth.index.json") ?? zip.getEntry("./modrinth.index.json");
-    let index: MrpackIndex;
+    let raw: unknown;
     try {
-      index = JSON.parse(indexEntry.getData().toString("utf8")) as MrpackIndex;
+      if (!indexEntry || indexEntry.header.size > 4 * 1024 * 1024) throw new Error("invalid index");
+      raw = JSON.parse(indexEntry.getData().toString("utf8")) as unknown;
     } catch {
-      throw new ValidationError("mrpack 的 modrinth.index.json 损坏");
+      throw new ValidationError("mrpack 的 modrinth.index.json 损坏或过大");
     }
-    const loader = (index.loaders?.[0] ?? "vanilla").toLowerCase();
-    const name = opts.name?.trim() || index.name || "导入的实例";
-    const mc = index.versionId || "";
-    const matched = await this.createFor(name, mc, normalizeLoader(loader), undefined);
+    const parsed = mrpackSchema.safeParse(raw);
+    if (!parsed.success || !parsed.data.dependencies.minecraft?.trim()) {
+      throw new ValidationError("mrpack 索引不符合 Minecraft 整合包格式，或缺少 Minecraft 版本");
+    }
+    const index = parsed.data;
+    // Do not silently discard referenced mods/resources: the current import path
+    // only handles archived overrides, not external downloads.
+    if (index.files.some((file) => !file || typeof file !== "object" || file.env?.client !== "unsupported")) {
+      throw new ValidationError("此整合包含有需要下载的客户端文件；当前版本尚不支持完整导入此类 mrpack");
+    }
+    const loaderKeys: Record<string, string> = {
+      "fabric-loader": "fabric", "quilt-loader": "quilt", forge: "forge", neoforge: "neoforge",
+    };
+    const loaders = Object.entries(index.dependencies).filter(([key]) => key !== "minecraft");
+    if (loaders.length > 1 || loaders.some(([key, value]) => !loaderKeys[key] || typeof value !== "string" || !value.trim())) {
+      throw new ValidationError("整合包包含不支持或多个加载器依赖");
+    }
+    const [loaderKey, loaderVersion] = loaders[0] ?? [];
+    const loader = loaderKey ? loaderKeys[loaderKey]! : "vanilla";
+    const name = opts.name?.trim() || (typeof index.name === "string" ? index.name : "") || "导入的实例";
 
-    // mrpack `overrides/` mirrors the .minecraft layout — drop it into the game dir.
-    const gameRoot = this.instances.gameDirectory(matched.id);
-    fs.mkdirSync(gameRoot, { recursive: true });
-    let fileCount = 0;
+    // Validate all destinations and budgets before creating an instance.
     const budget = new ExtractBudget();
-    for (const entry of entries) {
+    const selected = (entries as AdmZip.IZipEntry[]).map((entry) => {
       const raw = entry.entryName.replace(/\\/g, "/").replace(/^(\.\/)+/, "");
-      if (!raw.startsWith("overrides/") || raw === "overrides") continue;
+      const prefix = raw.startsWith("overrides/") ? "overrides/" : raw.startsWith("client-overrides/") ? "client-overrides/" : null;
+      if (!prefix) return null;
+      const rel = raw.slice(prefix.length);
+      if (!rel) return null;
       budget.reserve(entry);
-      const rel = raw.replace(/^overrides\//, "");
-      const safe = resolveInside(gameRoot, rel);
-      if (entry.isDirectory) {
-        fs.mkdirSync(safe, { recursive: true });
-        continue;
+      // Use an arbitrary absolute base here; the actual destination is checked again later.
+      const base = path.resolve(this.config.instancesDir, "__import_validation__");
+      const target = resolveInside(base, rel);
+      if (target === base) throw new ValidationError("整合包包含无效路径");
+      return { entry, rel, priority: prefix === "overrides/" ? 0 : 1 };
+    }).filter((entry): entry is { entry: AdmZip.IZipEntry; rel: string; priority: number } => entry !== null)
+      .sort((a, b) => a.priority - b.priority);
+    const matched = await this.createFor(name, index.dependencies.minecraft!, loader, loaderVersion);
+    const gameRoot = this.instances.gameDirectory(matched.id);
+    let fileCount = 0;
+    try {
+      for (const { entry, rel } of selected) {
+        const safe = resolveInside(gameRoot, rel);
+        if (entry.isDirectory) {
+          fs.mkdirSync(safe, { recursive: true });
+          continue;
+        }
+        fileCount += 1;
+        fs.mkdirSync(path.dirname(safe), { recursive: true });
+        fs.writeFileSync(safe, entry.getData());
       }
-      fileCount += 1;
-      fs.mkdirSync(path.dirname(safe), { recursive: true });
-      fs.writeFileSync(safe, entry.getData());
+    } catch (err) {
+      await this.markImportFailure(matched.id, err);
+      throw err;
     }
 
     this.publish(matched.id);
@@ -169,18 +215,26 @@ export class ImportManager {
     };
   }
 
+  private async markImportFailure(instanceId: string, err: unknown): Promise<void> {
+    const message = err instanceof Error ? err.message : String(err);
+    try { await this.instances.setStatus(instanceId, "BROKEN", { lastError: `Import failed: ${message}` }); }
+    catch (statusErr) { this.logger.error({ err: statusErr, instanceId }, "failed to record import failure"); }
+  }
+
   private async createFor(
     name: string,
     minecraftVersion: string,
     loader: string,
     loaderVersion: string | null | undefined,
   ): Promise<InstanceDto> {
-    return this.instances.create({
+    const parsed = instanceCreateSchema.safeParse({
       name,
       minecraftVersion,
-      loader: loader as never,
+      loader,
       ...(loaderVersion ? { loaderVersion } : {}),
     });
+    if (!parsed.success) throw new ValidationError("实例包中的名称、版本或加载器信息无效");
+    return this.instances.create(parsed.data);
   }
 
   private instanceRoot(instanceId: string): string {

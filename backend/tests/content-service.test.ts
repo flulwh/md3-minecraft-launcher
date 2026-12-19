@@ -186,4 +186,31 @@ describe("ContentManager", () => {
     ).rejects.toThrow(/already exists/);
     expect(fs.readFileSync(path.join(h.modsDir, "a.jar"), "utf8")).toBe("existing");
   });
+  it("removes an incomplete staged upload on stream failure", async () => {
+    const h = newHarness();
+    async function* broken() { yield Buffer.from("partial"); throw new Error("upload failed"); }
+    await expect(h.manager.import("inst-1", "mod", "broken.jar", Readable.from(broken()))).rejects.toThrow("upload failed");
+    expect(fs.existsSync(path.join(h.modsDir, "broken.jar"))).toBe(false);
+    expect(fs.readdirSync(h.modsDir)).toEqual([]);
+  });
+
+  it("does not replace a disabled mod with an imported file", async () => {
+    const h = newHarness();
+    fs.writeFileSync(path.join(h.modsDir, "a.jar.disabled"), "existing");
+    await expect(h.manager.import("inst-1", "mod", "a.jar", Readable.from(["new"]))).rejects.toThrow(/already exists/);
+    expect(fs.readFileSync(path.join(h.modsDir, "a.jar.disabled"), "utf8")).toBe("existing");
+  });
+
+  it("publishes at most one of two concurrent uploads to the same name", async () => {
+    const h = newHarness();
+    const results = await Promise.allSettled([
+      h.manager.import("inst-1", "mod", "same.jar", Readable.from(["one"])),
+      h.manager.import("inst-1", "mod", "same.jar", Readable.from(["two"])),
+    ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
+    expect(["one", "two"]).toContain(fs.readFileSync(path.join(h.modsDir, "same.jar"), "utf8"));
+    expect(fs.readdirSync(h.modsDir)).toEqual(["same.jar"]);
+  });
+
 });

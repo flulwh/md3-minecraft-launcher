@@ -5,7 +5,7 @@ import { Logger } from "../config/logger.js";
 import { HttpClient } from "../infrastructure/http/http-client.js";
 import { EventBus, Events, DownloadProgressData } from "../websocket/events.js";
 import { DownloadManager, TaskOutcome } from "../core/download/download-manager.js";
-import { DownloadRequest } from "../core/download/types.js";
+import { DownloadRequest, DownloadTaskSnapshot } from "../core/download/types.js";
 import { ResolvedLibrary, ResolvedNativeLibrary, ResolvedVersion } from "../core/version/types.js";
 import { AssetService, AssetIndexContent } from "../core/assets/asset-service.js";
 import { LibraryResolver } from "../core/libraries/library-resolver.js";
@@ -326,19 +326,19 @@ export function wireDownloadEvents(manager: DownloadManager, bus: EventBus): voi
   // downloading at once that would still fan out dozens of WS frames per second.
   // Coalesce them into one batched frame at most every PROGRESS_FLUSH_MS.
   const PROGRESS_FLUSH_MS = 250;
-  let progresses: DownloadProgressData[] = [];
+  const progresses = new Map<string, DownloadProgressData>();
   let progressTimer: ReturnType<typeof setTimeout> | null = null;
   const flushProgresses = (): void => {
     progressTimer = null;
-    if (progresses.length === 0) return;
-    const batch = progresses;
-    progresses = [];
+    if (progresses.size === 0) return;
+    const batch = [...progresses.values()];
+    progresses.clear();
     bus.publish(Events.DOWNLOAD_PROGRESS, { tasks: batch });
   };
 
-  manager.events.on("progress", (snap) => {
+  manager.events.on("progress", (snap: DownloadTaskSnapshot) => {
     const data: DownloadProgressData = {
-      taskId: snap.id,
+      taskId: snap.taskId,
       kind: snap.kind,
       progressPct: snap.progressPct,
       receivedBytes: snap.receivedBytes,
@@ -347,14 +347,22 @@ export function wireDownloadEvents(manager: DownloadManager, bus: EventBus): voi
       etaSec: snap.etaSec,
     };
     if (snap.progressPct >= 100) return;
-    progresses.push(data);
+    progresses.set(snap.taskId, data);
     if (!progressTimer) progressTimer = setTimeout(flushProgresses, PROGRESS_FLUSH_MS);
   });
-  manager.events.on("task-completed", (snap) => {
-    completed.push({ taskId: snap.id, kind: snap.kind, dest: snap.dest });
+  manager.events.on("task-completed", (snap: DownloadTaskSnapshot) => {
+    progresses.delete(snap.taskId);
+    completed.push({ taskId: snap.taskId, kind: snap.kind, dest: snap.dest });
     if (!flushTimer) flushTimer = setTimeout(flushCompletions, COMPLETION_FLUSH_MS);
   });
-  manager.events.on("task-failed", (snap) => {
-    bus.publish(Events.DOWNLOAD_FAILED, { taskId: snap.id, error: snap.error ?? "unknown" });
+  manager.events.on("task-failed", (snap: DownloadTaskSnapshot) => {
+    progresses.delete(snap.taskId);
+    bus.publish(Events.DOWNLOAD_FAILED, { taskId: snap.taskId, error: snap.error ?? "unknown" });
   });
+  const publishState = (snap: DownloadTaskSnapshot): void => {
+    progresses.delete(snap.taskId);
+    bus.publish(Events.DOWNLOAD_STATE, { taskId: snap.taskId, status: snap.status });
+  };
+  manager.events.on("task-paused", publishState);
+  manager.events.on("task-cancelled", publishState);
 }
