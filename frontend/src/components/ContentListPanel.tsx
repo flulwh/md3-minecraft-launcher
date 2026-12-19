@@ -150,6 +150,11 @@ export function ContentListPanel({
           <Typography variant="caption" sx={{ color: "text.secondary", display: "block", mt: 0.5 }}>
             {subtitle}
           </Typography>
+          {kind !== "mod" && (
+            <Typography variant="caption" sx={{ color: "text.secondary", display: "block", mt: 0.5 }}>
+              开关仅记录启动器中的偏好，不会更改游戏内资源包或光影的启用状态。
+            </Typography>
+          )}
         </Box>
         <Box sx={{ display: "flex", gap: 0.75, flexShrink: 0 }}>
           <Button

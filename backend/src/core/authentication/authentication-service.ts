@@ -25,8 +25,8 @@ export interface PublicAccount {
  * stored credentials (accessToken + clientToken) are AES-256-GCM sealed.
  */
 export class AuthenticationService {
-  /** accountId -> { token, name, uuid } in-memory cache (tokens are long-lived). */
-  private readonly tokenCache = new Map<string, { token: string; name: string; uuid: string }>();
+  /** Coalesce concurrent validation/refresh, but never cache tokens across launches. */
+  private readonly pendingTokens = new Map<string, Promise<{ token: string; name: string; uuid: string }>>();
 
   constructor(
     private readonly config: AppConfig,
@@ -122,7 +122,6 @@ export class AuthenticationService {
           include: { profiles: true },
         });
 
-    this.tokenCache.delete(row.id);
     this.logger.info({ account: row.id }, "Yggdrasil account linked");
     return this.toPublic(row);
   }
@@ -130,7 +129,6 @@ export class AuthenticationService {
   async logout(id: string): Promise<void> {
     const row = await this.db.client.account.findUnique({ where: { id } });
     if (!row) throw new AccountNotFoundError(id);
-    this.tokenCache.delete(id);
     await this.db.client.account.delete({ where: { id } });
     this.logger.info({ account: id }, "account logged out");
   }
@@ -138,16 +136,22 @@ export class AuthenticationService {
   // ---------------------------------------------------------------- tokens
 
   /**
-   * Returns a guaranteed-valid access token for the Minecraft launch flow
+   * Returns the access token for launch, validating when the server is reachable
    * (plus the player name / uuid). For Yggdrasil accounts the stored token is
    * validated against the auth server and refreshed if needed. NEVER fabricates
    * tokens: offline accounts use "0"; on refresh failure the caller receives an
    * AuthError and must re-login.
    */
   async getValidMcToken(accountId: string): Promise<{ token: string; name: string; uuid: string }> {
-    const cached = this.tokenCache.get(accountId);
-    if (cached) return cached;
+    const pending = this.pendingTokens.get(accountId);
+    if (pending) return pending;
+    const operation = this.loadValidMcToken(accountId);
+    this.pendingTokens.set(accountId, operation);
+    try { return await operation; }
+    finally { if (this.pendingTokens.get(accountId) === operation) this.pendingTokens.delete(accountId); }
+  }
 
+  private async loadValidMcToken(accountId: string): Promise<{ token: string; name: string; uuid: string }> {
     const row = await this.db.client.account.findUnique({
       where: { id: accountId },
       include: { profiles: true },
@@ -158,7 +162,6 @@ export class AuthenticationService {
       const profile = row.profiles[0];
       if (!profile) throw new AuthError("Offline account has no profile");
       const token = { token: "0", name: profile.name, uuid: profile.id };
-      this.tokenCache.set(accountId, token);
       return token;
     }
 
@@ -179,11 +182,10 @@ export class AuthenticationService {
         // Transient network failure, not an invalid credential: keep using the
         // stored token (best effort) instead of forcing a re-login.
         this.logger.warn(
-          { account: row.id, err },
+          { account: row.id },
           "token validation skipped (auth server unreachable); using stored token",
         );
         const token = { token: accessToken, name: profile.name, uuid: profile.id };
-        this.tokenCache.set(accountId, token);
         return token;
       }
       throw err;
@@ -192,12 +194,10 @@ export class AuthenticationService {
     if (!valid) {
       const refreshed = await this.refreshAndPersist(row, accessToken, clientToken, profile);
       const token = { token: refreshed.token, name: profile.name, uuid: profile.id };
-      this.tokenCache.set(accountId, token);
       return token;
     }
 
     const token = { token: accessToken, name: profile.name, uuid: profile.id };
-    this.tokenCache.set(accountId, token);
     return token;
   }
 
@@ -213,7 +213,7 @@ export class AuthenticationService {
     try {
       refreshed = await this.yggdrasil.refresh(accessToken, clientToken, profile.id);
     } catch (err) {
-      this.logger.warn({ account: row.id, err }, "yggdrasil refresh failed; login required");
+      this.logger.warn({ account: row.id }, "yggdrasil refresh failed; login required");
       throw new AuthError("登录凭据已失效，请重新登录");
     }
 

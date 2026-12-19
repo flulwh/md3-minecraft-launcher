@@ -12,6 +12,7 @@ export const Events = {
   DOWNLOAD_PROGRESS: "download.progress",
   DOWNLOAD_COMPLETED: "download.completed",
   DOWNLOAD_FAILED: "download.failed",
+  DOWNLOAD_STATE: "download.state",
   REPAIR_PROGRESS: "repair.progress",
   MINECRAFT_STARTING: "minecraft.starting",
   MINECRAFT_STARTED: "minecraft.started",

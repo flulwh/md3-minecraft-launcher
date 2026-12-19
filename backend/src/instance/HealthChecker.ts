@@ -10,7 +10,7 @@ import { LoaderRegistry } from "../core/loaders/loader-registry.js";
 import { LibraryResolver } from "../core/libraries/library-resolver.js";
 import { ResolvedLibrary, ResolvedNativeLibrary } from "../core/version/types.js";
 import { currentRuntime } from "../utils/runtime-env.js";
-import { InstanceNotFoundError } from "../errors/index.js";
+import { sha1File } from "../utils/hash.js";
 
 export type HealthStatus = "ok" | "warn" | "issue";
 
@@ -78,8 +78,7 @@ export class HealthChecker {
   }
 
   async check(instanceId: string, opts?: { deep?: boolean }): Promise<HealthReport> {
-    const instance = await this.instances.require(instanceId).catch(() => null);
-    if (!instance) throw new InstanceNotFoundError(instanceId);
+    const instance = await this.instances.require(instanceId);
 
     const categories: HealthCategory[] = [];
     const corrupt: CorruptFile[] = [];
@@ -137,24 +136,20 @@ export class HealthChecker {
       try {
         const resolved = await this.versions.resolve(versionId);
         const clientJar = this.downloads.clientJarPath(resolved);
+        const clientReason = await artifactProblem(clientJar, resolved.downloads.client, deep);
         categories.push({
           id: "client",
           label: "客户端文件",
-          status: this.artifactStatus(clientJar, { deep }),
+          status: clientReason ? "issue" : "ok",
           message: `minecraft.jar（${path.basename(path.dirname(clientJar))}）`,
         });
-        if (!validFile(clientJar, deep)) {
-          corrupt.push({ file: clientJar, reason: reasonFor(clientJar) });
-        }
+        if (clientReason) corrupt.push({ file: clientJar, reason: clientReason });
 
         resolution = this.libraryResolver.resolve(resolved.libraries, currentRuntime());
         const all = [...resolution.classpath, ...resolution.natives];
-        const isNative = (l: ResolvedLibrary | ResolvedNativeLibrary): l is ResolvedNativeLibrary =>
-          "extractExclude" in l;
         for (const lib of all) {
-          if (!validFile(lib.artifact.file, deep)) {
-            corrupt.push({ file: lib.artifact.file, reason: reasonFor(lib.artifact.file) });
-          }
+          const reason = await artifactProblem(lib.artifact.file, lib.artifact, deep);
+          if (reason) corrupt.push({ file: lib.artifact.file, reason });
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -167,8 +162,8 @@ export class HealthChecker {
     categories.push({
       id: "libraries",
       label: "Libraries",
-      status: corrupt.length === 0 ? "ok" : "issue",
-      message: corrupt.length === 0 ? `共 ${libCount} 个库文件全部正常` : `检测到 ${corrupt.length} 个异常文件`,
+      status: !resolution ? "warn" : corrupt.length === 0 ? "ok" : "issue",
+      message: !resolution ? "版本未解析，库文件尚未检查" : corrupt.length === 0 ? `已检查 ${libCount} 个库文件` : `检测到 ${corrupt.length} 个异常文件`,
     });
 
     // ---- Assets
@@ -176,8 +171,8 @@ export class HealthChecker {
     categories.push({
       id: "assets",
       label: "资源文件",
-      status: assetsOk ? "ok" : "warn",
-      message: assetsOk ? "已随安装就绪" : "尚未完整安装",
+      status: "warn",
+      message: assetsOk ? "存在安装记录；资源文件未逐项检查" : "尚未完整安装",
     });
 
     // ---- Mods / Saves
@@ -208,8 +203,7 @@ export class HealthChecker {
 
   /** Stats for the instance's own game directory (saves/mods/config/...). */
   async deleteSummary(instanceId: string): Promise<DeleteSummary> {
-    const instance = await this.instances.require(instanceId).catch(() => null);
-    if (!instance) throw new InstanceNotFoundError(instanceId);
+    const instance = await this.instances.require(instanceId);
     const gameDir = this.instances.gameDirectory(instanceId);
 
     const breakdown: DiskBreakdown[] = [];
@@ -236,11 +230,6 @@ export class HealthChecker {
     };
   }
 
-  private artifactStatus(file: string, opts: { deep: boolean }): HealthStatus {
-    if (validFile(file, opts.deep)) return "ok";
-    return fs.existsSync(file) ? "warn" : "issue";
-  }
-
   private versionIdFor(instance: {
     minecraftVersion: string;
     loader: string;
@@ -264,26 +253,27 @@ export class HealthChecker {
   }
 }
 
-function validFile(file: string, deep: boolean): boolean {
+async function artifactProblem(
+  file: string,
+  expected: { size?: number; sha1?: string } | undefined,
+  deep: boolean,
+): Promise<CorruptFile["reason"] | null> {
+  let stat: fs.Stats;
   try {
-    const st = fs.statSync(file);
-    if (!st.isFile() || st.size <= 0) return false;
-    // Fast pass: only require a non-empty file unless a deep hash audit is asked for.
-    if (!deep) return true;
-    return fs.existsSync(file);
-  } catch {
-    return false;
-  }
-}
-
-function reasonFor(file: string): CorruptFile["reason"] {
-  try {
-    const st = fs.statSync(file);
-    if (!st.isFile() || st.size <= 0) return "empty";
+    stat = await fs.promises.stat(file);
   } catch {
     return "missing";
   }
-  return "sha1";
+  if (!stat.isFile() || stat.size <= 0) return "empty";
+  if (expected?.size !== undefined && stat.size !== expected.size) return "size";
+  if (deep && expected?.sha1) {
+    try {
+      if ((await sha1File(file)).toLowerCase() !== expected.sha1.toLowerCase()) return "sha1";
+    } catch {
+      return "missing";
+    }
+  }
+  return null;
 }
 
 async function countMods(modsDir: string): Promise<{ total: number; disabled: number }> {

@@ -89,8 +89,39 @@ describe("JavaService.scan", () => {
         vendor: "Eclipse Adoptium",
         versionString: "17.0.9",
         source: "explicit",
+        available: false,
       },
     ]);
     expect(upsert).not.toHaveBeenCalled();
+  });
+});
+
+describe("JavaService launch selection", () => {
+  it("skips unavailable and newly missing cached runtimes, then re-probes the next", async () => {
+    const runtimes = [
+      { path: "/missing", majorVersion: 21, architecture: "x64", source: "explicit" as const, available: false },
+      { path: "/changed", majorVersion: 21, architecture: "x64", source: "system" as const },
+      { path: "/valid", majorVersion: 22, architecture: "x64", source: "system" as const },
+    ];
+    const probeExplicitPath = vi.fn(async (path: string) => {
+      if (path === "/changed") throw new Error("gone");
+      return { path, majorVersion: 22, architecture: "x64", source: "explicit" as const };
+    });
+    const selectForRequirement = vi.fn((available: typeof runtimes) => {
+      if (!available.length) throw new Error("no Java");
+      return available[0]!;
+    });
+    const manager = { probeExplicitPath, selectForRequirement };
+    const service = new JavaService(manager as never, {} as never, makeLogger());
+    vi.spyOn(service, "list").mockResolvedValue(runtimes);
+    expect(await service.resolveForLaunch({ requiredMajor: 21 })).toMatchObject({ path: "/valid", source: "system" });
+    expect(probeExplicitPath.mock.calls.map((c) => c[0])).toEqual(["/changed", "/valid"]);
+  });
+  it("preserves an explicit path as removable when discovered automatically", async () => {
+    const runtime = { path: "/java", majorVersion: 17, architecture: "x64", source: "system" as const };
+    const manager = { detectAllDetailed: vi.fn(async () => ({ runtimes: [runtime], stats: { candidates: 1, unique: 1, probed: 1, cached: 0, failed: 0, durationMs: 1, deep: false, sources: { env: 0, path: 1, wellKnown: 0, registry: 0, managed: 0, deep: 0 } } })) };
+    const db = { client: { javaRuntimeRecord: { findMany: vi.fn(async () => [{ path: "/java" }]), upsert: vi.fn() } } };
+    const service = new JavaService(manager as never, db as never, makeLogger());
+    expect((await service.scan()).runtimes[0]?.source).toBe("explicit");
   });
 });

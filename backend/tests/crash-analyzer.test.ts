@@ -41,14 +41,14 @@ describe("crash-analyzer", () => {
     expect(diag.headline.autoFixable).toBe(true);
   });
 
-  it("treats exit 137 as an OOM-kill even without a matching log line", () => {
+  it("does not infer OOM from exit 137 without supporting evidence", () => {
     const diag = analyzeCrash({
       ...base,
       exitCode: 137,
       signal: null,
       logTail: ["[14:00:00] [Client thread/INFO]: init"],
     });
-    expect(diag.headline.category).toBe("oom");
+    expect(diag.headline.category).toBe("unknown");
     expect(diag.exitCode.described).toMatch(/137/);
   });
 
@@ -77,4 +77,9 @@ describe("crash-analyzer", () => {
     expect(describeExitCode(137, null).severity).toBe("fatal");
     expect(describeExitCode(null, "SIGSEGV").described).toMatch(/SIGSEGV/);
   });
+  it("does not classify a missing main class as proof of an incompatible Java version", () => {
+    const diag = analyzeCrash({ ...base, exitCode: 1, signal: null, logTail: ['Exception in thread "main" java.lang.NoClassDefFoundError: example/Missing'] });
+    expect(diag.findings.some((f) => f.category === "java_version")).toBe(false);
+  });
+
 });

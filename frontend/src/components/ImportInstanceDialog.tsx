@@ -27,9 +27,9 @@ export function ImportInstanceDialog({ open, onClose }: { open: boolean; onClose
         setSelected("");
         onClose();
         if (r.pendingInstall) {
-          // mrpack 只带来 overrides，需要后续安装基础游戏。
+          // Shared game files are not included in instance exports.
           navigate(`/instances/${r.instance.id}`);
-          toast.info("该整合包需要继续安装基础游戏");
+          toast.info("该实例需要继续安装并验证基础游戏");
         } else {
           navigate(`/instances/${r.instance.id}`);
         }
@@ -43,7 +43,7 @@ export function ImportInstanceDialog({ open, onClose }: { open: boolean; onClose
       <DialogTitle>导入实例</DialogTitle>
       <DialogContent sx={{ pb: 1 }}>
         <Typography variant="body2" sx={{ color: "text.secondary", mb: 2 }}>
-          支持 MD3 实例包（.zip）与 Modrinth 整合包（.mrpack）。导入将创建一个全新实例。
+          支持 MD3 实例包（.zip）及仅包含覆盖文件的 Modrinth 整合包（.mrpack）；引用外部文件的整合包暂不支持。导入后需要安装基础游戏。
         </Typography>
         <input
           ref={inputRef}

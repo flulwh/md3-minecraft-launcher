@@ -48,7 +48,8 @@ export function DownloadTaskRow({ task }: { task: DownloadTaskSnapshot }) {
   // re-renders this row instead of the whole page. This keeps the list smooth
   // (and other pages responsive) while batch asset downloads stream in.
   const live = downloadStore((s) => s.overrides[task.taskId]);
-  const t = live ?? task;
+  // Progress frames contain counters, not the file path; keep API metadata.
+  const t = live ? { ...task, ...live, dest: task.dest } : task;
   const meta = KIND_META[t.kind] ?? FALLBACK_META;
   const indeterminate = (t.status === "pending" || t.status === "downloading") && t.totalBytes === null;
 

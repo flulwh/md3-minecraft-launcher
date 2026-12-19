@@ -63,8 +63,9 @@ export class DownloadManager {
    * Enqueues a download. Deduplicates by destination path while a task for the
    * same file is still in flight or already finished successfully.
    */
-  enqueue(request: DownloadRequest): { taskId: string; outcome: Promise<TaskOutcome> } {
+  enqueue(request: DownloadRequest, restore?: { taskId: string; paused: boolean }): { taskId: string; outcome: Promise<TaskOutcome> } {
     this.validateRequest(request);
+    if (this.stopped) throw new Error("Download manager is stopped");
 
     const existingId = this.byDest.get(request.dest);
     if (existingId !== undefined) {
@@ -81,7 +82,8 @@ export class DownloadManager {
       }
     }
 
-    const id = crypto.randomUUID();
+    const id = restore?.taskId ?? crypto.randomUUID();
+    if (this.tasks.has(id)) throw new Error(`Download task id already exists: ${id}`);
     const task = new DownloadTask(id, request, {
       http: new HttpClient(this.config),
       config: this.config,
@@ -92,6 +94,7 @@ export class DownloadManager {
 
     const deferred = createDeferred<TaskOutcome>();
     this.deferreds.set(id, { d: deferred, task });
+    if (restore?.paused) task.hold();
     this.queue.push(task);
 
     this.events.emit("task-added", task.snapshot());
@@ -172,7 +175,13 @@ export class DownloadManager {
 
   resume(taskId: string): boolean {
     const task = this.tasks.get(taskId);
-    if (!task || task.status !== "paused" || this.stopped) return false;
+    if (!task || task.status !== "paused" || this.stopped || this.active.has(taskId)) return false;
+    // A queued task was held in place; an active task was removed from the
+    // queue by the scheduler and needs a new outcome for the resumed run.
+    if (!this.queue.includes(task)) {
+      this.deferreds.set(taskId, { d: createDeferred<TaskOutcome>(), task });
+      this.queue.push(task);
+    }
     task.prepareResume();
     this.events.emit("task-added", task.snapshot());
     this.schedule();
@@ -189,7 +198,7 @@ export class DownloadManager {
     }
     // Still queued: settle immediately.
     this.removeFromQueue(task);
-    task.requestCancel();
+    task.cancelBeforeStart();
     const entry = this.deferreds.get(taskId);
     if (entry) {
       entry.d.resolve({ status: "cancelled", snapshot: task.snapshot() });
@@ -229,6 +238,7 @@ export class DownloadManager {
   }
 
   private async executeNow(task: DownloadTask): Promise<void> {
+    let pausedSnapshot: DownloadTaskSnapshot | undefined;
     try {
       await task.run(this.events);
       this.completedTotal += 1;
@@ -239,8 +249,8 @@ export class DownloadManager {
       if (err instanceof DownloadInterruptedError) {
         if (err.reason === "paused") {
           this.logger.debug({ taskId: task.id }, "download paused");
-          this.events.emit("task-paused", task.snapshot());
-          this.resolveDeferred(task, { status: "paused", snapshot: task.snapshot() });
+          pausedSnapshot = task.snapshot();
+          this.resolveDeferred(task, { status: "paused", snapshot: pausedSnapshot });
         } else {
           this.events.emit("task-cancelled", task.snapshot());
           this.resolveDeferred(task, { status: "cancelled", snapshot: task.snapshot() });
@@ -255,6 +265,9 @@ export class DownloadManager {
     } finally {
       this.active.delete(task.id);
       this.settleCleanup(task);
+      // Observers may resume synchronously; publish only after the prior run
+      // has released its scheduler slot and retained its destination mapping.
+      if (pausedSnapshot) this.events.emit("task-paused", pausedSnapshot);
       setImmediate(() => this.schedule());
     }
   }
@@ -282,6 +295,7 @@ export class DownloadManager {
    * cancelled so `resume()` keeps working.
    */
   private settleCleanup(task: DownloadTask): void {
+    if (task.status === "paused") return;
     if (task.status === "completed") {
       const prune = (): void => {
         this.tasks.delete(task.id);

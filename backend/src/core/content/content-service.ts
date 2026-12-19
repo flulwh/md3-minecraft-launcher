@@ -190,11 +190,30 @@ export class ContentManager {
     const dir = this.contentDir(instanceId, kind);
     fs.mkdirSync(dir, { recursive: true });
     const dest = path.join(dir, safe);
-    if (fs.existsSync(dest)) {
+    if (fs.existsSync(dest) || (kind === "mod" && fs.existsSync(dest + MOD_DISABLED_SUFFIX))) {
       throw new ValidationError(`Content file already exists: ${safe}`);
     }
 
-    await pipeline(source, fs.createWriteStream(dest));
+    // Stage incomplete uploads outside the visible content list; link publishes
+    // atomically without replacing an existing file, including concurrent uploads.
+    const staging = await fs.promises.mkdtemp(path.join(dir, ".content-import-"));
+    try {
+      const staged = path.join(staging, "upload");
+      await pipeline(source, fs.createWriteStream(staged, { flags: "wx" }));
+      if (kind === "mod" && fs.existsSync(dest + MOD_DISABLED_SUFFIX)) {
+        throw new ValidationError(`Content file already exists: ${safe}`);
+      }
+      try {
+        await fs.promises.link(staged, dest);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "EEXIST") {
+          throw new ValidationError(`Content file already exists: ${safe}`);
+        }
+        throw err;
+      }
+    } finally {
+      await fs.promises.rm(staging, { recursive: true, force: true });
+    }
     this.publishChanged(instanceId, kind);
     return safe;
   }

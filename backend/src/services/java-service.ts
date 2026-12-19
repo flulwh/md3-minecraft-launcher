@@ -30,10 +30,17 @@ export class JavaService {
     const explicitRows = await this.db.client.javaRuntimeRecord.findMany({
       where: { source: "explicit" },
     });
-    const detectedPaths = new Set(detected.map((r) => r.path.toLowerCase()));
+    const pathKey = (p: string): string => process.platform === "win32" ? p.toLowerCase() : p;
+    const detectedByPath = new Map(detected.map((r) => [pathKey(r.path), r]));
     const explicitRuntimes: JavaRuntime[] = [];
     for (const row of explicitRows) {
-      if (detectedPaths.has(row.path.toLowerCase())) continue; // already present
+      const detectedRuntime = detectedByPath.get(pathKey(row.path));
+      if (detectedRuntime) {
+        // A manually saved path must remain removable even if discovered by scan.
+        detectedRuntime.source = "explicit";
+        detectedRuntime.path = row.path;
+        continue;
+      }
       // Re-probe to get fresh version/arch info; skip if the binary is gone.
       try {
         const rt = await this.manager.probeExplicitPath(row.path);
@@ -47,21 +54,16 @@ export class JavaService {
           ...(row.vendor ? { vendor: row.vendor } : {}),
           ...(row.versionString ? { versionString: row.versionString } : {}),
           source: "explicit",
+          available: false,
         });
       }
     }
 
     const runtimes = [...detected, ...explicitRuntimes];
-    // Final dedup by path (case-insensitive).
+    // Paths are case-insensitive on Windows; preserve distinct Unix paths.
     const byPath = new Map<string, JavaRuntime>();
-    for (const rt of runtimes) byPath.set(rt.path.toLowerCase(), rt);
+    for (const rt of runtimes) byPath.set(pathKey(rt.path), rt);
     const unique = [...byPath.values()].sort((a, b) => b.majorVersion - a.majorVersion);
-
-    this.cache = {
-      runtimes: unique,
-      scannedAt: Date.now(),
-      stats: { ...detection.stats, unique: unique.length },
-    };
 
     for (const rt of detected) {
       await this.db.client.javaRuntimeRecord.upsert({
@@ -83,6 +85,11 @@ export class JavaService {
       });
     }
 
+    this.cache = {
+      runtimes: unique,
+      scannedAt: Date.now(),
+      stats: { ...detection.stats, unique: unique.length },
+    };
     this.logger.info(
       { count: unique.length, durationMs: detection.stats.durationMs, deep: detection.stats.deep },
       "java scan complete",
@@ -153,8 +160,23 @@ export class JavaService {
     if (opts.explicitPath) {
       return this.manager.probeExplicitPath(opts.explicitPath);
     }
-    const available = await this.list();
-    return this.manager.selectForRequirement(available, opts.requiredMajor);
+    // Re-probe cached candidates at launch: files can disappear or change
+    // during the scan cache lifetime. Try the next compatible candidate.
+    const candidates = (await this.list()).filter((rt) => rt.available !== false);
+    while (candidates.length > 0) {
+      const selected = this.manager.selectForRequirement(candidates, opts.requiredMajor);
+      try {
+        const fresh = await this.manager.probeExplicitPath(selected.path);
+        if (opts.requiredMajor !== undefined && fresh.majorVersion < opts.requiredMajor) {
+          throw new Error("Java version changed since scan");
+        }
+        return { ...fresh, source: selected.source };
+      } catch (err) {
+        this.logger.warn({ path: selected.path, err }, "cached Java is no longer usable");
+        candidates.splice(candidates.indexOf(selected), 1);
+      }
+    }
+    return this.manager.selectForRequirement([], opts.requiredMajor);
   }
 
   fallbackMajor(versionId: string): number {

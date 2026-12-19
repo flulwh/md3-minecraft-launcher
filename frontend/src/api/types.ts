@@ -182,6 +182,7 @@ export interface JavaRuntime {
   versionString?: string;
   vendor?: string;
   source: "system" | "managed" | "explicit";
+  available?: boolean;
 }
 
 export interface JavaScanResult {

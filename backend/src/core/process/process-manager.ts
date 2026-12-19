@@ -6,6 +6,7 @@ import { Logger } from "../../config/logger.js";
 import { LaunchError } from "../../errors/index.js";
 import { LaunchCommand } from "../launch/launch-command-builder.js";
 import { EventBus, Events, MinecraftLogData } from "../../websocket/events.js";
+import { launchSecrets, redactProcessLine } from "./log-redaction.js";
 import { analyzeCrash, CrashDiagnosis, renderCrashReport } from "./crash-analyzer.js";
 
 export type MinecraftProcessStatus =
@@ -115,10 +116,12 @@ export class MinecraftProcessManager {
     // stdout and stderr share one append stream; only end() it once BOTH pipes
     // have closed, otherwise the second .end() throws ERR_STREAM_WRITE_AFTER_END.
     let openPipes = 0;
+    const secrets = launchSecrets(opts.command.args);
     const attachLog = (stream: NodeJS.ReadableStream, fallbackLevel: string): void => {
       openPipes += 1;
       const rl = readline.createInterface({ input: stream });
-      rl.on("line", (line) => {
+      rl.on("line", (rawLine) => {
+        const line = redactProcessLine(rawLine, secrets);
         const parsed = classifyLine(line, fallbackLevel);
         this.bus.publish<MinecraftLogData>(
           Events.MINECRAFT_LOG,

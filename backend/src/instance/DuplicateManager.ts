@@ -54,9 +54,24 @@ export class DuplicateManager {
     assertInside(this.config.instancesDir, dstDir);
 
     this.logger.info({ from: id, to: created.id }, "duplicating instance");
-    fs.cpSync(srcDir, dstDir, { recursive: true });
+    try {
+      fs.cpSync(srcDir, dstDir, { recursive: true });
+    } catch (err) {
+      // Keep the partial copy visible for inspection instead of reporting it as ready.
+      const message = err instanceof Error ? err.message : String(err);
+      try {
+        await this.instances.setStatus(created.id, "BROKEN", { lastError: `Copy failed: ${message}` });
+      } catch (statusError) {
+        this.logger.error({ err: statusError, instanceId: created.id }, "failed to record copy failure");
+      }
+      throw err;
+    }
 
-    await this.instances.setStatus(created.id, "READY", { installedAt: new Date() });
+    if (src.status === "READY") {
+      await this.instances.setStatus(created.id, "READY", { installedAt: new Date() });
+    } else if (src.status === "BROKEN") {
+      await this.instances.setStatus(created.id, "BROKEN", { lastError: src.lastError });
+    }
     this.bus.publish(Events.INSTANCE_UPDATED, { id: created.id, action: "duplicated" }, created.id);
     return this.instances.get(created.id);
   }

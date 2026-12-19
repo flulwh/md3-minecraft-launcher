@@ -195,8 +195,8 @@ export async function instanceRoutes(app: FastifyInstance, c: AppContainer): Pro
     if (!data) throw new ValidationError("未上传文件");
     const tmp = path.join(c.config.dataDir, ".imports", `${crypto.randomUUID()}${path.extname(data.filename)}`);
     fs.mkdirSync(path.dirname(tmp), { recursive: true });
-    await pipeline(data.file, fs.createWriteStream(tmp));
     try {
+      await pipeline(data.file, fs.createWriteStream(tmp, { flags: "wx" }));
       const result = await c.imports.importFrom(tmp, data.filename, {});
       return ok(reply, result, 201);
     } finally {

@@ -153,6 +153,7 @@ export class AssetService {
         urls: canonical.flatMap((u) => urlCandidates(u, mirrorMode)),
         dest,
         size: obj.size,
+        sha1: obj.hash,
         kind: "asset",
         context: { key },
       });
@@ -185,7 +186,7 @@ export class AssetService {
     const planned = await this.plan(index);
     const batch = await this.downloads.enqueueAll(planned.requests);
 
-    if (this.needsVirtualLayout(index)) {
+    if (batch.failed === 0 && batch.cancelled === 0 && batch.paused === 0 && this.needsVirtualLayout(index)) {
       await this.materializeVirtual(index, indexId);
     }
 
