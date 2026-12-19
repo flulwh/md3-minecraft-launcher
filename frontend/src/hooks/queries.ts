@@ -1,5 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
+import { createSignal, mergeProps } from "solid-js";
 import { accountsApi } from "../api/accountsApi";
 import { contentApi } from "../api/contentApi";
 import { instancesApi } from "../api/instancesApi";
@@ -18,6 +18,11 @@ import type {
   SettingsPayload,
   YggdrasilLoginInput,
 } from "../api/types";
+
+export type MaybeAccessor<T> = T | (() => T);
+function read<T>(value: MaybeAccessor<T>): T {
+  return typeof value === "function" ? (value as () => T)() : value;
+}
 
 export const qk = {
   health: ["health"] as const,
@@ -42,80 +47,83 @@ export const qk = {
 };
 
 export function useHealth() {
-  return useQuery({
+  return useQuery(() => ({
     queryKey: qk.health,
     queryFn: () => healthApi.get(),
     refetchInterval: 30_000,
     retry: 1,
-  });
+  }));
 }
 
 export function useInstances() {
-  return useQuery({ queryKey: qk.instances, queryFn: () => instancesApi.list() });
+  return useQuery(() => ({ queryKey: qk.instances, queryFn: () => instancesApi.list() }));
 }
 
-export function useInstance(id: string | undefined) {
-  return useQuery({
-    queryKey: qk.instance(id ?? ""),
-    queryFn: () => instancesApi.get(id as string),
-    enabled: Boolean(id),
-  });
+export function useInstance(id: MaybeAccessor<string | undefined>) {
+  const instanceId = () => read(id);
+  return useQuery(() => ({
+    queryKey: qk.instance(instanceId() ?? ""),
+    queryFn: () => instancesApi.get(instanceId() as string),
+    enabled: Boolean(instanceId()),
+  }));
 }
 
 export function useCreateInstance() {
   const qc = useQueryClient();
-  return useMutation({
+  return useMutation(() => ({
     mutationFn: (input: InstanceCreateInput) => instancesApi.create(input),
     onSuccess: () => void qc.invalidateQueries({ queryKey: qk.instances }),
-  });
+  }));
 }
 
-export function useUpdateInstance(id: string) {
+export function useUpdateInstance(id: MaybeAccessor<string>) {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (patch: InstancePatchInput) => instancesApi.update(id, patch),
+  const instanceId = () => read(id);
+  return useMutation(() => ({
+    mutationFn: (patch: InstancePatchInput) => instancesApi.update(instanceId(), patch),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: qk.instances });
-      void qc.invalidateQueries({ queryKey: qk.instance(id) });
+      void qc.invalidateQueries({ queryKey: qk.instance(instanceId()) });
     },
-  });
+  }));
 }
 
 export function useDeleteInstance() {
   const qc = useQueryClient();
-  return useMutation({
+  return useMutation(() => ({
     mutationFn: (id: string) => instancesApi.remove(id),
     onSuccess: (_data, id) => {
       void qc.invalidateQueries({ queryKey: qk.instances });
       qc.removeQueries({ queryKey: qk.instance(id) });
     },
-  });
+  }));
 }
 
-export function useRepairInstance(id: string) {
+export function useRepairInstance(id: MaybeAccessor<string>) {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: () => instancesApi.repair(id),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.instance(id) }),
-  });
+  const instanceId = () => read(id);
+  return useMutation(() => ({
+    mutationFn: () => instancesApi.repair(instanceId()),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.instance(instanceId()) }),
+  }));
 }
 
 // ---- V2.0 install engine ----
 
 export function useInstall() {
   const qc = useQueryClient();
-  return useMutation({
+  return useMutation(() => ({
     mutationFn: (id: string) => instancesApi.install(id),
     onSuccess: (_data, id) => {
       void qc.invalidateQueries({ queryKey: qk.instances });
       void qc.invalidateQueries({ queryKey: qk.instance(id) });
     },
-  });
+  }));
 }
 
 export function useInstallControl() {
   const qc = useQueryClient();
-  return useMutation({
+  return useMutation(() => ({
     mutationFn: ({ id, action }: { id: string; action: "pause" | "resume" | "cancel" }): Promise<unknown> => {
       if (action === "pause") return instancesApi.installPause(id);
       if (action === "resume") return instancesApi.installResume(id);
@@ -124,311 +132,335 @@ export function useInstallControl() {
     onSettled: (_data, _error, vars) => {
       void qc.invalidateQueries({ queryKey: qk.instance(vars.id) });
     },
-  });
+  }));
 }
 
 // ---- v2.0 backup / export / import / duplicate ----
 
-export function useBackups(instanceId: string | undefined) {
-  return useQuery({
-    queryKey: qk.backups(instanceId ?? ""),
-    queryFn: () => instancesApi.backups(instanceId as string),
-    enabled: Boolean(instanceId),
-  });
+export function useBackups(instanceId: MaybeAccessor<string | undefined>) {
+  const id = () => read(instanceId);
+  return useQuery(() => ({
+    queryKey: qk.backups(id() ?? ""),
+    queryFn: () => instancesApi.backups(id() as string),
+    enabled: Boolean(id()),
+  }));
 }
 
-export function useCreateBackup(instanceId: string) {
+export function useCreateBackup(instanceId: MaybeAccessor<string>) {
   const qc = useQueryClient();
-  return useMutation({
+  const id = () => read(instanceId);
+  return useMutation(() => ({
     mutationFn: (input?: import("../api/types").BackupCreateInput) =>
-      instancesApi.createBackup(instanceId, input),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.backups(instanceId) }),
-  });
+      instancesApi.createBackup(id(), input),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.backups(id()) }),
+  }));
 }
 
-export function useRestoreBackup(instanceId: string) {
+export function useRestoreBackup(instanceId: MaybeAccessor<string>) {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (backupId: string) => instancesApi.restoreBackup(instanceId, backupId),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.instance(instanceId) }),
-  });
+  const id = () => read(instanceId);
+  return useMutation(() => ({
+    mutationFn: (backupId: string) => instancesApi.restoreBackup(id(), backupId),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.instance(id()) }),
+  }));
 }
 
-export function useDeleteBackup(instanceId: string) {
+export function useDeleteBackup(instanceId: MaybeAccessor<string>) {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (backupId: string) => instancesApi.removeBackup(instanceId, backupId),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.backups(instanceId) }),
-  });
+  const id = () => read(instanceId);
+  return useMutation(() => ({
+    mutationFn: (backupId: string) => instancesApi.removeBackup(id(), backupId),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.backups(id()) }),
+  }));
 }
 
 export function useDuplicateInstance() {
   const qc = useQueryClient();
-  return useMutation({
+  return useMutation(() => ({
     mutationFn: ({ id, name }: { id: string; name?: string }) => instancesApi.duplicate(id, name),
     onSuccess: () => void qc.invalidateQueries({ queryKey: qk.instances }),
-  });
+  }));
 }
 
 export function useExportInstance() {
-  return useMutation({
+  return useMutation(() => ({
     mutationFn: (id: string) => instancesApi.exportInstance(id),
-  });
+  }));
 }
 
 export function useImportInstance() {
   const qc = useQueryClient();
-  return useMutation({
+  return useMutation(() => ({
     mutationFn: (file: File) => instancesApi.importInstance(file),
     onSuccess: () => void qc.invalidateQueries({ queryKey: qk.instances }),
-  });
+  }));
 }
 
 // ---- Phase 8 health / deletion summary ----
 
-export function useInstanceHealth(instanceId: string | undefined) {
-  const [deep, setDeep] = useState(false);
-  const q = useQuery({
-    queryKey: [...qk.instance(instanceId ?? ""), "health", deep] as const,
-    queryFn: () => instancesApi.health(instanceId as string, deep),
-    enabled: Boolean(instanceId),
-  });
-  return { ...q, deep, setDeep };
+export function useInstanceHealth(instanceId: MaybeAccessor<string | undefined>) {
+  const [deep, setDeep] = createSignal(false);
+  const id = () => read(instanceId);
+  const q = useQuery(() => ({
+    queryKey: [...qk.instance(id() ?? ""), "health", deep()] as const,
+    queryFn: () => instancesApi.health(id() as string, deep()),
+    enabled: Boolean(id()),
+  }));
+  return mergeProps(q, { get deep() { return deep(); }, setDeep });
 }
 
-export function useDeleteSummary(instanceId: string | undefined) {
-  return useQuery({
-    queryKey: [...qk.instance(instanceId ?? ""), "predelete"] as const,
-    queryFn: () => instancesApi.predelete(instanceId as string),
-    enabled: Boolean(instanceId),
-  });
+export function useDeleteSummary(instanceId: MaybeAccessor<string | undefined>) {
+  const id = () => read(instanceId);
+  return useQuery(() => ({
+    queryKey: [...qk.instance(id() ?? ""), "predelete"] as const,
+    queryFn: () => instancesApi.predelete(id() as string),
+    enabled: Boolean(id()),
+  }));
 }
 
 export function useAccounts() {
-  return useQuery({ queryKey: qk.accounts, queryFn: () => accountsApi.list() });
+  return useQuery(() => ({ queryKey: qk.accounts, queryFn: () => accountsApi.list() }));
 }
 
 export function useDeleteAccount() {
   const qc = useQueryClient();
-  return useMutation({
+  return useMutation(() => ({
     mutationFn: (id: string) => accountsApi.remove(id),
     onSuccess: () => void qc.invalidateQueries({ queryKey: qk.accounts }),
-  });
+  }));
 }
 
 export function useOfflineLogin() {
   const qc = useQueryClient();
-  return useMutation({
+  return useMutation(() => ({
     mutationFn: (username: string) => accountsApi.createOffline(username),
     onSuccess: () => void qc.invalidateQueries({ queryKey: qk.accounts }),
-  });
+  }));
 }
 
 export function useYggdrasilLogin() {
   const qc = useQueryClient();
-  return useMutation({
+  return useMutation(() => ({
     mutationFn: (input: YggdrasilLoginInput) => accountsApi.loginYggdrasil(input),
     onSuccess: () => void qc.invalidateQueries({ queryKey: qk.accounts }),
-  });
+  }));
 }
 
 export function useJavaRuntimes() {
-  return useQuery({ queryKey: qk.java, queryFn: () => javaApi.runtimes(), staleTime: 60_000 });
+  return useQuery(() => ({ queryKey: qk.java, queryFn: () => javaApi.runtimes(), staleTime: 60_000 }));
 }
 
 export function useJavaScan() {
   const qc = useQueryClient();
-  return useMutation({
+  return useMutation(() => ({
     mutationFn: (deep?: boolean) => javaApi.scan(deep === true ? { deep: true } : {}),
     onSuccess: () => void qc.invalidateQueries({ queryKey: qk.java }),
-  });
+  }));
 }
 
 export function useJavaAdd() {
   const qc = useQueryClient();
-  return useMutation({
+  return useMutation(() => ({
     mutationFn: (path: string) => javaApi.add(path),
     onSuccess: () => void qc.invalidateQueries({ queryKey: qk.java }),
-  });
+  }));
 }
 
 export function useJavaRemove() {
   const qc = useQueryClient();
-  return useMutation({
+  return useMutation(() => ({
     mutationFn: (path: string) => javaApi.remove(path),
     onSuccess: () => void qc.invalidateQueries({ queryKey: qk.java }),
-  });
+  }));
 }
 
-export function useVersions(filter: VersionsFilter) {
-  return useQuery({
-    queryKey: qk.versions(filter),
-    queryFn: () => versionsApi.list(filter),
+export function useVersions(filter: MaybeAccessor<VersionsFilter>) {
+  const f = () => read(filter);
+  return useQuery(() => ({
+    queryKey: qk.versions(f()),
+    queryFn: () => versionsApi.list(f()),
     staleTime: 10 * 60_000,
-  });
+  }));
 }
 
 export function useLoaders() {
-  return useQuery({ queryKey: qk.loaders, queryFn: () => loadersApi.list(), staleTime: Infinity });
+  return useQuery(() => ({ queryKey: qk.loaders, queryFn: () => loadersApi.list(), staleTime: Infinity }));
 }
 
-export function useLoaderVersions(loader: string | undefined, mc: string | undefined) {
-  return useQuery({
-    queryKey: qk.loaderVersions(loader ?? "", mc ?? ""),
-    queryFn: () => loadersApi.versions(loader as string, mc as string),
-    enabled: Boolean(loader && mc && loader !== "vanilla"),
-  });
+export function useLoaderVersions(loader: MaybeAccessor<string | undefined>, mc: MaybeAccessor<string | undefined>) {
+  const l = () => read(loader);
+  const m = () => read(mc);
+  return useQuery(() => ({
+    queryKey: qk.loaderVersions(l() ?? "", m() ?? ""),
+    queryFn: () => loadersApi.versions(l() as string, m() as string),
+    enabled: Boolean(l() && m() && l() !== "vanilla"),
+  }));
 }
 
 export function useDownloads() {
-  return useQuery({ queryKey: qk.downloads, queryFn: () => downloadsApi.list() });
+  return useQuery(() => ({ queryKey: qk.downloads, queryFn: () => downloadsApi.list() }));
 }
 
 export function useDownloadControl() {
   const qc = useQueryClient();
-  return useMutation({
+  return useMutation(() => ({
     mutationFn: (args: { taskId: string; action: "pause" | "resume" | "cancel" }) =>
       downloadsApi.control(args.taskId, args.action),
     onSettled: () => void qc.invalidateQueries({ queryKey: qk.downloads }),
-  });
+  }));
 }
 
 export function useLiveSessions() {
-  return useQuery({ queryKey: qk.liveSessions, queryFn: () => launchApi.liveSessions() });
+  return useQuery(() => ({ queryKey: qk.liveSessions, queryFn: () => launchApi.liveSessions() }));
 }
 
 export function useHistorySessions(limit = 50) {
-  return useQuery({
+  return useQuery(() => ({
     queryKey: [...qk.historySessions, limit],
     queryFn: () => launchApi.historySessions(limit),
-  });
+  }));
 }
 
 export function useSettings() {
-  return useQuery({ queryKey: qk.settings, queryFn: () => settingsApi.get() });
+  return useQuery(() => ({ queryKey: qk.settings, queryFn: () => settingsApi.get() }));
 }
 
 export function useSaveSettings() {
   const qc = useQueryClient();
-  return useMutation({
+  return useMutation(() => ({
     mutationFn: (patch: SettingsPayload) => settingsApi.update(patch),
     onSuccess: (data) => qc.setQueryData(qk.settings, data),
-  });
+  }));
 }
 
 // ---- instance content (mods / resourcepacks / shaderpacks) ----
 
-export function useContent(instanceId: string | undefined, kind: ContentKind) {
-  return useQuery({
-    queryKey: qk.content(instanceId ?? "", kind),
-    queryFn: () => contentApi.list(instanceId as string, kind),
-    enabled: Boolean(instanceId),
-  });
+export function useContent(instanceId: MaybeAccessor<string | undefined>, kind: MaybeAccessor<ContentKind>) {
+  const id = () => read(instanceId);
+  const k = () => read(kind);
+  return useQuery(() => ({
+    queryKey: qk.content(id() ?? "", k()),
+    queryFn: () => contentApi.list(id() as string, k()),
+    enabled: Boolean(id()),
+  }));
 }
 
-export function useContentDir(instanceId: string | undefined, kind: ContentKind) {
-  return useQuery({
-    queryKey: qk.contentDir(instanceId ?? "", kind),
-    queryFn: () => contentApi.dir(instanceId as string, kind),
-    enabled: Boolean(instanceId),
+export function useContentDir(instanceId: MaybeAccessor<string | undefined>, kind: MaybeAccessor<ContentKind>) {
+  const id = () => read(instanceId);
+  const k = () => read(kind);
+  return useQuery(() => ({
+    queryKey: qk.contentDir(id() ?? "", k()),
+    queryFn: () => contentApi.dir(id() as string, k()),
+    enabled: Boolean(id()),
     staleTime: Infinity,
-  });
+  }));
 }
 
-export function useToggleContent(instanceId: string, kind: ContentKind) {
+export function useToggleContent(instanceId: MaybeAccessor<string>, kind: MaybeAccessor<ContentKind>) {
   const qc = useQueryClient();
-  return useMutation({
+  const id = () => read(instanceId);
+  const k = () => read(kind);
+  return useMutation(() => ({
     mutationFn: ({ fileName, enabled }: { fileName: string; enabled: boolean }) =>
-      contentApi.toggle(instanceId, kind, fileName, enabled),
+      contentApi.toggle(id(), k(), fileName, enabled),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: qk.content(instanceId, kind) });
-      void qc.invalidateQueries({ queryKey: ["market", "installed", instanceId] });
+      void qc.invalidateQueries({ queryKey: qk.content(id(), k()) });
+      void qc.invalidateQueries({ queryKey: ["market", "installed", id()] });
     },
-  });
+  }));
 }
 
-export function useRemoveContent(instanceId: string, kind: ContentKind) {
+export function useRemoveContent(instanceId: MaybeAccessor<string>, kind: MaybeAccessor<ContentKind>) {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (fileName: string) => contentApi.remove(instanceId, kind, fileName),
+  const id = () => read(instanceId);
+  const k = () => read(kind);
+  return useMutation(() => ({
+    mutationFn: (fileName: string) => contentApi.remove(id(), k(), fileName),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: qk.content(instanceId, kind) });
-      void qc.invalidateQueries({ queryKey: ["market", "installed", instanceId] });
+      void qc.invalidateQueries({ queryKey: qk.content(id(), k()) });
+      void qc.invalidateQueries({ queryKey: ["market", "installed", id()] });
     },
-  });
+  }));
 }
 
-export function useUploadContent(instanceId: string, kind: ContentKind) {
+export function useUploadContent(instanceId: MaybeAccessor<string>, kind: MaybeAccessor<ContentKind>) {
   const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (file: File) => contentApi.import(instanceId, kind, file),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.content(instanceId, kind) }),
-  });
+  const id = () => read(instanceId);
+  const k = () => read(kind);
+  return useMutation(() => ({
+    mutationFn: (file: File) => contentApi.import(id(), k(), file),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.content(id(), k()) }),
+  }));
 }
 
 // ---- market ----
 
-export function useMarketHome(filters?: MarketHomeParams) {
-  return useQuery({
-    queryKey: ["market", "home", filters ?? {}],
-    queryFn: () => marketApi.home(filters),
+export function useMarketHome(filters?: MaybeAccessor<MarketHomeParams | undefined>) {
+  const f = () => read(filters as MaybeAccessor<MarketHomeParams | undefined>);
+  return useQuery(() => ({
+    queryKey: ["market", "home", f() ?? {}],
+    queryFn: () => marketApi.home(f()),
     staleTime: 5 * 60_000,
-  });
+  }));
 }
 
-export function useMarketSearch(params: MarketSearchParams) {
-  return useQuery({
-    queryKey: qk.marketSearch(params),
-    queryFn: () => marketApi.search(params),
-    enabled: params.q.trim().length > 0,
+export function useMarketSearch(params: MaybeAccessor<MarketSearchParams>) {
+  const p = () => read(params);
+  return useQuery(() => ({
+    queryKey: qk.marketSearch(p()),
+    queryFn: () => marketApi.search(p()),
+    enabled: p().q.trim().length > 0,
     staleTime: 60_000,
-  });
+  }));
 }
 
-export function useMarketItem(id: string | undefined) {
-  return useQuery({
-    queryKey: qk.marketItem(id ?? ""),
-    queryFn: () => marketApi.item(id as string),
-    enabled: Boolean(id),
+export function useMarketItem(id: MaybeAccessor<string | undefined>) {
+  const itemId = () => read(id);
+  return useQuery(() => ({
+    queryKey: qk.marketItem(itemId() ?? ""),
+    queryFn: () => marketApi.item(itemId() as string),
+    enabled: Boolean(itemId()),
     staleTime: 30 * 60_000,
-  });
+  }));
 }
 
-export function useMarketVersions(id: string | undefined) {
-  return useQuery({
-    queryKey: qk.marketVersions(id ?? ""),
-    queryFn: () => marketApi.versions(id as string),
-    enabled: Boolean(id),
+export function useMarketVersions(id: MaybeAccessor<string | undefined>) {
+  const itemId = () => read(id);
+  return useQuery(() => ({
+    queryKey: qk.marketVersions(itemId() ?? ""),
+    queryFn: () => marketApi.versions(itemId() as string),
+    enabled: Boolean(itemId()),
     staleTime: 60 * 60_000,
-  });
+  }));
 }
 
-export function useMarketInstalled(instanceId: string | undefined) {
-  return useQuery({
-    queryKey: ["market", "installed", instanceId ?? ""],
-    queryFn: () => marketApi.installed(instanceId as string),
-    enabled: Boolean(instanceId),
-  });
+export function useMarketInstalled(instanceId: MaybeAccessor<string | undefined>) {
+  const id = () => read(instanceId);
+  return useQuery(() => ({
+    queryKey: ["market", "installed", id() ?? ""],
+    queryFn: () => marketApi.installed(id() as string),
+    enabled: Boolean(id()),
+  }));
 }
 
 export function useMarketInstall() {
   const qc = useQueryClient();
-  return useMutation({
+  return useMutation(() => ({
     mutationFn: (input: { instanceId: string; provider: MarketProviderId; projectId: string; versionId: string }) =>
       marketApi.install(input),
     onSuccess: (_data, vars) => {
       void qc.invalidateQueries({ queryKey: ["market", "installed", vars.instanceId] });
     },
-  });
+  }));
 }
 
 export function useMarketUninstall() {
   const qc = useQueryClient();
-  return useMutation({
+  return useMutation(() => ({
     mutationFn: (input: { instanceId: string; provider: MarketProviderId; projectId: string }) =>
       marketApi.uninstall(input),
     onSuccess: (_data, vars) => {
       void qc.invalidateQueries({ queryKey: ["market", "installed", vars.instanceId] });
     },
-  });
+  }));
 }

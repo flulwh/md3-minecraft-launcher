@@ -1,5 +1,5 @@
-import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { create } from "../lib/zustandShim";
+import { persist } from "../lib/zustandShim";
 import type { MarketContentType, MarketSortIndex } from "../api/types";
 
 /**

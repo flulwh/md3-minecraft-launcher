@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { create } from "../lib/zustandShim";
 import type { RepairProgressData } from "../api/types";
 
 interface RepairStore {

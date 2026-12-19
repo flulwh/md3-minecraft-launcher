@@ -1,5 +1,6 @@
-import Chip from "@mui/material/Chip";
-import { useNavigate } from "react-router-dom";
+import { Show } from "solid-js";
+import { Chip } from "../ui";
+import { useNavigate } from "@solidjs/router";
 import type { InstallPhase } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
 import { INSTALL_PHASE_LABEL, installPhaseColor } from "../lib/installPhase";
@@ -27,49 +28,56 @@ function phaseIcon(phase: InstallPhase): string {
  * during PAUSED or intermediate phases), and falls back to the persisted DB
  * status when no install session is active.
  */
-export function InstallStatusChip({
-  instanceId,
-  status,
-}: {
+export function InstallStatusChip(props: {
   instanceId: string;
   status: string;
 }) {
   const navigate = useNavigate();
-  const snap = installStore((s) => s.active[instanceId]);
+  const snap = installStore((s) => s.active[props.instanceId]);
 
-  if (snap) {
-    return (
-      <Chip
-        size="small"
-        color={installPhaseColor(snap.phase)}
-        icon={<AppIcon name={phaseIcon(snap.phase)} size={13} filled />}
-        label={INSTALL_PHASE_LABEL[snap.phase]}
-        title={snap.message ? `${INSTALL_PHASE_LABEL[snap.phase]}：${snap.message}` : INSTALL_PHASE_LABEL[snap.phase]}
-      />
-    );
-  }
-
-  if (status === "BROKEN") {
-    return (
-      <Chip
-        size="small"
-        color="error"
-        icon={<AppIcon name="build" size={13} filled />}
-        clickable
-        label="需修复"
-        title="点击进入修复入口"
-        onClick={(e) => {
-          e.stopPropagation();
-          navigate(`/instances/${instanceId}?tab=settings`);
-        }}
-      />
-    );
-  }
-  if (status === "CREATED") {
-    return <Chip size="small" color="warning" label="未安装" />;
-  }
-  if (status === "INSTALLING" || status === "UPDATING") {
-    return <Chip size="small" color="info" label="安装中" />;
-  }
-  return null;
+  return (
+    <Show
+      when={snap()}
+      fallback={
+        <Show
+          when={props.status === "BROKEN"}
+          fallback={
+            <Show
+              when={props.status === "CREATED"}
+              fallback={
+                <Show when={props.status === "INSTALLING" || props.status === "UPDATING"}>
+                  <Chip size="small" color="info" label="安装中" />
+                </Show>
+              }
+            >
+              <Chip size="small" color="warning" label="未安装" />
+            </Show>
+          }
+        >
+          <Chip
+            size="small"
+            color="error"
+            icon={<AppIcon name="build" size={13} filled />}
+            clickable
+            label="需修复"
+            title="点击进入修复入口"
+            onClick={(e: MouseEvent) => {
+              e.stopPropagation();
+              navigate(`/instances/${props.instanceId}?tab=settings`);
+            }}
+          />
+        </Show>
+      }
+    >
+      {(s) => (
+        <Chip
+          size="small"
+          color={installPhaseColor(s().phase)}
+          icon={<AppIcon name={phaseIcon(s().phase)} size={13} filled />}
+          label={INSTALL_PHASE_LABEL[s().phase]}
+          title={s().message ? `${INSTALL_PHASE_LABEL[s().phase]}：${s().message}` : INSTALL_PHASE_LABEL[s().phase]}
+        />
+      )}
+    </Show>
+  );
 }

@@ -1,4 +1,4 @@
-import Chip from "@mui/material/Chip";
+import { Chip } from "../ui";
 import { AppIcon } from "./AppIcon";
 
 const LOADER_STYLE: Record<
@@ -22,7 +22,7 @@ export function LoaderChip({ loader, version }: { loader: string; version?: stri
       color={style.fg}
       variant={loader === "vanilla" ? "outlined" : "filled"}
       label={
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+        <span style={{ display: "inline-flex", "align-items": "center", gap: "4px" }}>
           <AppIcon name={style.icon} size={13} filled />
           {label}
         </span>

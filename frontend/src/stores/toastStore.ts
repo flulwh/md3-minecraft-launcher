@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { create } from "../lib/zustandShim";
 
 export interface ToastItem {
   id: number;

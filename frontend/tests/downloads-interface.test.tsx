@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
+import { MemoryRouter, Route } from "@solidjs/router";
 import { DownloadsPage } from "../src/pages/DownloadsPage";
 
 const query = vi.hoisted(() => ({
@@ -26,13 +25,18 @@ vi.mock("../src/hooks/queries", () => ({
 }));
 afterEach(() => { cleanup(); query.available = true; query.tasks = initialTasks; });
 
+// @solidjs/testing-library's own `location` option hangs in this jsdom/Node environment (lazy import never resolves),
+// so wrap in MemoryRouter + a catch-all Route directly.
+function renderRouted(ui: () => any) {
+  return render(() => <MemoryRouter><Route path="*" component={ui} /></MemoryRouter>);
+}
+
 describe("download center", () => {
   it("filters the real task list and exposes selected state", async () => {
-    const user = userEvent.setup();
-    render(<MemoryRouter><DownloadsPage /></MemoryRouter>);
+    renderRouted(() => <DownloadsPage />);
     expect(screen.getByText("active.jar")).toBeTruthy();
     expect(screen.queryByText("finished.jar")).toBeNull();
-    await user.click(screen.getByRole("button", { name: "已完成" }));
+    fireEvent.click(screen.getByRole("button", { name: "已完成" }));
     expect(screen.getByRole("button", { name: "已完成" }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByText("finished.jar")).toBeTruthy();
     expect(screen.queryByText("active.jar")).toBeNull();
@@ -40,7 +44,7 @@ describe("download center", () => {
 
   it("does not present zero statistics while data is unavailable", () => {
     query.available = false;
-    render(<MemoryRouter><DownloadsPage /></MemoryRouter>);
+    renderRouted(() => <DownloadsPage />);
     expect(screen.getAllByText("—")).toHaveLength(4);
   });
 
@@ -56,7 +60,7 @@ describe("download center", () => {
       speedBps: 1024,
       etaSec: 1,
     }));
-    render(<MemoryRouter><DownloadsPage /></MemoryRouter>);
+    renderRouted(() => <DownloadsPage />);
 
     const rows = screen.getAllByRole("listitem");
     expect(rows.length).toBeGreaterThan(0);

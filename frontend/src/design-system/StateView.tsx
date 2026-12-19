@@ -1,7 +1,9 @@
-import Alert from "@mui/material/Alert";
-import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
-import Skeleton from "@mui/material/Skeleton";
+import type { JSX } from "solid-js";
+import { Show } from "solid-js";
+import { Alert } from "../ui";
+import { Box } from "../ui";
+import { Button } from "../ui";
+import { Skeleton } from "../ui";
 import { AppIcon } from "./AppIcon";
 
 export interface StateViewProps {
@@ -9,96 +11,94 @@ export interface StateViewProps {
   error?: unknown;
   empty?: boolean;
   onRetry?: () => void;
-  skeleton?: React.ReactNode;
+  skeleton?: JSX.Element;
   emptyIcon?: string;
   emptyTitle?: string;
   emptyDescription?: string;
-  emptyAction?: React.ReactNode;
-  children: React.ReactNode;
+  emptyAction?: JSX.Element;
+  children: JSX.Element;
 }
 
-const DefaultSkeleton = (
-  <Box sx={{ display: "grid", gap: 1.5 }}>
-    <Skeleton variant="rounded" height={56} />
-    <Skeleton variant="rounded" height={40} />
-    <Skeleton variant="rounded" height={40} width="80%" />
-  </Box>
-);
+function DefaultSkeleton() {
+  return (
+    <Box sx={{ display: "grid", gap: 1.5 }}>
+      <Skeleton variant="rectangular" height={56} sx={{ borderRadius: 2 }} />
+      <Skeleton variant="rectangular" height={40} sx={{ borderRadius: 2 }} />
+      <Skeleton variant="rectangular" height={40} width="80%" sx={{ borderRadius: 2 }} />
+    </Box>
+  );
+}
 
-export function StateView({
-  loading,
-  error,
-  empty,
-  onRetry,
-  skeleton,
-  emptyIcon = "inbox",
-  emptyTitle = "暂无内容",
-  emptyDescription,
-  emptyAction,
-  children,
-}: StateViewProps) {
-  if (loading) return <>{skeleton ?? DefaultSkeleton}</>;
+export function StateView(props: StateViewProps) {
+  const errorMessage = () => (props.error instanceof Error ? props.error.message : String(props.error));
 
-  if (error !== undefined && error !== null) {
-    const message = error instanceof Error ? error.message : String(error);
-    return (
-      <Alert
-        severity="error"
-        icon={<AppIcon name="error" size={22} />}
-        action={
-          onRetry && (
-            <Button color="inherit" size="small" onClick={onRetry}>
-              重试
-            </Button>
-          )
+  return (
+    <Show when={!props.loading} fallback={<>{props.skeleton ?? <DefaultSkeleton />}</>}>
+      <Show
+        when={props.error === undefined || props.error === null}
+        fallback={
+          <Alert
+            severity="error"
+            icon={<AppIcon name="error" size={22} />}
+            action={
+              <Show when={props.onRetry}>
+                <Button color="inherit" size="small" onClick={() => props.onRetry?.()}>
+                  重试
+                </Button>
+              </Show>
+            }
+            sx={{ borderRadius: 2 }}
+          >
+            {errorMessage()}
+          </Alert>
         }
-        sx={{ borderRadius: 2 }}
       >
-        {message}
-      </Alert>
-    );
-  }
-
-  if (empty) {
-    return (
-      <Box
-        role="status"
-        sx={{
-          display: "flex",
-          flexDirection: "column",
-          alignItems: "center",
-          justifyContent: "center",
-          textAlign: "center",
-          py: 8,
-          px: 3,
-          gap: 1,
-        }}
-      >
-        <Box
-          sx={{
-            width: 64,
-            height: 64,
-            borderRadius: "50%",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            bgcolor: "surfaceContainerHigh",
-            color: "text.secondary",
-            mb: 1,
-          }}
+        <Show
+          when={!props.empty}
+          fallback={
+            <Box
+              role="status"
+              sx={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                justifyContent: "center",
+                textAlign: "center",
+                py: 8,
+                px: 3,
+                gap: 1,
+              }}
+            >
+              <Box
+                sx={{
+                  width: 64,
+                  height: 64,
+                  borderRadius: "50%",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  bgcolor: "surfaceContainerHigh",
+                  color: "text.secondary",
+                  mb: 1,
+                }}
+              >
+                <AppIcon name={props.emptyIcon ?? "inbox"} size={30} />
+              </Box>
+              <Box sx={{ typography: "h6" }}>{props.emptyTitle ?? "暂无内容"}</Box>
+              <Show when={props.emptyDescription}>
+                <Box sx={{ typography: "body2", color: "text.secondary", maxWidth: 360 }}>
+                  {props.emptyDescription}
+                </Box>
+              </Show>
+              <Show when={props.emptyAction}>
+                <Box sx={{ mt: 2 }}>{props.emptyAction}</Box>
+              </Show>
+            </Box>
+          }
         >
-          <AppIcon name={emptyIcon} size={30} />
-        </Box>
-        <Box sx={{ typography: "h6" }}>{emptyTitle}</Box>
-        {emptyDescription && (
-          <Box sx={{ typography: "body2", color: "text.secondary", maxWidth: 360 }}>
-            {emptyDescription}
-          </Box>
-        )}
-        {emptyAction && <Box sx={{ mt: 2 }}>{emptyAction}</Box>}
-      </Box>
-    );
-  }
-
-  return <>{children}</>;
+          {props.children}
+        </Show>
+      </Show>
+    </Show>
+  );
 }

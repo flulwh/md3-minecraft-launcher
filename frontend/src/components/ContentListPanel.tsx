@@ -1,13 +1,13 @@
-import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
-import Card from "@mui/material/Card";
-import Chip from "@mui/material/Chip";
-import Divider from "@mui/material/Divider";
-import IconButton from "@mui/material/IconButton";
-import Stack from "@mui/material/Stack";
-import Switch from "@mui/material/Switch";
-import Typography from "@mui/material/Typography";
-import { useRef, useState } from "react";
+import { Box } from "../ui";
+import { Button } from "../ui";
+import { Card } from "../ui";
+import { Chip } from "../ui";
+import { Divider } from "../ui";
+import { IconButton } from "../ui";
+import { Stack } from "../ui";
+import { Switch } from "../ui";
+import { Typography } from "../ui";
+import { For, Show, createSignal } from "solid-js";
 import type { ContentKind } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
 import { ConfirmDialog } from "../design-system/ConfirmDialog";
@@ -46,28 +46,20 @@ const EXT: Record<ContentKind, string> = {
 };
 
 /** Reusable list + enable/disable + delete panel for directory-scoped instance content. */
-export function ContentListPanel({
-  instanceId,
-  kind,
-  icon,
-  title,
-  subtitle,
-  emptyHint,
-  accept,
-}: ContentListPanelProps) {
-  const list = useContent(instanceId, kind);
-  const dir = useContentDir(instanceId, kind);
-  const toggle = useToggleContent(instanceId, kind);
-  const remove = useRemoveContent(instanceId, kind);
-  const upload = useUploadContent(instanceId, kind);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const [pendingDelete, setPendingDelete] = useState<string | null>(null);
-  const [pendingToggle, setPendingToggle] = useState<string | null>(null);
-  const [dragOver, setDragOver] = useState(false);
+export function ContentListPanel(props: ContentListPanelProps) {
+  const list = useContent(() => props.instanceId, () => props.kind);
+  const dir = useContentDir(() => props.instanceId, () => props.kind);
+  const toggle = useToggleContent(() => props.instanceId, () => props.kind);
+  const remove = useRemoveContent(() => props.instanceId, () => props.kind);
+  const upload = useUploadContent(() => props.instanceId, () => props.kind);
+  let fileInputRef: HTMLInputElement | undefined;
+  const [pendingDelete, setPendingDelete] = createSignal<string | null>(null);
+  const [pendingToggle, setPendingToggle] = createSignal<string | null>(null);
+  const [dragOver, setDragOver] = createSignal(false);
 
-  const accepted = accept ?? ACCEPT[kind];
-  const expectedExt = EXT[kind];
-  const entries = list.data ?? [];
+  const accepted = () => props.accept ?? ACCEPT[props.kind];
+  const expectedExt = () => EXT[props.kind];
+  const entries = () => list.data ?? [];
 
   const tryImport = (file: File | undefined): void => {
     if (!file) return;
@@ -90,23 +82,23 @@ export function ContentListPanel({
 
   return (
     <Card
-      onDragOver={(e) => {
+      onDragOver={(e: DragEvent) => {
         e.preventDefault();
         setDragOver(true);
       }}
-      onDragLeave={(e) => {
-        if (e.currentTarget === e.target || !e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      onDragLeave={(e: DragEvent) => {
+        if (e.currentTarget === e.target || !(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) {
           setDragOver(false);
         }
       }}
-      onDrop={(e) => {
+      onDrop={(e: DragEvent) => {
         e.preventDefault();
         setDragOver(false);
-        tryImport(e.dataTransfer.files?.[0]);
+        tryImport(e.dataTransfer?.files?.[0]);
       }}
       sx={{ p: { xs: 2, md: 2.5 }, position: "relative" }}
     >
-      {dragOver && (
+      <Show when={dragOver()}>
         <Box
           sx={{
             position: "absolute",
@@ -125,36 +117,37 @@ export function ContentListPanel({
         >
           <Typography sx={{ fontWeight: 600, display: "inline-flex", alignItems: "center", gap: 1 }}>
             <AppIcon name="upload_file" size={22} filled />
-            释放以导入 {expectedExt}
+            释放以导入 {expectedExt()}
           </Typography>
         </Box>
-      )}
+      </Show>
 
       <input
         ref={fileInputRef}
         type="file"
-        accept={accepted}
+        accept={accepted()}
         hidden
-        onChange={(e) => {
-          tryImport(e.target.files?.[0]);
-          e.target.value = "";
+        onChange={(e: Event) => {
+          const input = e.currentTarget as HTMLInputElement;
+          tryImport(input.files?.[0]);
+          input.value = "";
         }}
       />
       <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1.5, mb: 2 }}>
-        <AppIcon name={icon} size={26} />
+        <AppIcon name={props.icon} size={26} />
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>
-            {title}
-            <Chip size="small" sx={{ ml: 1 }} label={`${entries.length} 项`} variant="outlined" />
+            {props.title}
+            <Chip size="small" sx={{ ml: 1 }} label={`${entries().length} 项`} variant="outlined" />
           </Typography>
           <Typography variant="caption" sx={{ color: "text.secondary", display: "block", mt: 0.5 }}>
-            {subtitle}
+            {props.subtitle}
           </Typography>
-          {kind !== "mod" && (
+          <Show when={props.kind !== "mod"}>
             <Typography variant="caption" sx={{ color: "text.secondary", display: "block", mt: 0.5 }}>
               开关仅记录启动器中的偏好，不会更改游戏内资源包或光影的启用状态。
             </Typography>
-          )}
+          </Show>
         </Box>
         <Box sx={{ display: "flex", gap: 0.75, flexShrink: 0 }}>
           <Button
@@ -162,7 +155,7 @@ export function ContentListPanel({
             variant="outlined"
             startIcon={<AppIcon name="upload_file" size={16} />}
             disabled={upload.isPending}
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => fileInputRef?.click()}
           >
             {upload.isPending ? "导入中…" : "导入"}
           </Button>
@@ -180,86 +173,106 @@ export function ContentListPanel({
         </Box>
       </Box>
 
-      {list.isError ? (
-        <StateView loading={false} error={list.error} onRetry={() => void list.refetch()}>
-          <></>
-        </StateView>
-      ) : list.isLoading ? (
-        <Stack spacing={1.5} sx={{ pt: 0.5 }}>
-          {[0, 1, 2].map((i) => (
-            <Box key={i} sx={{ height: 48, borderRadius: 1.5, bgcolor: "surfaceContainer" }} />
-          ))}
-        </Stack>
-      ) : entries.length === 0 ? (
-        <Box sx={{ py: 5, textAlign: "center", color: "text.secondary" }}>
-          <AppIcon name={icon} size={40} />
-          <Typography variant="body2" sx={{ mt: 1 }}>
-            {emptyHint}
-          </Typography>
-        </Box>
-      ) : (
-        <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none" }}>
-          {entries.map((entry, i) => {
-            const toggling = pendingToggle === entry.fileName && toggle.isPending;
-            const displayName = entry.fileName.replace(/\.jar?$|\.zip$|\.disabled$/gi, "");
-            return (
-              <Box key={entry.fileName} component="li" sx={{ py: 1.25 }}>
-                {i > 0 && <Divider component="div" sx={{ mb: 1.25 }} />}
-                <Box sx={{ display: "flex", alignItems: "center", gap: 1.25 }}>
-                  <AppIcon name={entry.enabled ? "check_circle" : "block"} size={20} filled={entry.enabled} />
-                  <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography
-                      variant="body2"
-                      sx={{ fontWeight: 500, color: entry.enabled ? "text.primary" : "text.secondary", wordBreak: "break-all" }}
-                    >
-                      {displayName || entry.fileName}
-                    </Typography>
-                    <Typography variant="caption" sx={{ color: "text.secondary", display: "block" }}>
-                      {entry.size > 0 ? fmtBytes(entry.size) : "文件夹"}
-                      {entry.enabled ? "" : " · 已停用"}
-                    </Typography>
-                  </Box>
-                  <Switch
-                    size="small"
-                    checked={entry.enabled}
-                    disabled={pendingToggle !== null && toggling}
-                    onClick={() => setPendingToggle(entry.fileName)}
-                    onChange={() =>
-                      toggle.mutate(
-                        { fileName: entry.fileName, enabled: !entry.enabled },
-                        {
-                          onSettled: () => setPendingToggle(null),
-                          onError: (err) =>
-                            toast.error(err instanceof Error ? err.message : "切换失败"),
-                        },
-                      )
-                    }
-                    slotProps={{ input: { "aria-label": `切换 ${entry.fileName}` } }}
-                  />
-                  <IconButton
-                    size="small"
-                    color="error"
-                    aria-label={`删除 ${entry.fileName}`}
-                    onClick={() => setPendingDelete(entry.fileName)}
-                  >
-                    <AppIcon name="delete" size={18} />
-                  </IconButton>
-                </Box>
+      <Show
+        when={!list.isError}
+        fallback={
+          <StateView loading={false} error={list.error} onRetry={() => void list.refetch()}>
+            <></>
+          </StateView>
+        }
+      >
+        <Show
+          when={!list.isPending}
+          fallback={
+            <Stack spacing={1.5} sx={{ pt: 0.5 }}>
+              <For each={[0, 1, 2]}>
+                {() => <Box sx={{ height: 48, borderRadius: 1.5, bgcolor: "surfaceContainer" }} />}
+              </For>
+            </Stack>
+          }
+        >
+          <Show
+            when={entries().length > 0}
+            fallback={
+              <Box sx={{ py: 5, textAlign: "center", color: "text.secondary" }}>
+                <AppIcon name={props.icon} size={40} />
+                <Typography variant="body2" sx={{ mt: 1 }}>
+                  {props.emptyHint}
+                </Typography>
               </Box>
-            );
-          })}
-        </Box>
-      )}
+            }
+          >
+            <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none" }}>
+              <For each={entries()}>
+                {(entry, i) => {
+                  const toggling = () => pendingToggle() === entry.fileName && toggle.isPending;
+                  const displayName = () => entry.fileName.replace(/\.jar?$|\.zip$|\.disabled$/gi, "");
+                  return (
+                    <Box component="li" sx={{ py: 1.25 }}>
+                      <Show when={i() > 0}>
+                        <Divider component="div" sx={{ mb: 1.25 }} />
+                      </Show>
+                      <Box sx={{ display: "flex", alignItems: "center", gap: 1.25 }}>
+                        <AppIcon name={entry.enabled ? "check_circle" : "block"} size={20} filled={entry.enabled} />
+                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                          <Typography
+                            variant="body2"
+                            sx={{ fontWeight: 500, color: entry.enabled ? "text.primary" : "text.secondary", wordBreak: "break-all" }}
+                          >
+                            {displayName() || entry.fileName}
+                          </Typography>
+                          <Typography variant="caption" sx={{ color: "text.secondary", display: "block" }}>
+                            {entry.size > 0 ? fmtBytes(entry.size) : "文件夹"}
+                            {entry.enabled ? "" : " · 已停用"}
+                          </Typography>
+                        </Box>
+                        <Switch
+                          size="small"
+                          checked={entry.enabled}
+                          disabled={pendingToggle() !== null && toggling()}
+                          onClick={() => setPendingToggle(entry.fileName)}
+                          onChange={() =>
+                            toggle.mutate(
+                              { fileName: entry.fileName, enabled: !entry.enabled },
+                              {
+                                onSettled: () => setPendingToggle(null),
+                                onError: (err) =>
+                                  toast.error(err instanceof Error ? err.message : "切换失败"),
+                              },
+                            )
+                          }
+                          inputProps={{ "aria-label": `切换 ${entry.fileName}` }}
+                        />
+                        <IconButton
+                          size="small"
+                          color="error"
+                          aria-label={`删除 ${entry.fileName}`}
+                          onClick={() => setPendingDelete(entry.fileName)}
+                        >
+                          <AppIcon name="delete" size={18} />
+                        </IconButton>
+                      </Box>
+                    </Box>
+                  );
+                }}
+              </For>
+            </Box>
+          </Show>
+        </Show>
+      </Show>
 
       <ConfirmDialog
-        open={pendingDelete !== null}
+        open={pendingDelete() !== null}
         onClose={() => setPendingDelete(null)}
-        title={`删除「${pendingDelete ?? ""}」？`}
+        title={`删除「${pendingDelete() ?? ""}」？`}
         danger
         confirmText="删除"
         loading={remove.isPending}
         message="将从实例的游戏目录中移除该文件，此操作不可恢复。"
-        onConfirm={() => pendingDelete && confirmRemove(pendingDelete)}
+        onConfirm={() => {
+          const target = pendingDelete();
+          if (target) confirmRemove(target);
+        }}
       />
     </Card>
   );

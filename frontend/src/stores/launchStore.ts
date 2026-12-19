@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { create } from "../lib/zustandShim";
 import { launchApi } from "../api/launcherApi";
 import type { CrashDiagnosis, LiveSession, PreflightCheck } from "../api/types";
 

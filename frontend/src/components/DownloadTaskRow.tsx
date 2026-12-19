@@ -1,9 +1,9 @@
-import Box from "@mui/material/Box";
-import IconButton from "@mui/material/IconButton";
-import LinearProgress from "@mui/material/LinearProgress";
-import Tooltip from "@mui/material/Tooltip";
-import Typography from "@mui/material/Typography";
-import { memo } from "react";
+import { Box } from "../ui";
+import { IconButton } from "../ui";
+import { LinearProgress } from "../ui";
+import { Tooltip } from "../ui";
+import { Typography } from "../ui";
+import { Show, mergeProps } from "solid-js";
 import type { DownloadTaskSnapshot } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
 import { basename, fmtBytes, fmtEta, fmtSpeed } from "../lib/format";
@@ -50,15 +50,19 @@ interface DownloadTaskRowProps {
   onControl: (taskId: string, action: DownloadControlAction) => void;
 }
 
-function DownloadTaskRowBase({ task, onControl }: DownloadTaskRowProps) {
+export function DownloadTaskRow(props: DownloadTaskRowProps) {
   // Subscribe only to this task's live progress so each progress frame only
-  // re-renders this row instead of the whole page. This keeps the list smooth
+  // updates this row instead of the whole page. This keeps the list smooth
   // (and other pages responsive) while batch asset downloads stream in.
-  const live = downloadStore((s) => s.overrides[task.taskId]);
+  const live = downloadStore((s) => s.overrides[props.task.taskId]);
   // Progress frames contain counters, not the file path; keep API metadata.
-  const t = live ? { ...task, ...live, dest: task.dest } : task;
-  const meta = KIND_META[t.kind] ?? FALLBACK_META;
-  const indeterminate = (t.status === "pending" || t.status === "downloading") && t.totalBytes === null;
+  const t = (): DownloadTaskSnapshot => {
+    const l = live();
+    return l ? { ...props.task, ...l, dest: props.task.dest } : props.task;
+  };
+  const meta = () => KIND_META[t().kind] ?? FALLBACK_META;
+  const indeterminate = () =>
+    (t().status === "pending" || t().status === "downloading") && t().totalBytes === null;
 
   return (
     <Box
@@ -86,16 +90,16 @@ function DownloadTaskRowBase({ task, onControl }: DownloadTaskRowProps) {
             justifyContent: "center",
           }}
         >
-          <AppIcon name={meta.icon} size={18} />
+          <AppIcon name={meta().icon} size={18} />
         </Box>
         <Box sx={{ minWidth: 0 }}>
           <Typography variant="body2" noWrap sx={{ fontWeight: 500 }}>
-            {meta.label}
+            {meta().label}
           </Typography>
-          <Tooltip title={t.dest}>
+          <Tooltip title={t().dest}>
             <Typography variant="caption" sx={{ color: "text.secondary", display: "block" }} noWrap>
-              {basename(t.dest)}
-              {t.error ? ` · ${t.error}` : ""}
+              {basename(t().dest)}
+              {t().error ? ` · ${t().error}` : ""}
             </Typography>
           </Tooltip>
         </Box>
@@ -103,79 +107,57 @@ function DownloadTaskRowBase({ task, onControl }: DownloadTaskRowProps) {
 
       <Box sx={{ minWidth: 0 }}>
         <LinearProgress
-          variant={indeterminate ? "indeterminate" : "determinate"}
-          value={Math.min(100, Math.max(0, t.progressPct))}
-          color={t.status === "failed" ? "error" : t.status === "paused" ? "warning" : "primary"}
+          variant={indeterminate() ? "indeterminate" : "determinate"}
+          value={Math.min(100, Math.max(0, t().progressPct))}
+          color={t().status === "failed" ? "error" : t().status === "paused" ? "warning" : "primary"}
           sx={{ mb: 0.5 }}
         />
         <Box sx={{ display: "flex", justifyContent: "space-between", typography: "caption", color: "text.secondary" }}>
           <span>
-            {fmtBytes(t.receivedBytes)}
-            {t.totalBytes !== null ? ` / ${fmtBytes(t.totalBytes)}` : ""}
+            {fmtBytes(t().receivedBytes)}
+            {t().totalBytes !== null ? ` / ${fmtBytes(t().totalBytes)}` : ""}
           </span>
-          {(t.status === "downloading") && (
+          <Show when={t().status === "downloading"}>
             <span>
-              {fmtSpeed(t.speedBps)} · 剩余 {fmtEta(t.etaSec)}
+              {fmtSpeed(t().speedBps)} · 剩余 {fmtEta(t().etaSec)}
             </span>
-          )}
+          </Show>
         </Box>
       </Box>
 
       <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-        <Typography variant="caption" sx={{ width: 52, textAlign: "right", color: STATUS_COLOR[t.status] ?? "text.secondary", fontWeight: 600 }}>
-          {STATUS_LABEL[t.status] ?? t.status}
+        <Typography variant="caption" sx={{ width: 52, textAlign: "right", color: STATUS_COLOR[t().status] ?? "text.secondary", fontWeight: 600 }}>
+          {STATUS_LABEL[t().status] ?? t().status}
         </Typography>
-        {t.status === "downloading" && (
+        <Show when={t().status === "downloading"}>
           <>
             <Tooltip title="暂停">
-              <IconButton aria-label={`暂停 ${basename(t.dest)}`} onClick={() => onControl(t.taskId, "pause")}>
+              <IconButton aria-label={`暂停 ${basename(t().dest)}`} onClick={() => props.onControl(t().taskId, "pause")}>
                 <AppIcon name="pause" size={18} />
               </IconButton>
             </Tooltip>
             <Tooltip title="取消">
-              <IconButton aria-label={`取消 ${basename(t.dest)}`} onClick={() => onControl(t.taskId, "cancel")}>
+              <IconButton aria-label={`取消 ${basename(t().dest)}`} onClick={() => props.onControl(t().taskId, "cancel")}>
                 <AppIcon name="close" size={18} />
               </IconButton>
             </Tooltip>
           </>
-        )}
-        {t.status === "paused" && (
+        </Show>
+        <Show when={t().status === "paused"}>
           <>
             <Tooltip title="继续">
-              <IconButton aria-label={`继续 ${basename(t.dest)}`} onClick={() => onControl(t.taskId, "resume")}>
+              <IconButton aria-label={`继续 ${basename(t().dest)}`} onClick={() => props.onControl(t().taskId, "resume")}>
                 <AppIcon name="play_arrow" filled size={18} />
               </IconButton>
             </Tooltip>
             <Tooltip title="取消">
-              <IconButton aria-label={`取消 ${basename(t.dest)}`} onClick={() => onControl(t.taskId, "cancel")}>
+              <IconButton aria-label={`取消 ${basename(t().dest)}`} onClick={() => props.onControl(t().taskId, "cancel")}>
                 <AppIcon name="close" size={18} />
               </IconButton>
             </Tooltip>
           </>
-        )}
+        </Show>
       </Box>
     </Box>
   );
 }
-
-function sameTask(a: DownloadTaskSnapshot, b: DownloadTaskSnapshot): boolean {
-  return (
-    a.taskId === b.taskId &&
-    a.kind === b.kind &&
-    a.dest === b.dest &&
-    a.status === b.status &&
-    a.receivedBytes === b.receivedBytes &&
-    a.totalBytes === b.totalBytes &&
-    a.progressPct === b.progressPct &&
-    a.speedBps === b.speedBps &&
-    a.etaSec === b.etaSec &&
-    a.error === b.error
-  );
-}
-
-// Skip re-rendering rows whose task snapshot did not change. The only
-// per-frame updates come from the row's own downloadStore subscription.
-export const DownloadTaskRow = memo(
-  DownloadTaskRowBase,
-  (prev, next) => prev.onControl === next.onControl && sameTask(prev.task, next.task),
-);

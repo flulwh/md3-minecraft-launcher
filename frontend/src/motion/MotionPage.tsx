@@ -1,13 +1,21 @@
-import { motion } from "motion/react";
-import type { ReactNode } from "react";
+import { createSignal, onMount, type JSX } from "solid-js";
 import { motionTokens } from "./config";
 import { useMotionPreferences } from "./useMotionPreferences";
 
 /** Entry only: we don't retain the previous route or risk stale business effects. */
-export function MotionPage({ children }: { children: ReactNode }) {
-  const { effective, reduce } = useMotionPreferences();
-  return <motion.div initial={reduce ? false : { opacity: 0, y: effective === "full" ? 8 : 0 }}
-    animate={{ opacity: 1, y: 0 }} transition={{ duration: reduce ? 0 : motionTokens.duration.normal, ease: motionTokens.easing.enter }}>
-    {children}
-  </motion.div>;
+export function MotionPage(props: { children: JSX.Element }) {
+  const prefs = useMotionPreferences();
+  const [entered, setEntered] = createSignal(false);
+  onMount(() => setEntered(true));
+  return (
+    <div
+      style={{
+        opacity: prefs.reduce || entered() ? 1 : 0,
+        transform: prefs.reduce || entered() ? "none" : prefs.effective === "full" ? "translateY(8px)" : "none",
+        transition: prefs.reduce ? "none" : `opacity ${motionTokens.duration.normal}ms ${motionTokens.easing.enter}, transform ${motionTokens.duration.normal}ms ${motionTokens.easing.enter}`,
+      }}
+    >
+      {props.children}
+    </div>
+  );
 }

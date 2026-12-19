@@ -4,22 +4,31 @@
  * MIT license, Copyright (c) Magic UI. See frontend/MAGIC_UI_LICENSE.txt.
  * The Tailwind classes were removed and reduced-motion support was added.
  */
-import type { ReactNode } from "react";
-import { motion } from "motion/react";
+import { onMount, type JSX } from "solid-js";
 import { motionTokens, useMotionPreferences } from "../../motion";
 
-export function AnimatedListItem({ children }: { children: ReactNode }) {
-  const { reduce: reducedMotion, effective } = useMotionPreferences();
+export function AnimatedListItem(props: { children: JSX.Element }) {
+  const prefs = useMotionPreferences();
+  let el: HTMLDivElement | undefined;
+
+  onMount(() => {
+    if (!el || prefs.reduce) return;
+    el.animate(
+      [
+        { transform: prefs.effective === "full" ? "translateY(4px)" : "none", opacity: 0 },
+        { transform: "none", opacity: 1 },
+      ],
+      {
+        duration: 300,
+        easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+        fill: "both",
+      },
+    );
+  });
+
   return (
-    <motion.div
-      initial={reducedMotion ? false : { y: effective === "full" ? 4 : 0, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      exit={reducedMotion ? undefined : { y: effective === "full" ? 4 : 0, opacity: 0 }}
-      transition={motionTokens.spring.snappy}
-      layout={effective === "full"}
-      style={{ width: "100%" }}
-    >
-      {children}
-    </motion.div>
+    <div ref={el} style={{ width: "100%" }}>
+      {props.children}
+    </div>
   );
 }

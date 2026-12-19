@@ -1,12 +1,12 @@
-import * as Dialog from "@radix-ui/react-dialog";
-import { useRef } from "react";
+import { Show, createEffect, onCleanup, onMount } from "solid-js";
+import type { JSX } from "solid-js";
 import { AetherButton } from "./components/AetherButton";
 import "./confirm-dialog.css";
 
 export interface ConfirmDialogProps {
   open: boolean;
   title: string;
-  message?: React.ReactNode;
+  message?: JSX.Element;
   confirmText?: string;
   cancelText?: string;
   danger?: boolean;
@@ -15,42 +15,47 @@ export interface ConfirmDialogProps {
   onClose: () => void;
 }
 
-export function ConfirmDialog({
-  open, title, message, confirmText = "确认", cancelText = "取消",
-  danger = false, loading = false, onConfirm, onClose,
-}: ConfirmDialogProps) {
-  const cancelRef = useRef<HTMLButtonElement>(null);
-  const confirmRef = useRef<HTMLButtonElement>(null);
-  const previousFocus = useRef<HTMLElement | null>(null);
+export function ConfirmDialog(props: ConfirmDialogProps) {
+  let cancelRef: HTMLButtonElement | undefined;
+  let confirmRef: HTMLButtonElement | undefined;
+  let previousFocus: HTMLElement | null = null;
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "Escape" && props.open) {
+      if (props.loading) event.preventDefault();
+      else props.onClose();
+    }
+  };
+
+  createEffect(() => {
+    if (!props.open) return;
+    previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    onCleanup(() => {
+      if (previousFocus?.isConnected) previousFocus.focus();
+    });
+    const target = props.danger ? cancelRef : confirmRef;
+    queueMicrotask(() => target?.focus());
+  });
+
+  onMount(() => {
+    document.addEventListener("keydown", onKeyDown);
+    onCleanup(() => document.removeEventListener("keydown", onKeyDown));
+  });
+
   return (
-    <Dialog.Root open={open} onOpenChange={(nextOpen) => { if (!nextOpen && !loading) onClose(); }}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="aether-dialog-overlay" />
-        <Dialog.Content
-          className="aether-dialog"
-          {...(!message ? { "aria-describedby": undefined } : {})}
-          onOpenAutoFocus={(event) => {
-            previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-            event.preventDefault();
-            (danger ? cancelRef : confirmRef).current?.focus();
-          }}
-          onCloseAutoFocus={(event) => {
-            if (previousFocus.current?.isConnected) {
-              event.preventDefault();
-              previousFocus.current.focus();
-            }
-          }}
-          onEscapeKeyDown={(event) => { if (loading) event.preventDefault(); }}
-          onPointerDownOutside={(event) => { if (loading) event.preventDefault(); }}
-        >
-          <Dialog.Title className="aether-dialog-title">{title}</Dialog.Title>
-          {message && <Dialog.Description asChild><div className="aether-dialog-description">{message}</div></Dialog.Description>}
-          <div className="aether-dialog-actions">
-            <AetherButton ref={cancelRef} onClick={onClose} disabled={loading}>{cancelText}</AetherButton>
-            <AetherButton ref={confirmRef} tone={danger ? "danger" : "primary"} onClick={onConfirm} loading={loading}>{confirmText}</AetherButton>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <Show when={props.open}>
+      <div class="aether-dialog-overlay" onClick={() => { if (!props.loading) props.onClose(); }} />
+      <div class="aether-dialog" role="dialog" aria-modal="true" aria-label={props.title}
+        aria-describedby={props.message ? "aether-dialog-description" : undefined}>
+        <div class="aether-dialog-title">{props.title}</div>
+        <Show when={props.message}>
+          <div id="aether-dialog-description" class="aether-dialog-description">{props.message}</div>
+        </Show>
+        <div class="aether-dialog-actions">
+          <AetherButton ref={cancelRef} onClick={() => props.onClose()} disabled={props.loading}>{props.cancelText ?? "取消"}</AetherButton>
+          <AetherButton ref={confirmRef} tone={props.danger ? "danger" : "primary"} onClick={() => props.onConfirm()} loading={props.loading}>{props.confirmText ?? "确认"}</AetherButton>
+        </div>
+      </div>
+    </Show>
   );
 }

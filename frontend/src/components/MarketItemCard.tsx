@@ -1,8 +1,9 @@
-import Box from "@mui/material/Box";
-import Card from "@mui/material/Card";
-import Chip from "@mui/material/Chip";
-import Typography from "@mui/material/Typography";
-import { Link as RouterLink } from "react-router-dom";
+import { Box } from "../ui";
+import { Card } from "../ui";
+import { Chip } from "../ui";
+import { Typography } from "../ui";
+import { A } from "@solidjs/router";
+import { Show } from "solid-js";
 import type { MarketItemSummary } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
 
@@ -18,11 +19,11 @@ function typeLabel(type: string): string {
   return TYPE_LABELS[type] ?? type;
 }
 
-export function MarketItemCard({ item }: { item: MarketItemSummary }) {
+export function MarketItemCard(props: { item: MarketItemSummary }) {
   return (
     <Card
-      component={RouterLink}
-      to={`/marketplace/item/${encodeURIComponent(item.id)}`}
+      component={A}
+      href={`/marketplace/item/${encodeURIComponent(props.item.id)}`}
       sx={{
         p: 1.75,
         display: "flex",
@@ -37,10 +38,29 @@ export function MarketItemCard({ item }: { item: MarketItemSummary }) {
         },
       }}
     >
-      {item.iconUrl ? (
+      <Show
+        when={props.item.iconUrl}
+        fallback={
+          <Box
+            sx={{
+              width: 52,
+              height: 52,
+              borderRadius: 2,
+              flexShrink: 0,
+              bgcolor: "surfaceContainerHigh",
+              color: "text.secondary",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <AppIcon name="extension" size={24} />
+          </Box>
+        }
+      >
         <Box
           component="img"
-          src={item.iconUrl}
+          src={props.item.iconUrl}
           alt=""
           loading="lazy"
           sx={{
@@ -51,30 +71,14 @@ export function MarketItemCard({ item }: { item: MarketItemSummary }) {
             objectFit: "cover",
           }}
         />
-      ) : (
-        <Box
-          sx={{
-            width: 52,
-            height: 52,
-            borderRadius: 2,
-            flexShrink: 0,
-            bgcolor: "surfaceContainerHigh",
-            color: "text.secondary",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <AppIcon name="extension" size={24} />
-        </Box>
-      )}
+      </Show>
 
       <Box sx={{ minWidth: 0, flex: 1 }}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
           <Typography variant="subtitle1" noWrap sx={{ fontWeight: 600, flex: 1 }}>
-            {item.name}
+            {props.item.name}
           </Typography>
-          <Chip size="small" label={typeLabel(item.type)} sx={{ height: 20, fontSize: 11 }} />
+          <Chip size="small" label={typeLabel(props.item.type)} sx={{ height: 20, fontSize: 11 }} />
         </Box>
         <Box
           sx={{
@@ -88,18 +92,18 @@ export function MarketItemCard({ item }: { item: MarketItemSummary }) {
             minHeight: "2.5em",
           }}
         >
-          {item.description || "暂无简介"}
+          {props.item.description || "暂无简介"}
         </Box>
         <Box sx={{ typography: "caption", color: "text.secondary", mt: 0.5, display: "flex", alignItems: "center", gap: 1.5 }}>
           <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.4 }}>
             <AppIcon name="download" size={14} />
-            {item.downloads.toLocaleString("zh-CN")}
+            {props.item.downloads.toLocaleString("zh-CN")}
           </Box>
-          {item.author && (
+          <Show when={props.item.author}>
             <Typography component="span" noWrap sx={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-              {item.author}
+              {props.item.author}
             </Typography>
-          )}
+          </Show>
         </Box>
       </Box>
     </Card>

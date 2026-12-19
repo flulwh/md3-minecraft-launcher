@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { create } from "../lib/zustandShim";
 import type { InstallationSnapshot } from "../api/types";
 
 interface InstallStore {

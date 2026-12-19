@@ -1,10 +1,10 @@
-import Chip from "@mui/material/Chip";
-import ListItemIcon from "@mui/material/ListItemIcon";
-import Menu from "@mui/material/Menu";
-import MenuItem from "@mui/material/MenuItem";
-import Typography from "@mui/material/Typography";
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Chip } from "../ui";
+import { ListItemIcon } from "../ui";
+import { Menu } from "../ui";
+import { MenuItem } from "../ui";
+import { Typography } from "../ui";
+import { For, Show, createMemo, createSignal } from "solid-js";
+import { useNavigate } from "@solidjs/router";
 import type { PublicAccount } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
 import { useAccounts, useUpdateInstance } from "../hooks/queries";
@@ -18,14 +18,19 @@ import { uiStore } from "../stores/uiStore";
  * (`preferredAccountId`) and makes it the global current account; "跟随全局账户"
  * unpins so the instance follows the global default.
  */
-export function AccountChip({ instanceId }: { instanceId: string }) {
+export function AccountChip(props: { instanceId: string }) {
   const navigate = useNavigate();
-  const { data: accounts } = useAccounts();
-  const update = useUpdateInstance(instanceId);
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const accounts = useAccounts();
+  const update = useUpdateInstance(() => props.instanceId);
+  const [anchor, setAnchor] = createSignal<HTMLElement | null>(null);
+  const currentAccountId = uiStore((s) => s.currentAccountId);
 
-  const account = resolveAccount(instanceId);
-  const open = Boolean(anchor);
+  const account = createMemo(() => {
+    void accounts.data;
+    void currentAccountId();
+    return resolveAccount(props.instanceId);
+  });
+  const open = () => anchor() !== null;
 
   const selectAccount = (id: string | null): void => {
     setAnchor(null);
@@ -34,7 +39,7 @@ export function AccountChip({ instanceId }: { instanceId: string }) {
       toast.info("该实例将跟随全局当前账户");
       return;
     }
-    const name = accounts?.find((a) => a.id === id)?.username ?? "";
+    const name = accounts.data?.find((a) => a.id === id)?.username ?? "";
     uiStore.getState().setCurrentAccount(id);
     update.mutate({ preferredAccountId: id });
     toast.success(`启动账户已切换为「${name}」`);
@@ -46,39 +51,40 @@ export function AccountChip({ instanceId }: { instanceId: string }) {
         size="small"
         variant="outlined"
         icon={<AppIcon name="account_circle" size={14} />}
-        label={account?.username ?? "未选择账户"}
-        title={account ? `启动账户：${account.username}（点击切换）` : "未选择账户，点击添加"}
-        onClick={(e) => {
+        label={account()?.username ?? "未选择账户"}
+        title={account() ? `启动账户：${account()!.username}（点击切换）` : "未选择账户，点击添加"}
+        onClick={(e: MouseEvent) => {
           e.stopPropagation();
-          if (!accounts || accounts.length === 0) {
+          if (!accounts.data || accounts.data.length === 0) {
             navigate("/accounts");
             return;
           }
-          setAnchor(e.currentTarget);
+          setAnchor(e.currentTarget as HTMLElement);
         }}
         sx={{ cursor: "pointer", "& .MuiChip-icon": { fontSize: 14 } }}
       />
-      <Menu anchorEl={anchor} open={open} onClose={() => setAnchor(null)}>
-        {(accounts ?? []).map((a: PublicAccount) => (
-          <MenuItem
-            key={a.id}
-            selected={account?.id === a.id}
-            onClick={() => selectAccount(a.id)}
-          >
-            <ListItemIcon>
-              <AppIcon name="account_circle" size={18} />
-            </ListItemIcon>
-            <Typography variant="body2">{a.username}</Typography>
-          </MenuItem>
-        ))}
-        {accounts && accounts.length > 0 && (
+      <Menu anchorEl={anchor()} open={open()} onClose={() => setAnchor(null)}>
+        <For each={accounts.data ?? []}>
+          {(a: PublicAccount) => (
+            <MenuItem
+              selected={account()?.id === a.id}
+              onClick={() => selectAccount(a.id)}
+            >
+              <ListItemIcon>
+                <AppIcon name="account_circle" size={18} />
+              </ListItemIcon>
+              <Typography variant="body2">{a.username}</Typography>
+            </MenuItem>
+          )}
+        </For>
+        <Show when={accounts.data && accounts.data.length > 0}>
           <MenuItem onClick={() => selectAccount(null)}>
             <ListItemIcon>
               <AppIcon name="sync" size={18} />
             </ListItemIcon>
             <Typography variant="body2">跟随全局账户</Typography>
           </MenuItem>
-        )}
+        </Show>
       </Menu>
     </>
   );

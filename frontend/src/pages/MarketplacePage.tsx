@@ -1,9 +1,9 @@
-import Box from "@mui/material/Box";
-import InputAdornment from "@mui/material/InputAdornment";
-import TextField from "@mui/material/TextField";
-import Typography from "@mui/material/Typography";
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Box } from "../ui";
+import { InputAdornment } from "../ui";
+import { TextField } from "../ui";
+import { Typography } from "../ui";
+import { createSignal, For } from "solid-js";
+import { useNavigate } from "@solidjs/router";
 import type { MarketItemSummary } from "../api/types";
 import { MarketItemCard } from "../components/MarketItemCard";
 import {
@@ -18,28 +18,24 @@ import { PageHeader } from "../design-system/PageHeader";
 import { StateView } from "../design-system/StateView";
 import { useMarketHome } from "../hooks/queries";
 
-function FeedSection({
-  title,
-  icon,
-  items,
-}: {
+function FeedSection(props: {
   title: string;
   icon: string;
   items: MarketItemSummary[] | undefined;
 }) {
   return (
-    <section aria-label={title}>
+    <section aria-label={props.title}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5 }}>
-        <AppIcon name={icon} size={18} />
+        <AppIcon name={props.icon} size={18} />
         <Typography variant="subtitle2" sx={{ color: "text.secondary" }}>
-          {title}
+          {props.title}
         </Typography>
         <Typography variant="caption" sx={{ color: "text.disabled", ml: "auto" }}>
-          {items ? `${items.length} 项` : ""}
+          {props.items ? `${props.items.length} 项` : ""}
         </Typography>
       </Box>
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(2, 1fr)" }, gap: 1.5 }}>
-        {items?.map((item) => <MarketItemCard key={item.id} item={item} />)}
+        <For each={props.items}>{(item) => <MarketItemCard item={item} />}</For>
       </Box>
     </section>
   );
@@ -47,13 +43,13 @@ function FeedSection({
 
 export function MarketplacePage() {
   const navigate = useNavigate();
-  const [q, setQ] = useState("");
+  const [q, setQ] = createSignal("");
   const filters = useMarketFilters();
-  const { data, isLoading, error, refetch } = useMarketHome({
+  const { data, isLoading, error, refetch } = useMarketHome(() => ({
     mcVersion: filters.mcVersion,
     loader: filters.loader,
     categories: filters.categories,
-  });
+  }));
 
   return (
     <Box component="section" sx={{ p: { xs: 2.5, md: 4 }, maxWidth: 1280, mx: "auto" }}>
@@ -67,29 +63,27 @@ export function MarketplacePage() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (q.trim()) navigate(`/marketplace/search?q=${encodeURIComponent(q.trim())}`);
+          if (q().trim()) navigate(`/marketplace/search?q=${encodeURIComponent(q().trim())}`);
         }}
         role="search"
       >
         <TextField
           fullWidth
-          value={q}
+          value={q()}
           onChange={(e) => setQ(e.target.value)}
           placeholder="搜索 Mod / 整合包 / 资源包…"
-          slotProps={{
-            input: {
-              startAdornment: (
-                <InputAdornment position="start">
-                  <AppIcon name="search" size={20} />
+          InputProps={{
+            startAdornment: (
+              <InputAdornment position="start">
+                <AppIcon name="search" size={20} />
+              </InputAdornment>
+            ),
+            endAdornment:
+              q().trim().length > 0 ? (
+                <InputAdornment position="end">
+                  <AppIcon name="arrow_forward" size={18} />
                 </InputAdornment>
-              ),
-              endAdornment:
-                q.trim().length > 0 ? (
-                  <InputAdornment position="end">
-                    <AppIcon name="arrow_forward" size={18} />
-                  </InputAdornment>
-                ) : undefined,
-            },
+              ) : undefined,
           }}
           sx={{ mb: 3 }}
         />

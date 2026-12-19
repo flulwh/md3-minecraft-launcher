@@ -1,23 +1,24 @@
-import Accordion from "@mui/material/Accordion";
-import AccordionSummary from "@mui/material/AccordionSummary";
-import AccordionDetails from "@mui/material/AccordionDetails";
-import Alert from "@mui/material/Alert";
-import Autocomplete from "@mui/material/Autocomplete";
-import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
-import Chip from "@mui/material/Chip";
-import Dialog from "@mui/material/Dialog";
-import DialogActions from "@mui/material/DialogActions";
-import DialogContent from "@mui/material/DialogContent";
-import DialogTitle from "@mui/material/DialogTitle";
-import MenuItem from "@mui/material/MenuItem";
-import Slider from "@mui/material/Slider";
-import Switch from "@mui/material/Switch";
-import TextField from "@mui/material/TextField";
-import ToggleButton from "@mui/material/ToggleButton";
-import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
-import { createFilterOptions } from "@mui/material";
-import { useEffect, useMemo, useState } from "react";
+import { Accordion } from "../ui";
+import { AccordionSummary } from "../ui";
+import { AccordionDetails } from "../ui";
+import { Alert } from "../ui";
+import { Autocomplete } from "../ui";
+import { Box } from "../ui";
+import { Button } from "../ui";
+import { Chip } from "../ui";
+import { Dialog } from "../ui";
+import { DialogActions } from "../ui";
+import { DialogContent } from "../ui";
+import { DialogTitle } from "../ui";
+import { MenuItem } from "../ui";
+import { Slider } from "../ui";
+import { Switch } from "../ui";
+import { TextField } from "../ui";
+import { ToggleButton } from "../ui";
+import { ToggleButtonGroup } from "../ui";
+import { Typography } from "../ui";
+import { createFilterOptions } from "../ui";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import type { LoaderId, ManifestVersion } from "../api/types";
 import { FormRow } from "../design-system/FormRow";
 import {
@@ -42,40 +43,40 @@ export interface CreateInstanceDialogProps {
   onCreated?: (instanceId: string) => void;
 }
 
-export function CreateInstanceDialog({ open, onClose, onCreated }: CreateInstanceDialogProps) {
-  const [includeSnapshots, setIncludeSnapshots] = useState(false);
+export function CreateInstanceDialog(props: CreateInstanceDialogProps) {
+  const [includeSnapshots, setIncludeSnapshots] = createSignal(false);
   const releases = useVersions({ type: "release", limit: 2000 });
   const snapshots = useVersions({ type: "snapshot", limit: 300 });
   const loaders = useLoaders();
   const settings = useSettings();
   const java = useJavaRuntimes();
 
-  const [name, setName] = useState("");
-  const [version, setVersion] = useState<ManifestVersion | null>(null);
-  const [loader, setLoader] = useState<LoaderId>("vanilla");
-  const [loaderVersion, setLoaderVersion] = useState<string | null>(null);
-  const [memory, setMemory] = useState<number>(2048);
-  const [javaPath, setJavaPath] = useState<string>("");
-  const [width, setWidth] = useState("854");
-  const [height, setHeight] = useState("480");
-  const [fullscreen, setFullscreen] = useState(false);
-  const [serverIp, setServerIp] = useState("");
-  const [jvmArgsText, setJvmArgsText] = useState("");
+  const [name, setName] = createSignal("");
+  const [version, setVersion] = createSignal<ManifestVersion | null>(null);
+  const [loader, setLoader] = createSignal<LoaderId>("vanilla");
+  const [loaderVersion, setLoaderVersion] = createSignal<string | null>(null);
+  const [memory, setMemory] = createSignal<number>(2048);
+  const [javaPath, setJavaPath] = createSignal<string>("");
+  const [width, setWidth] = createSignal("854");
+  const [height, setHeight] = createSignal("480");
+  const [fullscreen, setFullscreen] = createSignal(false);
+  const [serverIp, setServerIp] = createSignal("");
+  const [jvmArgsText, setJvmArgsText] = createSignal("");
 
   const create = useCreateInstance();
   const loaderVersions = useLoaderVersions(
-    loader === "vanilla" ? undefined : loader,
-    version?.id,
+    () => (loader() === "vanilla" ? undefined : loader()),
+    () => version()?.id,
   );
 
-  const versionOptions = useMemo(() => {
+  const versionOptions = createMemo(() => {
     const rel = releases.data?.versions ?? [];
-    if (!includeSnapshots) return rel;
+    if (!includeSnapshots()) return rel;
     return [...(snapshots.data?.versions ?? []), ...rel];
-  }, [releases.data, snapshots.data, includeSnapshots]);
+  });
 
-  useEffect(() => {
-    if (!open) return;
+  createEffect(() => {
+    if (!props.open) return;
     setName("");
     setVersion(null);
     setLoader("vanilla");
@@ -87,55 +88,63 @@ export function CreateInstanceDialog({ open, onClose, onCreated }: CreateInstanc
     setFullscreen(false);
     setServerIp("");
     setJvmArgsText("");
-  }, [open, settings.data?.defaultMemoryMaxMb]);
+  });
 
-  useEffect(() => {
-    if (version && !name) setName(`Minecraft ${version.id}`);
-  }, [version, name]);
+  createEffect(() => {
+    const v = version();
+    if (v && !name()) setName(`Minecraft ${v.id}`);
+  });
 
-  useEffect(() => {
+  createEffect(() => {
+    loader();
+    version()?.id;
     setLoaderVersion(null);
-  }, [loader, version?.id]);
+  });
 
   // Detect -Xmx/-Xms/-Xss in the free-text JVM args so the user sees a clear
   // conflict with the "最大内存" slider instead of an unpredictable override (#5).
-  const jvmMemoryConflict = useMemo(() => {
-    if (!jvmArgsText.trim()) return null;
+  const jvmMemoryConflict = createMemo(() => {
+    if (!jvmArgsText().trim()) return null;
     return (
-      jvmArgsText
+      jvmArgsText()
         .split("\n")
         .map((s) => s.trim())
         .filter(Boolean)
         .find((s) => MEMORY_JVM_RE.test(s)) ?? null
     );
-  }, [jvmArgsText]);
+  });
 
-  const canSubmit = Boolean(name.trim() && version && (loader === "vanilla" || loaderVersion) && !jvmMemoryConflict);
+  const canSubmit = (): boolean =>
+    Boolean(name().trim() && version() && (loader() === "vanilla" || loaderVersion()) && !jvmMemoryConflict());
 
   const submit = (): void => {
-    if (!version) return;
+    const v = version();
+    if (!v) return;
+    const ld = loader();
+    const lv = loaderVersion();
+    const mem = memory();
+    const w = Number(width());
+    const h = Number(height());
     create.mutate(
       {
-        name: name.trim(),
-        minecraftVersion: version.id,
-        ...(loader !== "vanilla" && loaderVersion ? { loader, loaderVersion } : {}),
-        memoryMaxMb: memory,
-        memoryMinMb: Math.max(256, Math.floor(memory / 2)),
-        ...(javaPath ? { javaPath } : {}),
-        ...(Number(width) >= 320 && Number(height) >= 240
-          ? { width: Number(width), height: Number(height) }
-          : {}),
-        fullscreen,
-        ...(serverIp.trim() ? { serverIp: serverIp.trim() } : {}),
-        ...(jvmArgsText.trim()
-          ? { jvmArgs: jvmArgsText.split("\n").map((s) => s.trim()).filter(Boolean) }
+        name: name().trim(),
+        minecraftVersion: v.id,
+        ...(ld !== "vanilla" && lv ? { loader: ld, loaderVersion: lv } : {}),
+        memoryMaxMb: mem,
+        memoryMinMb: Math.max(256, Math.floor(mem / 2)),
+        ...(javaPath() ? { javaPath: javaPath() } : {}),
+        ...(w >= 320 && h >= 240 ? { width: w, height: h } : {}),
+        fullscreen: fullscreen(),
+        ...(serverIp().trim() ? { serverIp: serverIp().trim() } : {}),
+        ...(jvmArgsText().trim()
+          ? { jvmArgs: jvmArgsText().split("\n").map((s) => s.trim()).filter(Boolean) }
           : {}),
       },
       {
         onSuccess: (inst) => {
           toast.success(`实例「${inst.name}」已创建，正在自动安装…`);
-          onClose();
-          onCreated?.(inst.id);
+          props.onClose();
+          props.onCreated?.(inst.id);
         },
         onError: (err) => toast.error(err instanceof Error ? err.message : "创建失败"),
       },
@@ -143,43 +152,31 @@ export function CreateInstanceDialog({ open, onClose, onCreated }: CreateInstanc
   };
 
   return (
-    <Dialog open={open} onClose={create.isPending ? undefined : onClose} maxWidth="sm" fullWidth>
+    <Dialog open={props.open} onClose={create.isPending ? undefined : props.onClose} maxWidth="sm" fullWidth>
       <DialogTitle>创建新实例</DialogTitle>
       <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 0.5, pt: 1 }}>
         <FormRow label="Minecraft 版本" htmlFor="ci-version">
           <Autocomplete
             id="ci-version"
-            size="small"
-            options={versionOptions}
+            options={versionOptions()}
             getOptionLabel={(o) => o.id}
             filterOptions={filterLimit}
-            value={version}
-            onChange={(_e, v) => setVersion(v)}
-            renderOption={(props, o) => (
-              <li {...props} key={o.id}>
-                <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                  {o.id}
-                  {o.type !== "release" && (
-                    <Chip size="small" variant="outlined" label={o.type} sx={{ height: 18, fontSize: 11 }} />
-                  )}
-                </Box>
-              </li>
-            )}
-            renderInput={(params) => (
-              <TextField
-                {...params}
-                placeholder={releases.isLoading ? "加载版本列表…" : "搜索或选择版本"}
-                helperText={
-                  releases.data
-                    ? `最新正式版 ${releases.data.latest.release}`
-                    : undefined
-                }
-              />
-            )}
-            slotProps={{ paper: { sx: { maxHeight: 320 } } }}
+            value={version()}
+            onChange={(v) => setVersion(v)}
+            placeholder={releases.isPending ? "加载版本列表…" : "搜索或选择版本"}
           />
+          <Show when={releases.data}>
+            <Typography variant="caption" sx={{ color: "text.secondary", display: "block", mt: 0.5 }}>
+              {`最新正式版 ${releases.data?.latest.release}`}
+            </Typography>
+          </Show>
           <Box sx={{ display: "flex", alignItems: "center", mt: 0.5 }}>
-            <Switch size="small" checked={includeSnapshots} onChange={(e) => setIncludeSnapshots(e.target.checked)} slotProps={{ input: { "aria-label": "包含快照版本" } }} />
+            <Switch
+              size="small"
+              checked={includeSnapshots()}
+              onChange={(_e: Event, checked: boolean) => setIncludeSnapshots(checked)}
+              inputProps={{ "aria-label": "包含快照版本" }}
+            />
             <Box component="span" sx={{ typography: "caption", color: "text.secondary" }}>包含快照版本</Box>
           </Box>
         </FormRow>
@@ -189,7 +186,7 @@ export function CreateInstanceDialog({ open, onClose, onCreated }: CreateInstanc
             id="ci-name"
             fullWidth
             size="small"
-            value={name}
+            value={name()}
             onChange={(e) => setName(e.target.value)}
             placeholder="例如：生存世界 / 模组整合包"
           />
@@ -199,69 +196,79 @@ export function CreateInstanceDialog({ open, onClose, onCreated }: CreateInstanc
           <ToggleButtonGroup
             exclusive
             size="small"
-            value={loader}
-            onChange={(_e, v: LoaderId | null) => v && setLoader(v)}
+            value={loader()}
+            onChange={(_e: Event, v: LoaderId | null) => v && setLoader(v)}
             aria-label="模组加载器"
             sx={{ flexWrap: "wrap" }}
           >
             <ToggleButton value="vanilla">原版</ToggleButton>
-            {(loaders.data ?? []).map((l) => (
-              <ToggleButton key={l.id} value={l.id}>
-                {l.displayName}
-              </ToggleButton>
-            ))}
+            <For each={loaders.data ?? []}>
+              {(l) => (
+                <ToggleButton value={l.id}>
+                  {l.displayName}
+                </ToggleButton>
+              )}
+            </For>
           </ToggleButtonGroup>
         </FormRow>
 
-        {loader !== "vanilla" && (
+        <Show when={loader() !== "vanilla"}>
           <FormRow label="加载器版本">
-            {!version ? (
-              <Autocomplete
-                size="small"
-                disabled
-                options={[]}
-                value={null}
-                onChange={() => undefined}
-                renderInput={(params) => (
-                  <TextField {...params} placeholder="请先选择 Minecraft 版本" disabled helperText="请先选择 Minecraft 版本，再选择加载器版本" />
-                )}
-              />
-            ) : loaderVersions.isLoading ? (
-              <Alert severity="info" icon={<span />}>正在获取 {loader} 版本列表…</Alert>
-            ) : (
-              <Autocomplete
-                size="small"
-                options={(loaderVersions.data?.versions ?? []).map((v) => v.id)}
-                value={loaderVersion}
-                onChange={(_e, v) => setLoaderVersion(v)}
-                renderInput={(params) => (
-                  <TextField
-                    {...params}
-                    placeholder={loaderVersions.data?.versions.length === 0 ? `未找到适用于 ${version.id} 的版本` : "选择加载器版本"}
-                    error={loaderVersions.data?.versions.length === 0}
-                    helperText={
-                      loaderVersions.data?.versions.length === 0
-                        ? "该 Minecraft 版本可能不受此加载器支持，请更换版本或加载器"
-                        : undefined
-                    }
+            <Show
+              when={version()}
+              fallback={
+                <>
+                  <Autocomplete
+                    disabled
+                    options={[]}
+                    value={null}
+                    onChange={() => undefined}
+                    placeholder="请先选择 Minecraft 版本"
                   />
-                )}
-                disableClearable={false}
-              />
-            )}
+                  <Typography variant="caption" sx={{ color: "text.secondary", display: "block", mt: 0.5 }}>
+                    请先选择 Minecraft 版本，再选择加载器版本
+                  </Typography>
+                </>
+              }
+            >
+              {(v) => (
+                <Show
+                  when={!loaderVersions.isPending}
+                  fallback={<Alert severity="info" icon={<span />}>正在获取 {loader()} 版本列表…</Alert>}
+                >
+                  <>
+                    <Autocomplete
+                      options={(loaderVersions.data?.versions ?? []).map((x) => x.id)}
+                      value={loaderVersion()}
+                      onChange={(lv) => setLoaderVersion(lv)}
+                      placeholder={
+                        loaderVersions.data?.versions.length === 0
+                          ? `未找到适用于 ${v().id} 的版本`
+                          : "选择加载器版本"
+                      }
+                    />
+                    <Show when={loaderVersions.data?.versions.length === 0}>
+                      <Typography variant="caption" sx={{ color: "error.main", display: "block", mt: 0.5 }}>
+                        该 Minecraft 版本可能不受此加载器支持，请更换版本或加载器
+                      </Typography>
+                    </Show>
+                  </>
+                </Show>
+              )}
+            </Show>
           </FormRow>
-        )}
+        </Show>
 
         <FormRow
           label="最大内存"
-          description={`${memory} MB`}
+          description={`${memory()} MB`}
           htmlFor="ci-memory"
         >
           <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
             <Slider
               id="ci-memory"
-              value={memory}
-              onChange={(_e, v) => setMemory(Array.isArray(v) ? v[0] ?? memory : v)}
+              value={memory()}
+              onChange={(_e, v) => setMemory(typeof v === "number" ? v : memory())}
               min={512}
               max={8192}
               step={256}
@@ -269,7 +276,7 @@ export function CreateInstanceDialog({ open, onClose, onCreated }: CreateInstanc
               valueLabelDisplay="auto"
               sx={{ flex: 1, mr: 1 }}
             />
-            <Chip label={`${(memory / 1024).toFixed(memory % 1024 === 0 ? 0 : 1)} GB`} />
+            <Chip label={`${(memory() / 1024).toFixed(memory() % 1024 === 0 ? 0 : 1)} GB`} />
           </Box>
         </FormRow>
 
@@ -279,10 +286,10 @@ export function CreateInstanceDialog({ open, onClose, onCreated }: CreateInstanc
             select
             size="small"
             fullWidth
-            value={javaPath}
+            value={javaPath()}
             onChange={(e) => setJavaPath(e.target.value)}
             helperText={
-              java.isLoading
+              java.isPending
                 ? "正在扫描已安装的 Java…"
                 : (java.data ?? []).length === 0
                   ? "未检测到 Java，可到「设置 → Java 运行时」手动添加可执行文件路径（如 …\\bin\\java.exe）"
@@ -290,12 +297,14 @@ export function CreateInstanceDialog({ open, onClose, onCreated }: CreateInstanc
             }
           >
             <MenuItem value="">自动选择（按版本要求）</MenuItem>
-            {(java.data ?? []).map((rt) => (
-              <MenuItem key={rt.path} value={rt.path} disabled={rt.available === false}>
-                Java {rt.majorVersion} · {rt.architecture}
-                {rt.vendor ? ` · ${rt.vendor}` : ""}{rt.available === false ? " · 不可用" : ""}
-              </MenuItem>
-            ))}
+            <For each={java.data ?? []}>
+              {(rt) => (
+                <MenuItem value={rt.path} disabled={rt.available === false}>
+                  Java {rt.majorVersion} · {rt.architecture}
+                  {rt.vendor ? ` · ${rt.vendor}` : ""}{rt.available === false ? " · 不可用" : ""}
+                </MenuItem>
+              )}
+            </For>
           </TextField>
         </FormRow>
 
@@ -306,17 +315,34 @@ export function CreateInstanceDialog({ open, onClose, onCreated }: CreateInstanc
           <AccordionDetails sx={{ pt: 0, px: 2 }}>
             <FormRow label="窗口尺寸">
               <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
-                <TextField size="small" type="number" value={width} onChange={(e) => setWidth(e.target.value)} slotProps={{ htmlInput: { min: 320, max: 16384 }, input: { sx: { width: 96 } } }} aria-label="宽度" />
+                <TextField
+                  size="small"
+                  type="number"
+                  value={width()}
+                  onChange={(e) => setWidth(e.target.value)}
+                  inputProps={{ min: 320, max: 16384, "aria-label": "宽度", style: { width: "96px" } }}
+                />
                 ×
-                <TextField size="small" type="number" value={height} onChange={(e) => setHeight(e.target.value)} slotProps={{ htmlInput: { min: 240, max: 16384 }, input: { sx: { width: 96 } } }} aria-label="高度" />
+                <TextField
+                  size="small"
+                  type="number"
+                  value={height()}
+                  onChange={(e) => setHeight(e.target.value)}
+                  inputProps={{ min: 240, max: 16384, "aria-label": "高度", style: { width: "96px" } }}
+                />
                 <Box sx={{ ml: 1, display: "flex", alignItems: "center" }}>
-                  <Switch size="small" checked={fullscreen} onChange={(e) => setFullscreen(e.target.checked)} slotProps={{ input: { "aria-label": "全屏启动" } }} />
+                  <Switch
+                    size="small"
+                    checked={fullscreen()}
+                    onChange={(_e: Event, checked: boolean) => setFullscreen(checked)}
+                    inputProps={{ "aria-label": "全屏启动" }}
+                  />
                   全屏
                 </Box>
               </Box>
             </FormRow>
             <FormRow label="自动连接服务器" description="可选，启动后直接进入该服务器">
-              <TextField size="small" fullWidth placeholder="mc.example.com" value={serverIp} onChange={(e) => setServerIp(e.target.value)} />
+              <TextField size="small" fullWidth placeholder="mc.example.com" value={serverIp()} onChange={(e) => setServerIp(e.target.value)} />
             </FormRow>
             <FormRow label="额外 JVM 参数" description="每行一条。内存请用上方「最大内存」滑块设置，不要在此填写 -Xmx/-Xms">
               <TextField
@@ -324,12 +350,12 @@ export function CreateInstanceDialog({ open, onClose, onCreated }: CreateInstanc
                 fullWidth
                 multiline
                 rows={3}
-                value={jvmArgsText}
+                value={jvmArgsText()}
                 onChange={(e) => setJvmArgsText(e.target.value)}
-                error={Boolean(jvmMemoryConflict)}
+                error={Boolean(jvmMemoryConflict())}
                 helperText={
-                  jvmMemoryConflict
-                    ? `「${jvmMemoryConflict}」与「最大内存」设置冲突，请勿重复填写内存参数`
+                  jvmMemoryConflict()
+                    ? `「${jvmMemoryConflict()}」与「最大内存」设置冲突，请勿重复填写内存参数`
                     : undefined
                 }
                 placeholder={"-XX:+UseG1GC\n-Dfml.ignoreInvalidMinecraftCertificates=true"}
@@ -339,8 +365,8 @@ export function CreateInstanceDialog({ open, onClose, onCreated }: CreateInstanc
         </Accordion>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2.5 }}>
-        <Button onClick={onClose} disabled={create.isPending}>取消</Button>
-        <Button variant="contained" disabled={!canSubmit || create.isPending} onClick={submit}>
+        <Button onClick={props.onClose} disabled={create.isPending}>取消</Button>
+        <Button variant="contained" disabled={!canSubmit() || create.isPending} onClick={submit}>
           {create.isPending ? "创建中…" : "创建实例"}
         </Button>
       </DialogActions>

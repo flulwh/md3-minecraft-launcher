@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { cleanup, fireEvent, render, screen, within } from "@solidjs/testing-library";
+import { MemoryRouter, Route } from "@solidjs/router";
 import { HomePage } from "../src/pages/HomePage";
 import { CommandPalette } from "../src/layout/CommandPalette";
 import { MarketItemCard } from "../src/components/MarketItemCard";
@@ -19,9 +18,15 @@ vi.mock("../src/hooks/queries", () => ({
 }));
 vi.mock("../src/components/CreateInstanceDialog", () => ({ CreateInstanceDialog: () => null }));
 vi.mock("../src/components/AccountChip", () => ({ AccountChip: () => <span>测试账户</span> }));
-vi.mock("../src/components/LaunchButton", () => ({ LaunchButton: ({ instanceId }: { instanceId: string }) => <button>启动 {instanceId}</button> }));
-vi.mock("../src/components/magic-ui/animated-list-item", () => ({ AnimatedListItem: ({ children }: { children: React.ReactNode }) => <div>{children}</div> }));
+vi.mock("../src/components/LaunchButton", () => ({ LaunchButton: (props: { instanceId: string }) => <button>启动 {props.instanceId}</button> }));
+vi.mock("../src/components/magic-ui/animated-list-item", () => ({ AnimatedListItem: (props: { children?: any }) => <div>{props.children}</div> }));
 vi.mock("../src/lib/actions", () => ({ startLaunch: vi.fn() }));
+
+// @solidjs/testing-library's own `location` option hangs in this jsdom/Node environment (lazy import never resolves),
+// so wrap in MemoryRouter + a catch-all Route directly.
+function renderRouted(ui: () => any) {
+  return render(() => <MemoryRouter><Route path="*" component={ui} /></MemoryRouter>);
+}
 
 beforeEach(() => {
   uiStore.setState({ paletteOpen: false });
@@ -31,28 +36,32 @@ afterEach(cleanup);
 
 describe("launcher interface", () => {
   it("lets the user choose which instance to launch on the home page", async () => {
-    const user = userEvent.setup();
-    render(<MemoryRouter><HomePage /></MemoryRouter>);
+    renderRouted(() => <HomePage />);
     expect(screen.getByRole("button", { name: "启动 first" })).toBeTruthy();
-    await user.click(screen.getByRole("combobox", { name: "选择要启动的实例" }));
-    await user.click(within(screen.getByRole("listbox")).getByRole("option", { name: "创造世界" }));
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: "选择要启动的实例" }));
+    // SUID renders the Select popup through a portal whose siblings get aria-hidden, so the menu
+    // options are only reachable with `hidden: true`.
+    const listbox = await screen.findByRole("listbox", { hidden: true });
+    fireEvent.click(within(listbox).getByRole("option", { name: "创造世界", hidden: true }));
     expect(screen.getByRole("button", { name: "启动 second" })).toBeTruthy();
   });
 
   it("provides native links for market items", () => {
-    render(<MemoryRouter><MarketItemCard item={{ id: "project", name: "示例 Mod", description: null, author: null, iconUrl: null, downloads: 3, type: "mod", provider: "modrinth", slug: null, website: null }} /></MemoryRouter>);
+    renderRouted(() => <MarketItemCard item={{ id: "project", name: "示例 Mod", description: null, author: null, iconUrl: null, downloads: 3, type: "mod", provider: "modrinth", slug: null, website: null }} />);
     expect(screen.getByRole("link", { name: /示例 Mod/ }).getAttribute("href")).toBe("/marketplace/item/project");
   });
 
   it("keeps command search keyboard accessible when there are no results", async () => {
-    const user = userEvent.setup();
     uiStore.setState({ paletteOpen: true });
-    render(<MemoryRouter><CommandPalette /></MemoryRouter>);
-    const search = screen.getByRole("combobox", { name: "命令搜索" });
-    await user.type(search, "不存在的命令");
-    await user.keyboard("{ArrowDown}{Enter}");
+    renderRouted(() => <CommandPalette />);
+    // SUID Dialog portals its content and marks surrounding nodes aria-hidden.
+    const dialog = screen.getByRole("dialog", { name: "命令面板", hidden: true });
+    const search = screen.getByRole("combobox", { name: "命令搜索", hidden: true });
+    fireEvent.input(search, { target: { value: "不存在的命令" } });
+    fireEvent.keyDown(dialog, { key: "ArrowDown" });
+    fireEvent.keyDown(dialog, { key: "Enter" });
     expect(screen.getByText("没有匹配的结果")).toBeTruthy();
     expect(search.getAttribute("aria-activedescendant")).toBeNull();
-    expect(screen.getByRole("dialog", { name: "命令面板" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "命令面板", hidden: true })).toBeTruthy();
   });
 });

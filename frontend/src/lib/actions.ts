@@ -1,4 +1,4 @@
-import type { QueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/solid-query";
 import { launchApi } from "../api/launcherApi";
 import type { PublicAccount } from "../api/types";
 import { qk } from "../hooks/queries";

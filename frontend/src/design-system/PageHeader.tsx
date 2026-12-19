@@ -1,13 +1,15 @@
-import Box from "@mui/material/Box";
+import type { JSX } from "solid-js";
+import { Show } from "solid-js";
+import { Box } from "../ui";
 import { AppIcon } from "./AppIcon";
 
 export interface PageHeaderProps {
   title: string;
   description?: string;
-  actions?: React.ReactNode;
+  actions?: JSX.Element;
 }
 
-export function PageHeader({ title, description, actions }: PageHeaderProps) {
+export function PageHeader(props: PageHeaderProps) {
   return (
     <Box
       sx={{
@@ -20,33 +22,35 @@ export function PageHeader({ title, description, actions }: PageHeaderProps) {
     >
       <Box sx={{ minWidth: 0 }}>
         <Box component="h1" sx={{ m: 0, fontSize: { xs: 26, md: 30 }, lineHeight: 1.2, fontWeight: 750, letterSpacing: "-.04em", color: "text.primary" }}>
-          {title}
+          {props.title}
         </Box>
-        {description && (
+        <Show when={props.description}>
           <Box component="p" sx={{ m: 0, mt: 0.75, typography: "body2", color: "text.secondary" }}>
-            {description}
+            {props.description}
           </Box>
-        )}
+        </Show>
       </Box>
-      {actions && (
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexShrink: 0 }}>{actions}</Box>
-      )}
+      <Show when={props.actions}>
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexShrink: 0 }}>{props.actions}</Box>
+      </Show>
     </Box>
   );
 }
 
 export interface SectionHeaderProps {
   title: string;
-  trailing?: React.ReactNode;
+  trailing?: JSX.Element;
   icon?: string;
 }
 
-export function SectionHeader({ title, trailing, icon }: SectionHeaderProps) {
+export function SectionHeader(props: SectionHeaderProps) {
   return (
     <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5 }}>
-      {icon && <AppIcon name={icon} size={18} />}
-      <Box sx={{ typography: "subtitle2", color: "text.secondary" }}>{title}</Box>
-      {trailing && <Box sx={{ ml: "auto" }}>{trailing}</Box>}
+      <Show when={props.icon}>{(icon) => <AppIcon name={icon()} size={18} />}</Show>
+      <Box sx={{ typography: "subtitle2", color: "text.secondary" }}>{props.title}</Box>
+      <Show when={props.trailing}>
+        <Box sx={{ ml: "auto" }}>{props.trailing}</Box>
+      </Show>
     </Box>
   );
 }

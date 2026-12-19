@@ -1,22 +1,22 @@
-import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
-import Dialog from "@mui/material/Dialog";
-import DialogActions from "@mui/material/DialogActions";
-import DialogContent from "@mui/material/DialogContent";
-import DialogTitle from "@mui/material/DialogTitle";
-import Typography from "@mui/material/Typography";
-import { useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Box } from "../ui";
+import { Button } from "../ui";
+import { Dialog } from "../ui";
+import { DialogActions } from "../ui";
+import { DialogContent } from "../ui";
+import { DialogTitle } from "../ui";
+import { Typography } from "../ui";
+import { createSignal, Show } from "solid-js";
+import { useNavigate } from "@solidjs/router";
 import { useImportInstance } from "../hooks/queries";
 import { toast } from "../stores/toastStore";
 
-export function ImportInstanceDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function ImportInstanceDialog(props: { open: boolean; onClose: () => void }) {
   const navigate = useNavigate();
   const importMut = useImportInstance();
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [selected, setSelected] = useState<string>("");
+  let inputRef: HTMLInputElement | undefined;
+  const [selected, setSelected] = createSignal<string>("");
 
-  const pick = (): void => inputRef.current?.click();
+  const pick = (): void => inputRef?.click();
 
   const onFile = (file: File | undefined): void => {
     if (!file) return;
@@ -25,7 +25,7 @@ export function ImportInstanceDialog({ open, onClose }: { open: boolean; onClose
       onSuccess: (r) => {
         toast.success(`已导入「${r.instance.name}」（${r.fileCount} 个文件）`);
         setSelected("");
-        onClose();
+        props.onClose();
         if (r.pendingInstall) {
           // Shared game files are not included in instance exports.
           navigate(`/instances/${r.instance.id}`);
@@ -39,7 +39,7 @@ export function ImportInstanceDialog({ open, onClose }: { open: boolean; onClose
   };
 
   return (
-    <Dialog open={open} onClose={importMut.isPending ? undefined : onClose} maxWidth="xs" fullWidth>
+    <Dialog open={props.open} onClose={importMut.isPending ? undefined : props.onClose} maxWidth="xs" fullWidth>
       <DialogTitle>导入实例</DialogTitle>
       <DialogContent sx={{ pb: 1 }}>
         <Typography variant="body2" sx={{ color: "text.secondary", mb: 2 }}>
@@ -50,13 +50,13 @@ export function ImportInstanceDialog({ open, onClose }: { open: boolean; onClose
           type="file"
           accept=".zip,.mrpack,application/zip,application/x-zip-compressed"
           hidden
-          onChange={(e) => onFile(e.target.files?.[0])}
+          onChange={(e) => onFile(e.currentTarget.files?.[0])}
         />
         <Box
           role="button"
           tabIndex={0}
           onClick={importMut.isPending ? undefined : pick}
-          onKeyDown={(e) => {
+          onKeyDown={(e: KeyboardEvent) => {
             if (e.key === "Enter" && !importMut.isPending) pick();
           }}
           sx={{
@@ -71,17 +71,17 @@ export function ImportInstanceDialog({ open, onClose }: { open: boolean; onClose
           }}
         >
           <Typography variant="body2" sx={{ color: importMut.isPending ? "text.disabled" : "text.primary" }}>
-            {selected ? selected : "点击选择 .zip 或 .mrpack 文件"}
+            {selected() ? selected() : "点击选择 .zip 或 .mrpack 文件"}
           </Typography>
-          {importMut.isPending && (
+          <Show when={importMut.isPending}>
             <Typography variant="caption" sx={{ color: "text.secondary", display: "block", mt: 0.5 }}>
               正在导入…
             </Typography>
-          )}
+          </Show>
         </Box>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2.5 }}>
-        <Button onClick={onClose} disabled={importMut.isPending}>
+        <Button onClick={props.onClose} disabled={importMut.isPending}>
           取消
         </Button>
       </DialogActions>

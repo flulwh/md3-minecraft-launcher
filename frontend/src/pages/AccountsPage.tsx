@@ -1,6 +1,6 @@
-import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
-import { useState } from "react";
+import { Box } from "../ui";
+import { Button } from "../ui";
+import { For, Show, createSignal } from "solid-js";
 import type { PublicAccount } from "../api/types";
 import { AccountCard } from "../components/AccountCard";
 import { LittleSkinDialog } from "../components/LittleSkinDialog";
@@ -15,9 +15,11 @@ import { uiStore } from "../stores/uiStore";
 export function AccountsPage() {
   const accounts = useAccounts();
   const deleteAccount = useDeleteAccount();
-  const [littleSkinOpen, setLittleSkinOpen] = useState(false);
-  const [offlineOpen, setOfflineOpen] = useState(false);
-  const [removing, setRemoving] = useState<PublicAccount | null>(null);
+  const [littleSkinOpen, setLittleSkinOpen] = createSignal(false);
+  const [offlineOpen, setOfflineOpen] = createSignal(false);
+  const [removing, setRemoving] = createSignal<PublicAccount | null>(null);
+  const currentAccountId = uiStore((s) => s.currentAccountId);
+  const setCurrentAccount = uiStore((s) => s.setCurrentAccount);
 
   return (
     <Box sx={{ p: 3, maxWidth: 1000, mx: "auto" }}>
@@ -51,43 +53,43 @@ export function AccountsPage() {
         }
       >
         <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 1.5 }}>
-          {(accounts.data ?? []).map((account) => (
-            <AccountCard
-              key={account.id}
-              account={account}
-              onSwitch={() => uiStore.getState().setCurrentAccount(account.id)}
-              onRemove={() => setRemoving(account)}
-            />
-          ))}
+          <For each={accounts.data ?? []}>
+            {(account) => (
+              <AccountCard
+                account={account}
+                onSwitch={() => setCurrentAccount(account.id)}
+                onRemove={() => setRemoving(account)}
+              />
+            )}
+          </For>
         </Box>
       </StateView>
 
-      <LittleSkinDialog open={littleSkinOpen} onClose={() => setLittleSkinOpen(false)} />
-      <OfflineAccountDialog open={offlineOpen} onClose={() => setOfflineOpen(false)} />
+      <LittleSkinDialog open={littleSkinOpen()} onClose={() => setLittleSkinOpen(false)} />
+      <OfflineAccountDialog open={offlineOpen()} onClose={() => setOfflineOpen(false)} />
 
       <ConfirmDialog
-        open={removing !== null}
+        open={removing() !== null}
         onClose={() => setRemoving(null)}
-        title={`移除账户「${removing?.username ?? ""}」？`}
+        title={`移除账户「${removing()?.username ?? ""}」？`}
         danger
         confirmText="移除"
         loading={deleteAccount.isPending}
         message={
-          removing?.type === "yggdrasil"
+          removing()?.type === "yggdrasil"
             ? "将清除本机保存的外部登录凭据；下次使用需要重新登录。"
             : "将从启动器中删除该离线账户。"
         }
-        onConfirm={() =>
-          removing &&
-          deleteAccount.mutate(removing.id, {
+        onConfirm={() => {
+          const target = removing();
+          if (!target) return;
+          deleteAccount.mutate(target.id, {
             onSuccess: () => {
-              if (uiStore.getState().currentAccountId === removing.id) {
-                uiStore.getState().setCurrentAccount(null);
-              }
+              if (currentAccountId() === target.id) setCurrentAccount(null);
               setRemoving(null);
             },
-          })
-        }
+          });
+        }}
       />
     </Box>
   );

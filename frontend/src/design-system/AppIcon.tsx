@@ -1,7 +1,5 @@
-import { styled } from "@mui/material/styles";
-import { memo } from "react";
-import { Archive, ArrowDownToLine, ArrowLeft, ArrowRight, Box, Boxes, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CircleHelp, ClipboardCheck, Clock, Compass, Copy, Download, EllipsisVertical, ExternalLink, FileArchive, FileCode2, FolderOpen, Gamepad2, Grid2X2, Hammer, HardDrive, HeartPulse, Home, Info, LayoutDashboard, List, LoaderCircle, LogIn, Menu, Minus, Package, PanelLeftClose, Pause, Play, Plus, Power, Puzzle, RefreshCw, Search, Settings2, ShieldCheck, SlidersHorizontal, Square, Star, Terminal, Trash2, Upload, UserRound, UserRoundPlus, UsersRound, X } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { Archive, ArrowDownToLine, ArrowLeft, ArrowRight, Box, Boxes, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, CircleHelp, ClipboardCheck, Clock, Compass, Copy, Download, EllipsisVertical, ExternalLink, FileArchive, FileCode2, FolderOpen, Gamepad2, Grid2X2, Hammer, HardDrive, HeartPulse, Home, Info, LayoutDashboard, List, LoaderCircle, LogIn, Menu, Minus, Package, PanelLeftClose, Pause, Play, Plus, Power, Puzzle, RefreshCw, Search, Settings2, ShieldCheck, SlidersHorizontal, Square, Star, Terminal, Trash2, Upload, UserRound, UserRoundPlus, UsersRound, X } from "lucide-solid";
+import type { LucideIcon } from "lucide-solid";
 
 /** Gradual icon migration: unmatched legacy glyphs continue to render correctly. */
 const icons: Record<string, LucideIcon> = {
@@ -31,46 +29,43 @@ export interface AppIconProps {
   className?: string;
 }
 
-const Glyph = styled("span", {
-  shouldForwardProp: (prop) => !["iconSize", "iconFilled", "iconWeight"].includes(String(prop)),
-})<{ iconSize: number; iconFilled: boolean; iconWeight: number }>(({ iconSize, iconFilled, iconWeight }) => ({
-  fontFamily: '"Material Symbols Rounded"',
-  fontWeight: "normal",
-  fontStyle: "normal",
-  lineHeight: 1,
-  letterSpacing: "normal",
-  textTransform: "none",
-  whiteSpace: "nowrap",
-  wordWrap: "normal",
-  direction: "ltr",
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  userSelect: "none",
-  fontSize: iconSize,
-  width: iconSize,
-  height: iconSize,
-  fontVariationSettings: `"FILL" ${iconFilled ? 1 : 0}, "wght" ${iconWeight}, "GRAD" 0, "opsz" ${iconSize}`,
-}));
-
-export const AppIcon = memo(function AppIcon({
-  name,
-  size = 20,
-  filled = false,
-  weight = 400,
-  className,
-}: AppIconProps) {
-  const Icon = icons[name];
-  if (Icon) return <Icon size={size} strokeWidth={weight >= 600 ? 2.25 : 1.8} fill={filled && (name === "star" || name === "play_arrow" || name === "stop") ? "currentColor" : "none"} className={className} aria-hidden="true" focusable="false" />;
+export function AppIcon(props: AppIconProps) {
+  const Icon = () => icons[props.name];
+  const reduced = () => props.weight !== undefined && props.weight >= 600;
   return (
-    <Glyph
-      iconSize={size}
-      iconFilled={filled}
-      iconWeight={weight}
-      className={className}
-      aria-hidden="true"
-    >
-      {name}
-    </Glyph>
+    <>
+      {Icon() ? (() => {
+        const C = Icon()!;
+        return <C size={props.size ?? 20} strokeWidth={reduced() ? 2.25 : 1.8}
+          fill={props.filled && (props.name === "star" || props.name === "play_arrow" || props.name === "stop") ? "currentColor" : "none"}
+          class={props.className ?? ""} aria-hidden="true" />;
+      })() : (
+        <span
+          class={props.className}
+          aria-hidden="true"
+          style={{
+            "font-family": '"Material Symbols Rounded"',
+            "font-weight": "normal",
+            "font-style": "normal",
+            "line-height": 1,
+            "letter-spacing": "normal",
+            "text-transform": "none",
+            "white-space": "nowrap",
+            "word-wrap": "normal",
+            direction: "ltr",
+            display: "inline-flex",
+            "align-items": "center",
+            "justify-content": "center",
+            "user-select": "none",
+            "font-size": `${props.size ?? 20}px`,
+            width: `${props.size ?? 20}px`,
+            height: `${props.size ?? 20}px`,
+            "font-variation-settings": `"FILL" ${props.filled ? 1 : 0}, "wght" ${props.weight ?? 400}, "GRAD" 0, "opsz" ${props.size ?? 20}`,
+          }}
+        >
+          {props.name}
+        </span>
+      )}
+    </>
   );
-});
+}

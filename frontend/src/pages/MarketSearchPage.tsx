@@ -1,10 +1,10 @@
-import Box from "@mui/material/Box";
-import Chip from "@mui/material/Chip";
-import Stack from "@mui/material/Stack";
-import TextField from "@mui/material/TextField";
-import Typography from "@mui/material/Typography";
-import { useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Box } from "../ui";
+import { Chip } from "../ui";
+import { Stack } from "../ui";
+import { TextField } from "../ui";
+import { Typography } from "../ui";
+import { Show, For, createEffect, createSignal, type JSX } from "solid-js";
+import { useSearchParams } from "@solidjs/router";
 import type { MarketContentType } from "../api/types";
 import { MarketItemCard } from "../components/MarketItemCard";
 import {
@@ -12,11 +12,10 @@ import {
   CategoryChips,
   LoaderChips,
   SortSelect,
-  useMarketFilters,
 } from "../components/MarketFilters";
 import { PageHeader } from "../design-system/PageHeader";
 import { StateView } from "../design-system/StateView";
-import { useMarketSearch } from "../hooks/queries";
+import { useInstances, useMarketSearch } from "../hooks/queries";
 import { marketStore } from "../stores/marketStore";
 
 function loaderEnabled(type: MarketContentType | "all"): boolean {
@@ -32,23 +31,23 @@ const TYPE_FILTERS: { value: MarketContentType | "all"; label: string }[] = [
   { value: "world", label: "存档" },
 ];
 
-function FilterLabel({ children }: { children: React.ReactNode }) {
+function FilterLabel(props: { children: JSX.Element }) {
   return (
     <Typography variant="caption" sx={{ color: "text.secondary", flexShrink: 0 }}>
-      {children}
+      {props.children}
     </Typography>
   );
 }
 
 function VersionChips() {
-  const { version, setVersion, clearVersion, setClearVersion } = marketStore();
-  const [text, setText] = useState("");
-  const active = clearVersion ? "all" : version ? "manual" : "auto";
+  const st = marketStore();
+  const [text, setText] = createSignal("");
+  const active = () => (st.clearVersion ? "all" : st.version ? "manual" : "auto");
   const submit = (value: string) => {
     const v = value.trim();
     if (v) {
-      setVersion(v);
-      setClearVersion(false);
+      st.setVersion(v);
+      st.setClearVersion(false);
     }
   };
   return (
@@ -58,83 +57,109 @@ function VersionChips() {
         size="small"
         label="随实例"
         clickable
-        color={active === "auto" ? "primary" : "default"}
+        color={active() === "auto" ? "primary" : "default"}
         onClick={() => {
-          setClearVersion(false);
-          setVersion("");
+          st.setClearVersion(false);
+          st.setVersion("");
         }}
       />
       <Chip
         size="small"
         label="全部版本"
         clickable
-        color={active === "all" ? "primary" : "default"}
+        color={active() === "all" ? "primary" : "default"}
         onClick={() => {
-          setClearVersion(true);
-          setVersion("");
+          st.setClearVersion(true);
+          st.setVersion("");
         }}
       />
       <TextField
         size="small"
-        value={text}
+        value={text()}
         onChange={(e) => setText(e.target.value)}
-        onBlur={() => submit(text)}
+        onBlur={() => submit(text())}
         onKeyDown={(e) => {
           if (e.key === "Enter") {
-            submit(text);
+            submit(text());
             (e.target as HTMLInputElement).blur();
           }
         }}
-        placeholder={version || "输入版本号，如 1.20.1"}
-        slotProps={{ input: { sx: { py: 0.4 } } }}
+        placeholder={st.version || "输入版本号，如 1.20.1"}
         sx={{ width: 200 }}
+        InputProps={{ sx: { "& input": { py: 0.4 } } }}
       />
-      {active === "manual" && version && (
+      <Show when={active() === "manual" && st.version}>
         <Chip
           size="small"
-          label={`手动 · ${version}`}
+          label={`手动 · ${st.version}`}
           color="info"
           onDelete={() => {
-            setVersion("");
-            setClearVersion(true);
+            st.setVersion("");
+            st.setClearVersion(true);
           }}
         />
-      )}
+      </Show>
     </Box>
   );
 }
 
 export function MarketSearchPage() {
-  const [sp, setSp] = useSearchParams();
-  const q = sp.get("q") ?? "";
-  const type = (sp.get("type") as MarketContentType | null) ?? undefined;
-  const [input, setInput] = useState(q);
-  const activeType = type ?? "all";
-  const filters = useMarketFilters(activeType);
-  const { data, isLoading, error, refetch } = useMarketSearch({
-    q,
-    ...(activeType !== "all" ? { type: activeType as MarketContentType } : {}),
+  const [sp, setSp] = useSearchParams<{ q?: string; type?: string }>();
+  const q = () => (typeof sp.q === "string" ? sp.q : "") ?? "";
+  const type = (): MarketContentType | undefined => {
+    const t = typeof sp.type === "string" ? sp.type : undefined;
+    return t === "mod" || t === "modpack" || t === "resourcepack" || t === "shader" || t === "world"
+      ? t
+      : undefined;
+  };
+  const activeType = (): MarketContentType | "all" => type() ?? "all";
+  const [input, setInput] = createSignal(q());
+  createEffect(() => setInput(q()));
+  const st = marketStore();
+  const instancesQuery = useInstances();
+  const instance = () => instancesQuery.data?.find((i) => i.id === st.instanceId);
+  const filters = {
+    get loader(): string | undefined {
+      if (st.loader !== "") return st.loader;
+      if (!loaderEnabled(activeType())) return undefined;
+      const inst = instance();
+      return inst && inst.loader !== "vanilla" ? inst.loader : undefined;
+    },
+    get mcVersion(): string | undefined {
+      if (st.clearVersion) return st.version || undefined;
+      return st.version || instance()?.minecraftVersion || undefined;
+    },
+    get categories(): string[] {
+      return st.categories;
+    },
+    get sort() {
+      return st.sort;
+    },
+  };
+  const { data, isLoading, error, refetch } = useMarketSearch(() => ({
+    q: q(),
+    ...(activeType() !== "all" ? { type: activeType() as MarketContentType } : {}),
     loader: filters.loader,
     mcVersion: filters.mcVersion,
     categories: filters.categories,
     index: filters.sort,
     limit: 24,
-  });
+  }));
 
   return (
     <Box component="section" sx={{ p: { xs: 2.5, md: 4 }, maxWidth: 1280, mx: "auto" }}>
-      <PageHeader title="搜索结果" description={q ? `“${q}” 的搜索结果` : undefined} />
+      <PageHeader title="搜索结果" description={q() ? `“${q()}” 的搜索结果` : undefined} />
 
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (input.trim()) setSp({ q: input.trim() });
+          if (input().trim()) setSp({ q: input().trim() });
         }}
         role="search"
       >
         <TextField
           fullWidth
-          value={input}
+          value={input()}
           onChange={(e) => setInput(e.target.value)}
           placeholder="继续搜索…"
           sx={{ mb: 2 }}
@@ -142,34 +167,36 @@ export function MarketSearchPage() {
       </form>
 
       <Stack direction="row" spacing={1} sx={{ mb: 2.5, flexWrap: "wrap", gap: 1 }}>
-        {TYPE_FILTERS.map((f) => (
-          <Chip
-            key={f.value}
-            label={f.label}
-            clickable
-            color={activeType === f.value ? "primary" : "default"}
-            onClick={() => {
-              const next = new URLSearchParams(sp);
-              if (f.value === "all") next.delete("type");
-              else next.set("type", f.value);
-              setSp(next);
-            }}
-          />
-        ))}
+        <For each={TYPE_FILTERS}>
+          {(f) => (
+            <Chip
+              label={f.label}
+              clickable
+              color={activeType() === f.value ? "primary" : "default"}
+              onClick={() => {
+                if (f.value === "all") setSp({ type: undefined });
+                else setSp({ type: f.value });
+              }}
+            />
+          )}
+        </For>
       </Stack>
 
-      <ActiveFilterChips type={activeType} />
+      <ActiveFilterChips type={activeType()} />
 
       <Box sx={{ display: "flex", flexDirection: "column", gap: 1, mb: 3 }}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
           <FilterLabel>加载器</FilterLabel>
-          {loaderEnabled(activeType) ? (
+          <Show
+            when={loaderEnabled(activeType())}
+            fallback={
+              <Typography variant="caption" color="text.secondary">
+                加载器仅适用于 Mod / 整合包
+              </Typography>
+            }
+          >
             <LoaderChips />
-          ) : (
-            <Typography variant="caption" color="text.secondary">
-              加载器仅适用于 Mod / 整合包
-            </Typography>
-          )}
+          </Show>
         </Box>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
           <VersionChips />
@@ -194,7 +221,7 @@ export function MarketSearchPage() {
         emptyDescription="换个关键词、类型或减少过滤条件再试试"
       >
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(2, 1fr)" }, gap: 1.5 }}>
-          {data?.map((item) => <MarketItemCard key={item.id} item={item} />)}
+          <For each={data ?? []}>{(item) => <MarketItemCard item={item} />}</For>
         </Box>
       </StateView>
     </Box>

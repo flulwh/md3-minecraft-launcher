@@ -1,7 +1,7 @@
-import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
-import Switch from "@mui/material/Switch";
-import { useEffect, useRef, useState } from "react";
+import { Box } from "../ui";
+import { Button } from "../ui";
+import { Switch } from "../ui";
+import { For, Show, createEffect, createSignal } from "solid-js";
 import { AppIcon } from "../design-system/AppIcon";
 import type { LogLine } from "../stores/logStore";
 import { logStore } from "../stores/logStore";
@@ -14,26 +14,27 @@ function levelColor(level: string): string {
   return "text.secondary";
 }
 
-export function LogViewer({ instanceId }: { instanceId: string }) {
-  const lines = logStore((s) => s.lines[instanceId]) as LogLine[] | undefined;
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const [autoScroll, setAutoScroll] = useState(true);
+export function LogViewer(props: { instanceId: string }) {
+  const lines = logStore((s) => s.lines[props.instanceId]);
+  let scrollRef: HTMLDivElement | undefined;
+  const [autoScroll, setAutoScroll] = createSignal(true);
 
-  useEffect(() => {
-    if (autoScroll && scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+  createEffect(() => {
+    void lines();
+    if (autoScroll() && scrollRef) {
+      scrollRef.scrollTop = scrollRef.scrollHeight;
     }
-  }, [lines, autoScroll]);
+  });
 
   const onScroll = (): void => {
-    const el = scrollRef.current;
+    const el = scrollRef;
     if (!el) return;
     const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 48;
     setAutoScroll(nearBottom);
   };
 
   const copyAll = async (): Promise<void> => {
-    const text = (lines ?? []).map((l) => l.message).join("\n");
+    const text = (lines() ?? []).map((l: LogLine) => l.message).join("\n");
     await window.launcher?.writeText(text);
   };
 
@@ -46,7 +47,7 @@ export function LogViewer({ instanceId }: { instanceId: string }) {
         <Button
           size="small"
           startIcon={<AppIcon name="delete_sweep" size={16} />}
-          onClick={() => logStore.getState().clear(instanceId)}
+          onClick={() => logStore.getState().clear(props.instanceId)}
         >
           清空
         </Button>
@@ -56,9 +57,9 @@ export function LogViewer({ instanceId }: { instanceId: string }) {
           </Box>
           <Switch
             size="small"
-            checked={autoScroll}
-            onChange={(e) => setAutoScroll(e.target.checked)}
-            slotProps={{ input: { "aria-label": "自动滚动到最新日志" } }}
+            checked={autoScroll()}
+            onChange={(_e: Event, checked: boolean) => setAutoScroll(checked)}
+            inputProps={{ "aria-label": "自动滚动到最新日志" }}
           />
         </Box>
       </Box>
@@ -82,17 +83,22 @@ export function LogViewer({ instanceId }: { instanceId: string }) {
           lineHeight: 1.55,
         }}
       >
-        {(lines ?? []).length === 0 ? (
-          <Box sx={{ color: "text.disabled", py: 6, textAlign: "center" }}>
-            暂无日志。启动游戏后，实时输出将显示在这里。
-          </Box>
-        ) : (
-          (lines ?? []).map((l, i) => (
-            <Box key={i} sx={{ whiteSpace: "pre-wrap", wordBreak: "break-all", color: levelColor(l.level) }}>
-              {l.message}
+        <Show
+          when={(lines() ?? []).length > 0}
+          fallback={
+            <Box sx={{ color: "text.disabled", py: 6, textAlign: "center" }}>
+              暂无日志。启动游戏后，实时输出将显示在这里。
             </Box>
-          ))
-        )}
+          }
+        >
+          <For each={lines() ?? []}>
+            {(l) => (
+              <Box sx={{ whiteSpace: "pre-wrap", wordBreak: "break-all", color: levelColor(l.level) }}>
+                {l.message}
+              </Box>
+            )}
+          </For>
+        </Show>
       </Box>
 
       <Box sx={{ mt: 0.75, typography: "caption", color: "text.secondary" }}>

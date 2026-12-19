@@ -1,7 +1,6 @@
-import Box from "@mui/material/Box";
-import Snackbar from "@mui/material/Snackbar";
-import { useEffect, useLayoutEffect, useRef } from "react";
-import { Outlet, useLocation, useNavigate, useNavigationType } from "react-router-dom";
+import { Box, Snackbar } from "../ui";
+import { useLocation, useNavigate } from "@solidjs/router";
+import { createEffect, For, on, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { MotionPage } from "../motion";
 import type { ContentKind, DownloadProgressData, EventEnvelope } from "../api/types";
 import { CommandPalette } from "./CommandPalette";
@@ -18,11 +17,9 @@ import { uiStore } from "../stores/uiStore";
 import { wsStore } from "../stores/wsStore";
 import { wsClient } from "../ws/wsClient";
 import { instancesApi } from "../api/instancesApi";
-import { useQueryClient } from "@tanstack/react-query";
-import { qk } from "../hooks/queries";
-import { useDownloads, useLiveSessions } from "../hooks/queries";
-import { bindActions } from "../lib/actions";
-import { startLaunch } from "../lib/actions";
+import { useQueryClient } from "@tanstack/solid-query";
+import { qk, useDownloads, useLiveSessions } from "../hooks/queries";
+import { bindActions, startLaunch } from "../lib/actions";
 import { APP_NAME, STATUSBAR_HEIGHT } from "../theme/tokens";
 
 function dispatchWsEvent(env: EventEnvelope, qc: ReturnType<typeof useQueryClient>): void {
@@ -140,49 +137,84 @@ function dispatchWsEvent(env: EventEnvelope, qc: ReturnType<typeof useQueryClien
   }
 }
 
-export function AppShell() {
+function pageTitle(path: string): string {
+  if (path === "/") return "启动";
+  if (path.startsWith("/instances/")) return "实例详情";
+  if (path.startsWith("/instances")) return "实例";
+  if (path.startsWith("/marketplace")) return "市场";
+  if (path.startsWith("/downloads")) return "下载";
+  if (path.startsWith("/accounts")) return "账户";
+  return "设置";
+}
+
+export function AppShell(props: { children?: JSX.Element }): JSX.Element {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
-  const navigationType = useNavigationType();
-  const mainRef = useRef<HTMLElement>(null);
-  const scrollPositions = useRef(new Map<string, number>());
+  let mainEl: HTMLElement | undefined;
+  const scrollPositions = new Map<string, number>();
+  let popPending = false;
   const live = useLiveSessions();
   const downloads = useDownloads();
 
-  useLayoutEffect(() => {
-    const main = mainRef.current;
-    if (!main) return;
-    main.scrollTop = navigationType === "POP" ? scrollPositions.current.get(location.key) ?? 0 : 0;
-    const path = location.pathname;
-    const title = path === "/" ? "启动" : path.startsWith("/instances/") ? "实例详情" :
-      path.startsWith("/instances") ? "实例" : path.startsWith("/marketplace") ? "市场" :
-      path.startsWith("/downloads") ? "下载" : path.startsWith("/accounts") ? "账户" : "设置";
-    document.title = `${title} · ${APP_NAME}`;
-    return () => { scrollPositions.current.set(location.key, main.scrollTop); };
-  }, [location.key, location.pathname, navigationType]);
+  onMount(() => {
+    const onPopState = (): void => {
+      popPending = true;
+    };
+    window.addEventListener("popstate", onPopState);
+    onCleanup(() => window.removeEventListener("popstate", onPopState));
+  });
 
-  useEffect(() => {
+  // Restore the scroll position when returning through browser history, and
+  // reset it for forward navigation. Solid's router history has no per-entry
+  // key, so track POP navigations ourselves via the native popstate event.
+  createEffect(
+    on(
+      () => location.pathname,
+      (pathname, previousPathname) => {
+        const main = mainEl;
+        if (!main) return;
+        const isPop = popPending;
+        popPending = false;
+        if (previousPathname !== undefined) scrollPositions.set(previousPathname, main.scrollTop);
+        main.scrollTop = isPop ? (scrollPositions.get(pathname) ?? 0) : 0;
+        document.title = `${pageTitle(pathname)} · ${APP_NAME}`;
+        onCleanup(() => {
+          if (mainEl) scrollPositions.set(pathname, mainEl.scrollTop);
+        });
+      },
+      { defer: true },
+    ),
+  );
+
+  onMount(() => {
+    document.title = `${pageTitle(location.pathname)} · ${APP_NAME}`;
+  });
+
+  onMount(() => {
     bindActions({ qc, navigate: (p) => navigate(p) });
     wsClient.connect();
-    return wsClient.on((env) => dispatchWsEvent(env, qc));
-  }, [qc, navigate]);
+    const off = wsClient.on((env) => dispatchWsEvent(env, qc));
+    onCleanup(off);
+  });
 
-  useEffect(() => {
-    if (live.data) launchStore.getState().hydrate(live.data.sessions);
-  }, [live.data]);
+  createEffect(() => {
+    const data = live.data;
+    if (data) launchStore.getState().hydrate(data.sessions);
+  });
 
-  useEffect(() => {
-    if (downloads.data) downloadStore.getState().applyInitial(downloads.data.tasks);
-  }, [downloads.data]);
+  createEffect(() => {
+    const data = downloads.data;
+    if (data) downloadStore.getState().applyInitial(data.tasks);
+  });
 
   // Reconcile the live install store against the server whenever the socket
   // (re)connects. WebSocket events published while offline are never replayed,
   // so a terminal install (READY/FAILED/CANCELLED) or a backend restart could
   // otherwise leave a stale "正在安装的实例" row behind forever.
   const connected = wsStore((s) => s.connected);
-  useEffect(() => {
-    if (!connected) return;
+  createEffect(() => {
+    if (!connected()) return;
     // Events can be missed while disconnected; refresh the corresponding snapshots.
     void qc.invalidateQueries({ queryKey: qk.downloads });
     void qc.invalidateQueries({ queryKey: qk.liveSessions });
@@ -206,12 +238,12 @@ export function AppShell() {
       .catch(() => {
         /* server may be mid-restart; the next reconnect retries */
       });
-    return () => {
+    onCleanup(() => {
       cancelled = true;
-    };
-  }, [connected, qc]);
+    });
+  });
 
-  useEffect(() => {
+  onMount(() => {
     const onKey = (e: KeyboardEvent): void => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
         if (e.key.toLowerCase() === "k") {
@@ -232,40 +264,45 @@ export function AppShell() {
       }
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [qc]);
+    onCleanup(() => window.removeEventListener("keydown", onKey));
+  });
 
   const toasts = toastStore((s) => s.toasts);
   const dismissToast = toastStore((s) => s.dismiss);
 
   return (
     <Box sx={{ height: "100dvh", display: "flex", flexDirection: "column", overflow: "hidden" }}>
-      <Box component="a" href="#main-content" onClick={(event) => { event.preventDefault(); mainRef.current?.focus(); }}
+      <Box component="a" href="#main-content" onClick={(event: MouseEvent) => { event.preventDefault(); mainEl?.focus(); }}
         sx={{ position: "fixed", top: 8, left: 8, zIndex: 2000, px: 2, py: 1, bgcolor: "background.paper", color: "text.primary", border: "2px solid", borderColor: "primary.main", borderRadius: 1, transform: "translateY(-150%)", "&:focus-visible": { transform: "translateY(0)" } }}>
         跳转到主要内容
       </Box>
       <TitleBar />
       <Box sx={{ flex: 1, display: "flex", minHeight: 0 }}>
         <Sidebar />
-        <Box component="main" id="main-content" ref={mainRef} tabIndex={-1} sx={{ flex: 1, minWidth: 0, overflowY: "auto", scrollPadding: 2, outline: "none" }}>
-          <MotionPage key={location.pathname}>
-            <Outlet />
-          </MotionPage>
+        <Box component="main" id="main-content" ref={(el: HTMLElement) => { mainEl = el; }} tabIndex={-1} sx={{ flex: 1, minWidth: 0, overflowY: "auto", scrollPadding: 2, outline: "none" }}>
+          <Show when={location.pathname} keyed>
+            {(pathname) => (
+              <MotionPage>
+                {props.children}
+              </MotionPage>
+            )}
+          </Show>
         </Box>
       </Box>
       <StatusBar />
       <CommandPalette />
-      {toasts.map((t) => (
-        <Snackbar
-          key={t.id}
-          open
-          autoHideDuration={4000}
-          onClose={() => dismissToast(t.id)}
-          message={t.message}
-          anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-          sx={{ bottom: `calc(${STATUSBAR_HEIGHT}px + 16px)` }}
-        />
-      ))}
+      <For each={toasts()}>
+        {(t) => (
+          <Snackbar
+            open
+            autoHideDuration={4000}
+            onClose={() => dismissToast(t.id)}
+            message={t.message}
+            anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+            sx={{ bottom: `calc(${STATUSBAR_HEIGHT}px + 16px)` }}
+          />
+        )}
+      </For>
     </Box>
   );
 }

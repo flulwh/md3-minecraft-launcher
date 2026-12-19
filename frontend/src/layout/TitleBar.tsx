@@ -1,8 +1,5 @@
-import Box from "@mui/material/Box";
-import Divider from "@mui/material/Divider";
-import IconButton from "@mui/material/IconButton";
-import Tooltip from "@mui/material/Tooltip";
-import { useEffect, useState } from "react";
+import { Box, Divider, IconButton, Tooltip } from "../ui";
+import { createSignal, onCleanup, onMount, type JSX } from "solid-js";
 import { AppIcon } from "../design-system/AppIcon";
 import { TITLEBAR_HEIGHT } from "../theme/tokens";
 import { uiStore } from "../stores/uiStore";
@@ -12,7 +9,7 @@ function WindowButton(props: {
   label: string;
   danger?: boolean;
   onClick: () => void;
-}): React.JSX.Element {
+}): JSX.Element {
   return (
     <Tooltip title={props.label}>
       <IconButton
@@ -34,15 +31,22 @@ function WindowButton(props: {
   );
 }
 
-export function TitleBar() {
+export function TitleBar(): JSX.Element {
   const ext = window.launcher;
-  const [maximized, setMaximized] = useState(false);
+  const [maximized, setMaximized] = createSignal(false);
 
-  useEffect(() => {
+  onMount(() => {
     if (!ext) return;
-    void ext.isMaximized().then(setMaximized);
-    return ext.onMaximizedChange(setMaximized);
-  }, [ext]);
+    let disposed = false;
+    void ext.isMaximized().then((value) => {
+      if (!disposed) setMaximized(value);
+    });
+    const off = ext.onMaximizedChange((value) => setMaximized(value));
+    onCleanup(() => {
+      disposed = true;
+      off();
+    });
+  });
 
   return (
     <Box
@@ -70,8 +74,8 @@ export function TitleBar() {
         <Box sx={{ display: "flex", ...(ext ? { "-webkit-app-region": "no-drag" } : {}) }}>
           <WindowButton icon="remove" label="最小化" onClick={() => void ext.minimize()} />
           <WindowButton
-            icon={maximized ? "filter_none" : "crop_square"}
-            label={maximized ? "还原" : "最大化"}
+            icon={maximized() ? "filter_none" : "crop_square"}
+            label={maximized() ? "还原" : "最大化"}
             onClick={() => void ext.maximizeToggle()}
           />
           <WindowButton icon="close" label="关闭" danger onClick={() => void ext.close()} />

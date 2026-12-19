@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from "vitest";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@solidjs/testing-library";
 import { MotionProvider } from "../src/motion/MotionProvider";
 import { useMotionPreferences } from "../src/motion/useMotionPreferences";
 import { uiStore } from "../src/stores/uiStore";
 
 function ReadPreference() {
-  const { effective } = useMotionPreferences();
-  return <span>{effective}</span>;
+  const preferences = useMotionPreferences();
+  return <span>{preferences.effective}</span>;
 }
 afterEach(() => { cleanup(); uiStore.getState().setMotionPreference("balanced"); });
 
@@ -21,13 +21,14 @@ describe("motion preference provider", () => {
       removeEventListener: (_: string, fn: () => void) => listeners.delete(fn),
     }) });
     uiStore.getState().setMotionPreference("full");
-    const { unmount } = render(<MotionProvider><ReadPreference /></MotionProvider>);
+    const { unmount } = render(() => <MotionProvider><ReadPreference /></MotionProvider>);
     expect(screen.getByText("full")).toBeTruthy();
     expect(document.documentElement.dataset.motion).toBe("full");
-    act(() => { systemReduced = true; for (const fn of listeners) fn(); });
+    systemReduced = true;
+    for (const fn of listeners) fn();
     expect(screen.getByText("reduced")).toBeTruthy();
     expect(document.documentElement.dataset.motion).toBe("reduced");
-    act(() => uiStore.getState().setMotionPreference("off"));
+    uiStore.getState().setMotionPreference("off");
     expect(screen.getByText("off")).toBeTruthy();
     unmount();
     expect(listeners.size).toBe(0);

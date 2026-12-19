@@ -1,14 +1,13 @@
-import { useEffect, type ReactNode } from "react";
-import { MotionConfig } from "motion/react";
+import { createEffect, onCleanup, type JSX } from "solid-js";
 import { useMotionPreferences } from "./useMotionPreferences";
 
-/** Supplies Motion and CSS components with the same effective preference. */
-export function MotionProvider({ children }: { children: ReactNode }) {
-  const { effective, reduce } = useMotionPreferences();
-  useEffect(() => {
+/** Supplies CSS components with the same effective preference. */
+export function MotionProvider(props: { children: JSX.Element }) {
+  const prefs = useMotionPreferences();
+  createEffect(() => {
     const root = document.documentElement;
-    root.dataset.motion = effective;
-    return () => { delete root.dataset.motion; };
-  }, [effective]);
-  return <MotionConfig reducedMotion={reduce ? "always" : "never"}>{children}</MotionConfig>;
+    root.dataset.motion = prefs.effective;
+    onCleanup(() => { delete root.dataset.motion; });
+  });
+  return <>{props.children}</>;
 }

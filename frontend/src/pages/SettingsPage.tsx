@@ -1,21 +1,21 @@
-import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
-import Card from "@mui/material/Card";
-import Chip from "@mui/material/Chip";
-import CircularProgress from "@mui/material/CircularProgress";
-import FormControl from "@mui/material/FormControl";
-import IconButton from "@mui/material/IconButton";
-import List from "@mui/material/List";
-import ListItemButton from "@mui/material/ListItemButton";
-import ListItemIcon from "@mui/material/ListItemIcon";
-import MenuItem from "@mui/material/MenuItem";
-import Slider from "@mui/material/Slider";
-import Stack from "@mui/material/Stack";
-import TextField from "@mui/material/TextField";
-import Tooltip from "@mui/material/Tooltip";
-import Typography from "@mui/material/Typography";
-import { useColorScheme } from "@mui/material/styles";
-import { useEffect, useState } from "react";
+import { Box } from "../ui";
+import { Button } from "../ui";
+import { Card } from "../ui";
+import { Chip } from "../ui";
+import { CircularProgress } from "../ui";
+import { FormControl } from "../ui";
+import { IconButton } from "../ui";
+import { List } from "../ui";
+import { ListItemButton } from "../ui";
+import { ListItemIcon } from "../ui";
+import { MenuItem } from "../ui";
+import { Slider } from "../ui";
+import { Stack } from "../ui";
+import { TextField } from "../ui";
+import { Tooltip } from "../ui";
+import { Typography } from "../ui";
+import { useColorScheme } from "../ui";
+import { createEffect, createSignal, For, type JSX } from "solid-js";
 import { AppIcon } from "../design-system/AppIcon";
 import { FormRow } from "../design-system/FormRow";
 import { PageHeader } from "../design-system/PageHeader";
@@ -36,36 +36,35 @@ const SECTIONS = [
   { key: "logs", icon: "article", label: "日志" },
 ] as const;
 
-type SectionKey = (typeof SECTIONS)[number]["key"];
-
 export function SettingsPage() {
-  const { reduce } = useMotionPreferences();
+  const motion = useMotionPreferences();
   const settings = useSettings();
   const save = useSaveSettings();
-  const [memory, setMemory] = useState<number>(2048);
-  const [concurrency, setConcurrency] = useState<number>(8);
-  const [jvmArgsText, setJvmArgsText] = useState("");
-  const [mirrorMode, setMirrorMode] = useState<SettingsPayload["mirrorMode"]>("auto");
-  const [dirty, setDirty] = useState(false);
+  const [memory, setMemory] = createSignal<number>(2048);
+  const [concurrency, setConcurrency] = createSignal<number>(8);
+  const [jvmArgsText, setJvmArgsText] = createSignal("");
+  const [mirrorMode, setMirrorMode] = createSignal<SettingsPayload["mirrorMode"]>("auto");
+  const [dirty, setDirty] = createSignal(false);
 
-  useEffect(() => {
-    if (!settings.data) return;
-    setMemory(settings.data.defaultMemoryMaxMb ?? 2048);
-    setConcurrency(settings.data.downloadConcurrency ?? 8);
-    setJvmArgsText((settings.data.extraJvmArgs ?? []).join("\n"));
-    setMirrorMode(settings.data.mirrorMode ?? "auto");
+  createEffect(() => {
+    const data = settings.data;
+    if (!data) return;
+    setMemory(data.defaultMemoryMaxMb ?? 2048);
+    setConcurrency(data.downloadConcurrency ?? 8);
+    setJvmArgsText((data.extraJvmArgs ?? []).join("\n"));
+    setMirrorMode(data.mirrorMode ?? "auto");
     setDirty(false);
-  }, [settings.data]);
+  });
 
-  const markDirty = (): void => setDirty(true);
+  const markDirty = (): void => { setDirty(true); };
 
   const saveAll = (): void => {
     save.mutate(
       {
-        defaultMemoryMaxMb: memory,
-        downloadConcurrency: concurrency,
-        extraJvmArgs: jvmArgsText.split("\n").map((s) => s.trim()).filter(Boolean),
-        mirrorMode,
+        defaultMemoryMaxMb: memory(),
+        downloadConcurrency: concurrency(),
+        extraJvmArgs: jvmArgsText().split("\n").map((s) => s.trim()).filter(Boolean),
+        mirrorMode: mirrorMode(),
       },
       {
         onSuccess: () => {
@@ -78,7 +77,7 @@ export function SettingsPage() {
   };
 
   return (
-    <Box sx={{ p: 3, maxWidth: 1080, mx: "auto", pb: dirty ? 10 : 3 }}>
+    <Box sx={{ p: 3, maxWidth: 1080, mx: "auto", pb: dirty() ? 10 : 3 }}>
       <PageHeader title="设置" description={`启动器版本 v${APP_VERSION}`} />
 
       <Box sx={{ display: "flex", gap: 3, alignItems: "flex-start" }}>
@@ -93,18 +92,19 @@ export function SettingsPage() {
           }}
         >
           <List dense disablePadding>
-            {SECTIONS.map((s) => (
-              <ListItemButton
-                key={s.key}
-                onClick={() => document.getElementById(`sec-${s.key}`)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" })}
-                sx={{ borderRadius: 2 }}
-              >
-                <ListItemIcon sx={{ minWidth: 32 }}>
-                  <AppIcon name={s.icon} size={19} />
-                </ListItemIcon>
-                <Typography variant="body2">{s.label}</Typography>
-              </ListItemButton>
-            ))}
+            <For each={SECTIONS}>
+              {(s) => (
+                <ListItemButton
+                  onClick={() => document.getElementById(`sec-${s.key}`)?.scrollIntoView({ behavior: motion.reduce ? "auto" : "smooth", block: "start" })}
+                  sx={{ borderRadius: 2 }}
+                >
+                  <ListItemIcon sx={{ minWidth: 32 }}>
+                    <AppIcon name={s.icon} size={19} />
+                  </ListItemIcon>
+                  <Typography variant="body2">{s.label}</Typography>
+                </ListItemButton>
+              )}
+            </For>
           </List>
         </Card>
 
@@ -113,9 +113,9 @@ export function SettingsPage() {
             <FormRow label="默认最大内存" description="新建实例时的默认内存分配">
               <Box sx={{ pr: 3 }}>
                 <Slider
-                  value={memory}
+                  value={memory()}
                   onChange={(_e, v) => {
-                    setMemory(Array.isArray(v) ? v[0] ?? memory : v);
+                    setMemory(v);
                     markDirty();
                   }}
                   min={512}
@@ -137,12 +137,12 @@ export function SettingsPage() {
           <JavaSection />
 
           <Section id="sec-downloads" icon="download" title="下载">
-            <FormRow label="并发下载数" description={`${concurrency} 个并行连接`}>
+            <FormRow label="并发下载数" description={`${concurrency()} 个并行连接`}>
               <Box sx={{ pr: 3 }}>
                 <Slider
-                  value={concurrency}
+                  value={concurrency()}
                   onChange={(_e, v) => {
-                    setConcurrency(Array.isArray(v) ? v[0] ?? concurrency : v);
+                    setConcurrency(v);
                     markDirty();
                   }}
                   min={1}
@@ -163,7 +163,7 @@ export function SettingsPage() {
                 <TextField
                   select
                   size="small"
-                  value={mirrorMode}
+                  value={mirrorMode()}
                   onChange={(e) => {
                     setMirrorMode(e.target.value as SettingsPayload["mirrorMode"]);
                     markDirty();
@@ -199,7 +199,7 @@ export function SettingsPage() {
                 multiline
                 rows={4}
                 fullWidth
-                value={jvmArgsText}
+                value={jvmArgsText()}
                 onChange={(e) => {
                   setJvmArgsText(e.target.value);
                   markDirty();
@@ -213,14 +213,14 @@ export function SettingsPage() {
         </Stack>
       </Box>
 
-      {dirty && (
+      {dirty() && (
         <Box
           sx={{
             position: "fixed",
             bottom: 44,
             left: "50%",
             transform: "translateX(-50%)",
-            zIndex: (t) => t.zIndex.appBar,
+            zIndex: 1300,
             bgcolor: "surfaceContainerHighest",
             borderRadius: 1000,
             px: 2,
@@ -244,14 +244,14 @@ export function SettingsPage() {
   );
 }
 
-function Section({ id, icon, title, children }: { id: string; icon: string; title: string; children: React.ReactNode }) {
+function Section(props: { id: string; icon: string; title: string; children: JSX.Element }) {
   return (
-    <Card component="section" id={id} sx={{ p: 2.5, scrollMarginTop: 24 }} aria-label={title}>
+    <Card component="section" id={props.id} sx={{ p: 2.5, scrollMarginTop: 24 }} aria-label={props.title}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, mb: 0.5 }}>
-        <AppIcon name={icon} size={20} />
-        <Typography variant="h6">{title}</Typography>
+        <AppIcon name={props.icon} size={20} />
+        <Typography variant="h6">{props.title}</Typography>
       </Box>
-      {children}
+      {props.children}
     </Card>
   );
 }
@@ -273,26 +273,27 @@ function AppearanceSection() {
     <Section id="sec-appearance" icon="palette" title="外观">
       <FormRow label="主题模式" description="偏好保存在本机，立即生效">
         <Box sx={{ display: "flex", gap: 1 }}>
-          {options.map((opt) => (
-            <Button
-              key={opt.value}
-              size="small"
-              variant={mode === opt.value ? "contained" : "outlined"}
-              startIcon={<AppIcon name={opt.icon} size={17} filled={mode === opt.value} />}
-              onClick={() => {
-                setMode(opt.value);
-                void applyMode(opt.value);
-              }}
-              aria-pressed={mode === opt.value}
-            >
-              {opt.label}
-            </Button>
-          ))}
+          <For each={options}>
+            {(opt) => (
+              <Button
+                size="small"
+                variant={mode() === opt.value ? "contained" : "outlined"}
+                startIcon={<AppIcon name={opt.icon} size={17} filled={mode() === opt.value} />}
+                onClick={() => {
+                  setMode(opt.value);
+                  void applyMode(opt.value);
+                }}
+                aria-pressed={mode() === opt.value}
+              >
+                {opt.label}
+              </Button>
+            )}
+          </For>
         </Box>
       </FormRow>
       <FormRow label="动态效果" description="控制已适配的页面、列表和确认弹窗；系统减少动态效果设置优先。">
-        <TextField select size="small" value={motionPreference} onChange={(event) => setMotionPreference(event.target.value as MotionPreference)}
-          slotProps={{ select: { inputProps: { "aria-label": "动态效果" } } }} sx={{ minWidth: 180 }}>
+        <TextField select size="small" value={motionPreference()} onChange={(event) => setMotionPreference(event.target.value as MotionPreference)}
+          inputProps={{ "aria-label": "动态效果" }} sx={{ minWidth: 180 }}>
           <MenuItem value="full">完整</MenuItem>
           <MenuItem value="balanced">平衡（默认）</MenuItem>
           <MenuItem value="reduced">减少</MenuItem>
@@ -308,13 +309,13 @@ function JavaSection() {
   const scan = useJavaScan();
   const addJava = useJavaAdd();
   const removeJava = useJavaRemove();
-  const runtimes = java.data ?? [];
-  const [manualPath, setManualPath] = useState("");
-  const [addStatus, setAddStatus] = useState<"idle" | "validating" | "success" | "error">("idle");
-  const [addError, setAddError] = useState("");
+  const runtimes = () => java.data ?? [];
+  const [manualPath, setManualPath] = createSignal("");
+  const [addStatus, setAddStatus] = createSignal<"idle" | "validating" | "success" | "error">("idle");
+  const [addError, setAddError] = createSignal("");
 
   const handleAdd = async () => {
-    const p = manualPath.trim();
+    const p = manualPath().trim();
     if (!p) return;
     setAddStatus("validating");
     setAddError("");
@@ -365,7 +366,7 @@ function JavaSection() {
     <Section id="sec-java" icon="coffee" title="Java 运行时">
       <Box sx={{ display: "flex", alignItems: "center", mb: 1.5 }}>
         <Typography variant="caption" sx={{ color: "text.secondary" }}>
-          列出 {runtimes.length} 个运行时（含不可用的手动路径）· 启动时按 Minecraft 版本要求自动匹配
+          列出 {runtimes().length} 个运行时（含不可用的手动路径）· 启动时按 Minecraft 版本要求自动匹配
         </Typography>
         <Box sx={{ ml: "auto", display: "flex", alignItems: "center", gap: 0.5, flexShrink: 0 }}>
           <Tooltip title="深度扫描全部磁盘：遍历所有挂载盘查找 Java（较慢，受时间预算限制）">
@@ -408,16 +409,16 @@ function JavaSection() {
           size="small"
           fullWidth
           placeholder="输入 Java 可执行文件路径，如 C:\Program Files\Eclipse Adoptium\jdk-21.0.3.9-hotspot\bin\java.exe"
-          value={manualPath}
+          value={manualPath()}
           onChange={(e) => {
             setManualPath(e.target.value);
-            if (addStatus !== "idle") setAddStatus("idle");
+            if (addStatus() !== "idle") setAddStatus("idle");
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter") handleAdd();
           }}
-          error={addStatus === "error"}
-          helperText={addStatus === "error" ? addError : addStatus === "success" ? "验证通过，已添加" : ""}
+          error={addStatus() === "error"}
+          helperText={addStatus() === "error" ? addError() : addStatus() === "success" ? "验证通过，已添加" : ""}
           disabled={addJava.isPending}
         />
         <Tooltip title="验证路径并添加">
@@ -425,7 +426,7 @@ function JavaSection() {
             <Button
               variant="contained"
               onClick={handleAdd}
-              disabled={!manualPath.trim() || addJava.isPending}
+              disabled={!manualPath().trim() || addJava.isPending}
               sx={{ minWidth: 80, flexShrink: 0 }}
             >
               {addJava.isPending ? <CircularProgress size={18} /> : "添加"}
@@ -438,49 +439,50 @@ function JavaSection() {
         <Typography variant="body2" sx={{ color: "text.secondary" }}>
           正在读取已检测的运行时…
         </Typography>
-      ) : runtimes.length === 0 ? (
+      ) : runtimes().length === 0 ? (
         <Typography variant="body2" sx={{ color: "text.secondary", py: 1.5 }}>
           未检测到 Java。请安装 Java（如 Adoptium Temurin）后点击右上角刷新，或手动输入路径添加。
         </Typography>
       ) : (
         <Box sx={{ border: 1, borderColor: "divider", borderRadius: 2, overflowX: "hidden" }}>
-          {runtimes.map((rt, idx) => (
-            <Box
-              key={rt.path}
-              sx={{
-                display: "grid",
-                gridTemplateColumns: "64px 90px 70px 1fr auto auto",
-                alignItems: "center",
-                gap: 1.5,
-                px: 1.75,
-                py: 1,
-                borderBottom: idx < runtimes.length - 1 ? 1 : 0,
-                borderColor: "divider",
-                typography: "caption",
-              }}
-            >
-              <Chip size="small" color="primary" variant="outlined" label={`Java ${rt.majorVersion}${rt.available === false ? " · 不可用" : ""}`} />
-              <span>{rt.architecture}</span>
-              <Chip size="small" variant="outlined" label={rt.source === "system" ? "系统" : rt.source === "managed" ? "托管" : "手动"} sx={{ justifySelf: "start" }} />
-              <Tooltip title={rt.path}>
-                <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", direction: "rtl", textAlign: "left", color: "text.secondary" }}>
-                  {rt.path}
-                </span>
-              </Tooltip>
-              <span style={{ color: "text.disabled" }}>{rt.vendor ?? ""}</span>
-              {rt.source === "explicit" && (
-                <Tooltip title="移除此路径">
-                  <IconButton
-                    size="small"
-                    onClick={() => handleRemove(rt.path)}
-                    disabled={removeJava.isPending}
-                  >
-                    <AppIcon name="delete" size={16} />
-                  </IconButton>
+          <For each={runtimes()}>
+            {(rt, idx) => (
+              <Box
+                sx={{
+                  display: "grid",
+                  gridTemplateColumns: "64px 90px 70px 1fr auto auto",
+                  alignItems: "center",
+                  gap: 1.5,
+                  px: 1.75,
+                  py: 1,
+                  borderBottom: idx() < runtimes().length - 1 ? 1 : 0,
+                  borderColor: "divider",
+                  typography: "caption",
+                }}
+              >
+                <Chip size="small" color="primary" variant="outlined" label={`Java ${rt.majorVersion}${rt.available === false ? " · 不可用" : ""}`} />
+                <span>{rt.architecture}</span>
+                <Chip size="small" variant="outlined" label={rt.source === "system" ? "系统" : rt.source === "managed" ? "托管" : "手动"} sx={{ justifySelf: "start" }} />
+                <Tooltip title={rt.path}>
+                  <span style={{ overflow: "hidden", "text-overflow": "ellipsis", "white-space": "nowrap", direction: "rtl", "text-align": "left", color: "text.secondary" }}>
+                    {rt.path}
+                  </span>
                 </Tooltip>
-              )}
-            </Box>
-          ))}
+                <span style={{ color: "text.disabled" }}>{rt.vendor ?? ""}</span>
+                {rt.source === "explicit" && (
+                  <Tooltip title="移除此路径">
+                    <IconButton
+                      size="small"
+                      onClick={() => handleRemove(rt.path)}
+                      disabled={removeJava.isPending}
+                    >
+                      <AppIcon name="delete" size={16} />
+                    </IconButton>
+                  </Tooltip>
+                )}
+              </Box>
+            )}
+          </For>
         </Box>
       )}
     </Section>

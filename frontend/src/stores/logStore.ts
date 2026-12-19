@@ -1,4 +1,4 @@
-import { create } from "zustand";
+import { create } from "../lib/zustandShim";
 import type { MinecraftLogData } from "../api/types";
 import { LOG_BUFFER_LIMIT } from "../theme/tokens";
 
