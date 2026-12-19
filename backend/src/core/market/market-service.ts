@@ -74,8 +74,13 @@ export class MarketService {
   }
 
   async versions(id: MarketProviderId, projectId: string): Promise<MarketVersion[]> {
-    const key = cacheKey("versions", id, [projectId]);
+    const key = cacheKey("versions-v2", id, [projectId]);
     return this.fetch(key, 60 * 60_000, () => this.provider(id).getVersions(projectId));
+  }
+
+  async version(id: MarketProviderId, versionId: string): Promise<MarketVersion> {
+    return this.fetch(cacheKey("version-v2", id, [versionId]), 60 * 60_000,
+      () => this.provider(id).getVersion(versionId));
   }
 
   /** Memory-first, then network (re-cached), then stale disk as an offline fallback. */

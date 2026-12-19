@@ -124,6 +124,7 @@ function dispatchWsEvent(env: EventEnvelope, qc: ReturnType<typeof useQueryClien
       const kind = (env.data as { kind: ContentKind }).kind;
       if (env.instanceId && kind) {
         void qc.invalidateQueries({ queryKey: qk.content(env.instanceId, kind) });
+        void qc.invalidateQueries({ queryKey: ["market", "installed", env.instanceId] });
       }
       break;
     }
@@ -159,6 +160,9 @@ export function AppShell() {
   const connected = wsStore((s) => s.connected);
   useEffect(() => {
     if (!connected) return;
+    // Events can be missed while disconnected; refresh the corresponding snapshots.
+    void qc.invalidateQueries({ queryKey: qk.downloads });
+    void qc.invalidateQueries({ queryKey: qk.liveSessions });
     let cancelled = false;
     void instancesApi
       .activeInstalls()
@@ -178,7 +182,7 @@ export function AppShell() {
     return () => {
       cancelled = true;
     };
-  }, [connected]);
+  }, [connected, qc]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {

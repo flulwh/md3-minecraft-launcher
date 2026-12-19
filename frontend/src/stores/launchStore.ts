@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { launchApi } from "../api/launcherApi";
 import type { CrashDiagnosis, LiveSession, PreflightCheck } from "../api/types";
 
 export type LaunchPhase =
@@ -54,32 +55,42 @@ interface LaunchStore {
 }
 
 let launchStartAt = 0;
-let launchTimeoutTimer: ReturnType<typeof setInterval> | null = null;
+const launchTimeoutTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
-/** After launching, set up a watchdog that flips the phase back to idle after
- *  90s if no onStarted/onExit event arrives — protects against permanent
- *  "launching" state when the backend never sends the final event (#10). */
-function armLaunchTimeout(instanceId: string): void {
-  if (launchTimeoutTimer) clearInterval(launchTimeoutTimer);
-  // Check every 10s; clear the launching flag if it has been stuck for >90s
-  launchTimeoutTimer = setInterval(() => {
-    const state = launchStore.getState();
-    const snap = state.byInstance[instanceId];
-    if (!snap || snap.phase !== "launching") return;
-    if (!snap.sessionId) return;
-    // 90s is ample even for slow Forge installs; anything beyond is stuck.
-    const elapsed = Date.now() - launchStartAt;
-    if (elapsed > 90_000) {
-      // Best-effort check: if the backend says the process is still running,
-      // keep the flag; otherwise reset so the UI isn't stuck.
-      state.patch(instanceId, {
-        phase: "idle",
-        sessionId: null,
-        pid: null,
-        error: "Launch timed out (no process event). Try again.",
-      });
+function clearLaunchTimeout(instanceId: string): void {
+  const timer = launchTimeoutTimers.get(instanceId);
+  if (timer) clearTimeout(timer);
+  launchTimeoutTimers.delete(instanceId);
+}
+
+/** Reconcile a missing process event with the backend before allowing a retry. */
+function armLaunchTimeout(instanceId: string, sessionId: string): void {
+  clearLaunchTimeout(instanceId);
+  launchTimeoutTimers.set(instanceId, setTimeout(async () => {
+    launchTimeoutTimers.delete(instanceId);
+    const current = () => launchStore.getState().get(instanceId);
+    if (current().phase !== "launching" || current().sessionId !== sessionId) return;
+    try {
+      const { sessions } = await launchApi.liveSessions();
+      if (current().phase !== "launching" || current().sessionId !== sessionId) return;
+      const live = sessions.find((s) => s.sessionId === sessionId);
+      if (live?.status === "running") {
+        launchStore.getState().onStarted(instanceId, sessionId, live.pid);
+      } else if (live) {
+        armLaunchTimeout(instanceId, sessionId);
+      } else {
+        launchStore.getState().patch(instanceId, {
+          phase: "stopped", sessionId: null, pid: null,
+          error: "未收到游戏进程事件，请查看日志后重试。",
+        });
+      }
+    } catch {
+      // A disconnected backend is not evidence that the process stopped.
+      if (current().phase === "launching" && current().sessionId === sessionId) {
+        armLaunchTimeout(instanceId, sessionId);
+      }
     }
-  }, 10_000);
+  }, 90_000));
 }
 
 export const launchStore = create<LaunchStore>((set, getState) => ({
@@ -118,24 +129,18 @@ export const launchStore = create<LaunchStore>((set, getState) => ({
     const s = getState().get(instanceId);
     if (["preparing", "downloading", "launching", "checking"].includes(s.phase)) {
       getState().patch(instanceId, { phase: "launching", sessionId, pid });
-      armLaunchTimeout(instanceId);
+      armLaunchTimeout(instanceId, sessionId);
     }
   },
   onStarted: (instanceId, sessionId, pid) => {
     getState().patch(instanceId, { phase: "running", sessionId, pid, crashReason: null, exitCode: null });
-    if (launchTimeoutTimer) {
-      clearInterval(launchTimeoutTimer);
-      launchTimeoutTimer = null;
-    }
+    clearLaunchTimeout(instanceId);
   },
   onExit: (instanceId, sessionId, exitCode) => {
     const s = getState().get(instanceId);
     if (s.sessionId !== sessionId) return;
     getState().patch(instanceId, { phase: "stopped", exitCode, error: null });
-    if (launchTimeoutTimer) {
-      clearInterval(launchTimeoutTimer);
-      launchTimeoutTimer = null;
-    }
+    clearLaunchTimeout(instanceId);
   },
   onCrash: (instanceId, sessionId, reason, exitCode, diagnosis) => {
     const s = getState().get(instanceId);
@@ -146,10 +151,7 @@ export const launchStore = create<LaunchStore>((set, getState) => ({
       exitCode: exitCode ?? null,
       crashDiagnosis: diagnosis ?? null,
     });
-    if (launchTimeoutTimer) {
-      clearInterval(launchTimeoutTimer);
-      launchTimeoutTimer = null;
-    }
+    clearLaunchTimeout(instanceId);
   },
   noteDownloadActivity: () => {
     if (Date.now() - launchStartAt > 180_000) return;

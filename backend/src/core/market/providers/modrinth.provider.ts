@@ -56,7 +56,7 @@ interface ModrinthVersion {
   loaders: string[];
   date_published: string;
   files: ModrinthVersionFile[];
-  dependencies: Array<{ project_id: string; version_id: string | null; dependency_type: string }>;
+  dependencies: Array<{ project_id: string | null; version_id: string | null; dependency_type: "required" | "optional" | "incompatible" | "embedded" }>;
 }
 
 export class ModrinthProvider implements MarketProvider {
@@ -105,6 +105,10 @@ export class ModrinthProvider implements MarketProvider {
       .map((v) => this.toVersion(v));
   }
 
+  async getVersion(id: string): Promise<MarketVersion> {
+    return this.toVersion(await this.http.getJson<ModrinthVersion>(`${BASE}/version/${encodeURIComponent(id)}`));
+  }
+
   async getHome(options?: MarketHomeOptions): Promise<MarketHome> {
     const base: MarketSearchParams = { query: "", type: "mod" };
     if (options?.loader) base.loader = options.loader;
@@ -146,6 +150,7 @@ export class ModrinthProvider implements MarketProvider {
       dependencyId: d.project_id,
       name: null,
       versionId: d.version_id ?? null,
+      type: d.dependency_type,
     }));
     return {
       id: v.id,
@@ -154,6 +159,7 @@ export class ModrinthProvider implements MarketProvider {
       versionName: v.version_number || v.name,
       minecraftVersions: v.game_versions ?? [],
       loader: (v.loaders ?? [])[0] ?? null,
+      loaders: v.loaders ?? [],
       fileUrl: file?.url ?? "",
       fileName: file?.filename ?? "",
       fileSize: file?.size ?? 0,

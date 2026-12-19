@@ -2,7 +2,7 @@ import Box from "@mui/material/Box";
 import InputAdornment from "@mui/material/InputAdornment";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { MarketItemSummary } from "../api/types";
 import { MarketItemCard } from "../components/MarketItemCard";
@@ -16,8 +16,7 @@ import {
 import { AppIcon } from "../design-system/AppIcon";
 import { PageHeader } from "../design-system/PageHeader";
 import { StateView } from "../design-system/StateView";
-import { useInstances, useMarketHome } from "../hooks/queries";
-import { marketStore } from "../stores/marketStore";
+import { useMarketHome } from "../hooks/queries";
 
 function FeedSection({
   title,
@@ -49,18 +48,6 @@ function FeedSection({
 export function MarketplacePage() {
   const navigate = useNavigate();
   const [q, setQ] = useState("");
-  const store = marketStore();
-  const { data: instances } = useInstances();
-
-  // Open market adapted to a local instance: auto-select the first one once.
-  useEffect(() => {
-    const first = instances && instances.length > 0 ? instances[0] : undefined;
-    if (!store.instanceId && first) {
-      store.setInstance(first.id);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [instances, store.instanceId]);
-
   const filters = useMarketFilters();
   const { data, isLoading, error, refetch } = useMarketHome({
     mcVersion: filters.mcVersion,

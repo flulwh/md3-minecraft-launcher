@@ -2,14 +2,9 @@
 chcp 65001 >nul
 title Minecraft Launcher
 
-:: Proxy (Clash default 7890)
-set HTTP_PROXY=http://127.0.0.1:7890
-set HTTPS_PROXY=http://127.0.0.1:7890
-
 echo =====================================
 echo Minecraft Launcher - One Click Start
 echo =====================================
-echo Proxy: %HTTP_PROXY%
 echo.
 
 :: Check Java 17+

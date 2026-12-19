@@ -73,12 +73,30 @@ export interface MarketInstalledEntry {
   name: string;
   type: string;
   versionName: string;
+  fileUrl: string;
   fileName: string;
   enabled: boolean;
   installedAt: string;
 }
 
+type MarketDbClient = Pick<Database["client"], "marketItem" | "marketVersion" | "contentDependency" | "installedContent" | "contentOverride">;
+
 export class ContentManager {
+  private readonly marketLocks = new Map<string, Promise<void>>();
+
+  private async withMarketLock<T>(instanceId: string, action: () => Promise<T>): Promise<T> {
+    const previous = this.marketLocks.get(instanceId) ?? Promise.resolve();
+    let release!: () => void;
+    const current = new Promise<void>((resolve) => { release = resolve; });
+    this.marketLocks.set(instanceId, current);
+    await previous;
+    try { return await action(); }
+    finally {
+      release();
+      if (this.marketLocks.get(instanceId) === current) this.marketLocks.delete(instanceId);
+    }
+  }
+
   constructor(
     private readonly config: AppConfig,
     private readonly db: Database,
@@ -116,6 +134,10 @@ export class ContentManager {
     } else {
       await this.upsertOverride(instanceId, kind, safe, enabled);
     }
+    const marketType = Object.entries(MARKET_TYPE_TO_KIND).find(([, value]) => value === kind)?.[0];
+    if (marketType) await this.db.client.installedContent.updateMany({
+      where: { instanceId, type: marketType, fileName: ENABLE_SOURCE[kind] === "filename" ? toActiveName(safe, this.jarExtension(kind)) : safe }, data: { enabled },
+    });
     this.publishChanged(instanceId, kind);
   }
 
@@ -136,6 +158,10 @@ export class ContentManager {
         where: { instanceId, kind, fileName: safe, worldName: "" },
       });
     }
+    const marketType = Object.entries(MARKET_TYPE_TO_KIND).find(([, value]) => value === kind)?.[0];
+    if (marketType) await this.db.client.installedContent.deleteMany({
+      where: { instanceId, type: marketType, fileName: ENABLE_SOURCE[kind] === "filename" ? toActiveName(safe, this.jarExtension(kind)) : safe },
+    });
     this.publishChanged(instanceId, kind);
   }
 
@@ -188,6 +214,12 @@ export class ContentManager {
     projectId: string,
     versionId: string,
   ): Promise<MarketInstallResult> {
+    return this.withMarketLock(instanceId, () => this.installMarketUnlocked(instanceId, provider, projectId, versionId));
+  }
+
+  private async installMarketUnlocked(
+    instanceId: string, provider: MarketProviderId, projectId: string, versionId: string,
+  ): Promise<MarketInstallResult> {
     await this.instances.require(instanceId);
     const project = await this.market.project(provider, projectId);
     const kind = MARKET_TYPE_TO_KIND[project.type];
@@ -200,102 +232,150 @@ export class ContentManager {
     const version = versions.find((v) => v.id === versionId);
     if (!version) throw new ValidationError(`Market version '${versionId}' not found`);
 
-    const visited = new Set<string>();
-    const renamedProject = await this.installVersionChain(instanceId, provider, projectId, versionId, visited);
-    // publish once for the top-level kind so clients refresh the affected folder
-    this.publishChanged(instanceId, renamedProject.kind);
-    return renamedProject;
+    this.assertMarketCompatible(await this.instances.require(instanceId), project.type, version);
+    const visited = new Map<string, string>();
+    const result = await this.installVersionChain(instanceId, provider, projectId, versionId, visited);
+    this.publishChanged(instanceId, result.kind);
+    return result;
   }
 
-  /**
-   * Installs one version (and, recursively, its required dependencies that the
-   * same provider can resolve) into the instance's content folder. Returns the
-   * top-level project's resolved name.
-   */
-  private async installVersionChain(
-    instanceId: string,
-    provider: MarketProviderId,
-    projectId: string,
-    versionId: string,
-    visited: Set<string>,
-  ): Promise<MarketInstallResult> {
-    const key = `${provider}:${projectId}:${versionId}`;
-    if (visited.has(key)) return this.skeleton(instanceId, provider, projectId, versionId);
-    visited.add(key);
+  private assertMarketCompatible(
+    instance: { minecraftVersion: string; loader: string }, type: MarketContentType, version: MarketVersion,
+  ): void {
+    if (!version.minecraftVersions.includes(instance.minecraftVersion)) {
+      throw new ValidationError(`Version '${version.versionName}' is not compatible with Minecraft ${instance.minecraftVersion}`);
+    }
+    const loaders = version.loaders ?? (version.loader ? [version.loader] : []);
+    if (type === "mod" && !loaders.includes(instance.loader)) {
+      throw new ValidationError(`Version '${version.versionName}' is not compatible with loader ${instance.loader}`);
+    }
+  }
 
+  private async installVersionChain(
+    instanceId: string, provider: MarketProviderId, projectId: string, versionId: string, visited: Map<string, string>,
+    isDependency = false,
+  ): Promise<MarketInstallResult> {
+    const key = `${provider}:${projectId}`;
+    const previousVersion = visited.get(key);
+    if (previousVersion && previousVersion !== versionId) {
+      throw new ValidationError(`Conflicting required versions of '${projectId}'`);
+    }
+    if (previousVersion) return this.skeleton(instanceId, provider, projectId, versionId);
+    visited.set(key, versionId);
     const project = await this.market.project(provider, projectId);
     const kind = MARKET_TYPE_TO_KIND[project.type];
-    if (!kind) return this.skeleton(instanceId, provider, projectId, versionId);
+    if (!kind) throw new ValidationError(`Unsupported dependency type '${project.type}'`);
+    const version = (await this.market.versions(provider, projectId)).find((v) => v.id === versionId);
+    if (!version) throw new ValidationError(`Market version '${versionId}' not found`);
+    this.assertMarketCompatible(await this.instances.require(instanceId), project.type, version);
 
-    const versions = await this.market.versions(provider, projectId);
-    const version = versions.find((v) => v.id === versionId);
-    if (!version) return this.skeleton(instanceId, provider, projectId, versionId);
-
-    // Replace semantics (UX #2): installing a different version of a project that
-    // is already installed must remove the old jar instead of stacking it. Most
-    // mod loaders crash on two jars with the same mod id, and users expect
-    // "install another version" to mean "update". Removing first also frees the
-    // destination filename in case the old version shares it with the new one.
-    await this.removeOtherVersions(instanceId, provider, projectId, versionId);
-
-    const fileName = await this.downloadMarketFile(instanceId, kind, version);
-    const versionRow = await this.upsertMarketRecords(provider, project, version, fileName);
-
-    const existing = await this.db.client.installedContent.findFirst({
-      where: { instanceId, marketItemId: versionRow.itemId, versionId: versionRow.id },
-    });
-    if (!existing) {
-      await this.db.client.installedContent.create({
-        data: {
-          instanceId,
-          marketItemId: versionRow.itemId,
-          versionId: versionRow.id,
-          type: project.type,
-          fileName,
-          enabled: true,
-        },
-      });
-    }
-
-    // Resolve & install required dependencies recursively. Each dependency is
-    // classified by its own type inside the recursive call (modpack/world
-    // dependencies resolve to an empty result and are effectively skipped).
-    let installed = [fileName];
-    for (const dep of version.dependencies) {
-      if (!dep.dependencyId || !dep.versionId) continue;
-      try {
-        const depResult = await this.installVersionChain(
-          instanceId,
-          provider,
-          dep.dependencyId,
-          dep.versionId,
-          visited,
-        );
-        installed = installed.concat(depResult.installed);
-      } catch (err) {
-        throw new DownloadError(
-          `Failed to install required dependency '${dep.name ?? dep.dependencyId}' for '${project.name}': ${err instanceof Error ? err.message : String(err)}`,
-        );
+    const item = await this.db.client.marketItem.findUnique({ where: { provider_externalId: { provider, externalId: project.id } } });
+    const oldRows: Array<{ id: string; versionId: string; fileName: string }> = item
+      ? await this.db.client.installedContent.findMany({ where: { instanceId, marketItemId: item.id } }) : [];
+    let alreadyInstalled: string | null = null;
+    for (const row of oldRows) {
+      const existingVersion = await this.db.client.marketVersion.findUnique({ where: { id: row.versionId } });
+      const dir = this.contentDir(instanceId, kind);
+      if (existingVersion?.fileUrl === version.fileUrl &&
+          (fs.existsSync(path.join(dir, row.fileName)) || fs.existsSync(path.join(dir, row.fileName + MOD_DISABLED_SUFFIX)))) {
+        if (isDependency) {
+          const entry = (await this.list(instanceId, kind)).find((file) => file.fileName === row.fileName);
+          if (entry && !entry.enabled) throw new ValidationError(`Required dependency '${project.name}' is disabled in this instance`);
+        }
+        alreadyInstalled = row.fileName;
+        break;
       }
     }
 
-    if (fileName !== "") {
-      this.logger.info({ instanceId, provider, projectId, versionId, fileName }, "market content installed");
+    // Resolve dependencies before replacing the project's previous version.
+    let installed: string[] = [];
+    for (const dep of version.dependencies) {
+      if (dep.type !== "required") continue;
+      let depId = dep.dependencyId;
+      let depVersion = dep.versionId;
+      if (!depId && depVersion) depId = (await this.market.version(provider, depVersion)).itemId;
+      if (!depId) throw new ValidationError(`Cannot resolve a required dependency of '${project.name}'`);
+      if (!depVersion) {
+        const depProject = await this.market.project(provider, depId);
+        const instance = await this.instances.require(instanceId);
+        depVersion = (await this.market.versions(provider, depId)).find((candidate) => {
+          try { this.assertMarketCompatible(instance, depProject.type, candidate); return true; }
+          catch { return false; }
+        })?.id ?? null;
+      }
+      if (!depVersion) throw new ValidationError(`No compatible version of required dependency '${depId}'`);
+      const result = await this.installVersionChain(instanceId, provider, depId, depVersion, visited, true);
+      installed = installed.concat(result.installed);
     }
-    return {
-      instanceId,
-      projectId,
-      projectName: project.name,
-      type: project.type,
-      kind,
-      fileName,
-      versionName: version.versionName,
-      installed,
-    };
+
+    if (alreadyInstalled) return { instanceId, projectId, projectName: project.name, type: project.type, kind,
+      fileName: alreadyInstalled, versionName: version.versionName, installed };
+
+    const dir = this.contentDir(instanceId, kind);
+    fs.mkdirSync(dir, { recursive: true });
+    const staging = await fs.promises.mkdtemp(path.join(dir, ".market-install-"));
+    const backups: Array<{ original: string; backup: string }> = [];
+    let destination: string | null = null;
+    let moved = false;
+    let committed = false;
+    let preserveStaging = false;
+    try {
+      const fileName = await this.downloadMarketFile(instanceId, kind, version, staging);
+      destination = path.join(dir, fileName);
+      const tracked = new Set(oldRows.flatMap((row) => [row.fileName, row.fileName + MOD_DISABLED_SUFFIX]));
+      if (fs.existsSync(destination) && !tracked.has(fileName)) {
+        throw new ValidationError(`Already installed '${fileName}' in this instance`);
+      }
+      for (const row of oldRows) {
+        for (const name of [row.fileName, row.fileName + MOD_DISABLED_SUFFIX]) {
+          const original = path.join(dir, name);
+          if (!fs.existsSync(original) || backups.some((entry) => entry.original === original)) continue;
+          const backup = path.join(staging, `backup-${backups.length}`);
+          await fs.promises.rename(original, backup);
+          backups.push({ original, backup });
+        }
+      }
+      await fs.promises.rename(path.join(staging, fileName), destination);
+      moved = true;
+      await this.db.client.$transaction(async (tx: MarketDbClient) => {
+        const versionRow = await this.upsertMarketRecords(provider, project, version, fileName, tx);
+        for (const row of oldRows) await tx.installedContent.delete({ where: { id: row.id } });
+        if (ENABLE_SOURCE[kind] === "override") {
+          await tx.contentOverride.deleteMany({ where: {
+            instanceId, kind, worldName: "", fileName: { in: [...oldRows.map((row) => row.fileName), fileName] },
+          } });
+        }
+        await tx.installedContent.create({ data: {
+          instanceId, marketItemId: versionRow.itemId, versionId: versionRow.id,
+          type: project.type, fileName, enabled: true,
+        } });
+      });
+      committed = true;
+      this.publishChanged(instanceId, kind);
+      return { instanceId, projectId, projectName: project.name, type: project.type, kind,
+        fileName, versionName: version.versionName, installed: [fileName, ...installed] };
+    } catch (err) {
+      if (!committed) {
+        try {
+          if (destination && moved) await fs.promises.rm(destination, { force: true });
+          for (const { original, backup } of backups.reverse()) await fs.promises.rename(backup, original);
+        } catch (restoreError) {
+          preserveStaging = true;
+          throw new Error(`Market install failed and backup restoration failed; backups retained in ${staging}: ${String(restoreError)}`, { cause: err });
+        }
+      }
+      throw err;
+    } finally {
+      if (!preserveStaging) await fs.promises.rm(staging, { recursive: true, force: true });
+    }
   }
 
   /** Removes the installed file (all installed versions) for a market project from an instance. */
   async uninstallMarket(instanceId: string, provider: MarketProviderId, projectId: string): Promise<string[]> {
+    return this.withMarketLock(instanceId, () => this.uninstallMarketUnlocked(instanceId, provider, projectId));
+  }
+
+  private async uninstallMarketUnlocked(instanceId: string, provider: MarketProviderId, projectId: string): Promise<string[]> {
     await this.instances.require(instanceId);
     const item = await this.db.client.marketItem.findUnique({
       where: { provider_externalId: { provider, externalId: projectId } },
@@ -314,11 +394,10 @@ export class ContentManager {
           ? [row.fileName, row.fileName.endsWith(`.${ext}`) ? `${row.fileName}${MOD_DISABLED_SUFFIX}` : row.fileName]
           : [row.fileName];
         for (const v of variants) {
-          try {
-            await fs.promises.rm(path.join(dir, v), { force: true });
-          } catch {
-            /* best effort */
-          }
+          await fs.promises.rm(path.join(dir, v), { force: true });
+        }
+        if (ENABLE_SOURCE[kind] === "override") {
+          await this.db.client.contentOverride.deleteMany({ where: { instanceId, kind, fileName: row.fileName, worldName: "" } });
         }
         removed.push(row.fileName);
       }
@@ -326,50 +405,6 @@ export class ContentManager {
     }
     if (removed.length > 0) this.publishChanged(instanceId, (MARKET_TYPE_TO_KIND[rows[0]!.type as MarketContentType] ?? "mod"));
     return removed;
-  }
-
-  /**
-   * Removes installed versions of a project other than `keepVersionId` (file +
-   * DB row). Used to implement replace-on-reinstall semantics so switching a
-   * mod to another version doesn't leave a duplicate jar behind (UX #2).
-   */
-  private async removeOtherVersions(
-    instanceId: string,
-    provider: MarketProviderId,
-    projectId: string,
-    keepVersionId: string,
-  ): Promise<void> {
-    const item = await this.db.client.marketItem.findUnique({
-      where: { provider_externalId: { provider, externalId: projectId } },
-    });
-    if (!item) return;
-    const rows = await this.db.client.installedContent.findMany({
-      where: { instanceId, marketItemId: item.id, versionId: { not: keepVersionId } },
-    });
-    if (rows.length === 0) return;
-
-    for (const row of rows) {
-      const kind = MARKET_TYPE_TO_KIND[row.type as MarketContentType];
-      if (kind) {
-        const dir = this.contentDir(instanceId, kind);
-        const ext = MARKET_KIND_EXTENSIONS[kind];
-        const variants = ext
-          ? [row.fileName, row.fileName.endsWith(`.${ext}`) ? `${row.fileName}${MOD_DISABLED_SUFFIX}` : row.fileName]
-          : [row.fileName];
-        for (const v of variants) {
-          try {
-            await fs.promises.rm(path.join(dir, v), { force: true });
-          } catch {
-            /* best effort */
-          }
-        }
-      }
-      await this.db.client.installedContent.delete({ where: { id: row.id } });
-    }
-    this.logger.info(
-      { instanceId, provider, projectId, replaced: rows.length },
-      "removed older installed versions before replacing",
-    );
   }
 
   /** Lists marketplace-sourced content installed in an instance. */
@@ -381,6 +416,11 @@ export class ContentManager {
     });
     const out: MarketInstalledEntry[] = [];
     for (const r of rows) {
+      const kind = MARKET_TYPE_TO_KIND[r.type as MarketContentType];
+      if (!kind) continue;
+      const entries = await this.list(instanceId, kind);
+      const file = entries.find((entry) => entry.fileName === r.fileName);
+      if (!file) continue;
       const marketVersion = await this.db.client.marketVersion.findUnique({ where: { id: r.versionId } });
       out.push({
         projectId: r.marketItem.externalId,
@@ -388,8 +428,9 @@ export class ContentManager {
         name: r.marketItem.name,
         type: r.marketItem.type,
         versionName: marketVersion?.versionName ?? "?",
+        fileUrl: marketVersion?.fileUrl ?? "",
         fileName: r.fileName,
-        enabled: r.enabled,
+        enabled: file.enabled,
         installedAt: r.installedAt.toISOString(),
       });
     }
@@ -400,6 +441,7 @@ export class ContentManager {
     instanceId: string,
     kind: ContentKind,
     version: MarketVersion,
+    stagingDir?: string,
   ): Promise<string> {
     const expectedName = path.basename(version.fileName.trim() || "download");
     if (expectedName.length > 255 || expectedName.startsWith(".") || expectedName.includes("/") || expectedName.includes("\\")) {
@@ -410,7 +452,7 @@ export class ContentManager {
       throw new ValidationError(`Market version file '${expectedName}' does not match kind '${kind}'`);
     }
 
-    const dir = this.contentDir(instanceId, kind);
+    const dir = stagingDir ?? this.contentDir(instanceId, kind);
     fs.mkdirSync(dir, { recursive: true });
     const dest = path.join(dir, expectedName);
     if (fs.existsSync(dest)) {
@@ -440,8 +482,9 @@ export class ContentManager {
     project: MarketItemSummary,
     version: MarketVersion,
     fileName: string,
+    client: MarketDbClient = this.db.client,
   ): Promise<{ itemId: string; id: string }> {
-    const item = await this.db.client.marketItem.upsert({
+    const item = await client.marketItem.upsert({
       where: { provider_externalId: { provider, externalId: project.id } },
       update: { name: project.name, type: project.type, slug: project.slug, description: project.description, author: project.author, iconUrl: project.iconUrl, website: project.website, downloads: project.downloads },
       create: {
@@ -474,22 +517,23 @@ export class ContentManager {
       version.dependencies.length > 0
         ? { ...baseVersionData, dependencies: JSON.stringify(version.dependencies) }
         : baseVersionData;
-    let versionRow = await this.db.client.marketVersion.findFirst({
-      where: { itemId: item.id, versionName: version.versionName },
+    let versionRow = await client.marketVersion.findFirst({
+      where: { itemId: item.id, fileUrl: version.fileUrl },
     });
     if (!versionRow) {
-      versionRow = await this.db.client.marketVersion.create({ data: versionData });
+      versionRow = await client.marketVersion.create({ data: versionData });
     } else {
-      versionRow = await this.db.client.marketVersion.update({ where: { id: versionRow.id }, data: versionData });
+      versionRow = await client.marketVersion.update({ where: { id: versionRow.id }, data: versionData });
     }
 
-    await this.db.client.contentDependency.deleteMany({ where: { parentVersionId: versionRow.id } });
+    await client.contentDependency.deleteMany({ where: { parentVersionId: versionRow.id } });
     for (const dep of version.dependencies) {
-      await this.db.client.contentDependency.create({
+      if (!dep.dependencyId) continue;
+      await client.contentDependency.create({
         data: {
           parentVersionId: versionRow.id,
           dependencyId: dep.dependencyId,
-          required: true,
+          required: dep.type === "required",
         },
       });
     }

@@ -340,7 +340,10 @@ export function useToggleContent(instanceId: string, kind: ContentKind) {
   return useMutation({
     mutationFn: ({ fileName, enabled }: { fileName: string; enabled: boolean }) =>
       contentApi.toggle(instanceId, kind, fileName, enabled),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.content(instanceId, kind) }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.content(instanceId, kind) });
+      void qc.invalidateQueries({ queryKey: ["market", "installed", instanceId] });
+    },
   });
 }
 
@@ -348,7 +351,10 @@ export function useRemoveContent(instanceId: string, kind: ContentKind) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (fileName: string) => contentApi.remove(instanceId, kind, fileName),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.content(instanceId, kind) }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.content(instanceId, kind) });
+      void qc.invalidateQueries({ queryKey: ["market", "installed", instanceId] });
+    },
   });
 }
 
