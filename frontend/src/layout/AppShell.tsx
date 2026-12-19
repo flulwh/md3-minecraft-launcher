@@ -3,6 +3,7 @@ import Snackbar from "@mui/material/Snackbar";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { Outlet, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { motion, useReducedMotion } from "motion/react";
+import { motionTokens } from "../motion";
 import type { ContentKind, DownloadProgressData, EventEnvelope } from "../api/types";
 import { CommandPalette } from "./CommandPalette";
 import { Sidebar } from "./Sidebar";
@@ -23,7 +24,7 @@ import { qk } from "../hooks/queries";
 import { useDownloads, useLiveSessions } from "../hooks/queries";
 import { bindActions } from "../lib/actions";
 import { startLaunch } from "../lib/actions";
-import { STATUSBAR_HEIGHT } from "../theme/tokens";
+import { APP_NAME, STATUSBAR_HEIGHT } from "../theme/tokens";
 
 function dispatchWsEvent(env: EventEnvelope, qc: ReturnType<typeof useQueryClient>): void {
   switch (env.type) {
@@ -153,7 +154,7 @@ export function AppShell() {
     const title = path === "/" ? "启动" : path.startsWith("/instances/") ? "实例详情" :
       path.startsWith("/instances") ? "实例" : path.startsWith("/marketplace") ? "市场" :
       path.startsWith("/downloads") ? "下载" : path.startsWith("/accounts") ? "账户" : "设置";
-    document.title = `${title} · Minecraft Launcher`;
+    document.title = `${title} · ${APP_NAME}`;
     return () => { scrollPositions.current.set(location.key, main.scrollTop); };
   }, [location.key, location.pathname, navigationType]);
 
@@ -243,7 +244,7 @@ export function AppShell() {
             key={location.pathname}
             initial={reducedMotion ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.2, ease: "easeOut" }}
+            transition={{ duration: motionTokens.duration.normal, ease: motionTokens.easing.enter }}
           >
             <Outlet />
           </motion.div>

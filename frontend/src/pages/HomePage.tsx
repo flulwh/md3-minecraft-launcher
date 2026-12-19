@@ -51,8 +51,9 @@ export function HomePage() {
 
   return (
     <Box sx={{ p: { xs: 2.5, md: 4 }, maxWidth: 1200, mx: "auto" }}>
-      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2, mb: 3 }}>
+      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2, mb: 3, pb: 2.5, borderBottom: "1px solid", borderColor: "divider" }}>
         <Box>
+          <Typography aria-hidden="true" sx={{ fontSize: 10, fontWeight: 700, letterSpacing: ".13em", color: "text.secondary", mb: 1 }}>FLU / PLAY</Typography>
           <Typography component="h1" sx={{ fontSize: { xs: 24, md: 27 }, fontWeight: 650, letterSpacing: "-.02em", lineHeight: 1.2 }}>开始游戏</Typography>
           <Typography sx={{ color: "text.secondary", fontSize: 13, mt: .75 }}>选择一个实例，继续你的游戏。</Typography>
         </Box>
@@ -63,7 +64,7 @@ export function HomePage() {
       </Box>
 
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 1fr) 280px" }, gap: 2 }}>
-        <Card sx={{ borderRadius: "6px", overflow: "hidden", boxShadow: "none", display: "flex", flexDirection: "column" }}>
+        <Card sx={{ borderRadius: "6px", overflow: "hidden", boxShadow: "none", display: "flex", flexDirection: "column", borderTop: "3px solid #8cb96e" }}>
           <Box sx={{ px: 2.5, py: 1.5, display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid", borderColor: "divider" }}>
             <Typography sx={{ fontSize: 12, fontWeight: 650, color: "text.secondary" }}>当前实例</Typography>
             <Button component={RouterLink} to="/instances" size="small" endIcon={<AppIcon name="arrow_forward" size={15} />} sx={{ color: "text.secondary", fontSize: 12 }}>管理实例</Button>
@@ -114,12 +115,12 @@ export function HomePage() {
           )}
         </Card>
 
-        <Card sx={{ borderRadius: "6px", boxShadow: "none", p: 2.5, display: "flex", flexDirection: "column", gap: 1.5 }}>
-          <Typography sx={{ fontSize: 14, fontWeight: 700 }}>快捷操作</Typography>
+        <Box component="section" aria-label="快捷操作" sx={{ px: { xs: 0, lg: 1.5 }, pt: 1, display: "flex", flexDirection: "column", gap: 1 }}>
+          <Typography sx={{ fontSize: 12, color: "text.secondary", fontWeight: 700, mb: .5, px: 1 }}>快捷操作</Typography>
           <QuickLink icon="view_in_ar" title="管理实例" detail="版本、加载器与配置" to="/instances" />
           <QuickLink icon="explore" title="内容市场" detail="Mod、资源包与光影" to="/marketplace" />
           <QuickLink icon="account_circle" title="管理账户" detail="选择游戏账户" to="/accounts" />
-        </Card>
+        </Box>
       </Box>
 
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(0, 1.5fr) minmax(260px, 1fr)" }, gap: 2, mt: 3 }}>
@@ -162,7 +163,7 @@ export function HomePage() {
 }
 
 function InstanceMark() {
-  return <Box aria-hidden sx={{ width: 52, height: 52, flexShrink: 0, borderRadius: "4px", background: "#303d50", border: "1px solid #46576d", display: "grid", placeItems: "center", color: "#d9e4f4" }}><AppIcon name="deployed_code" size={28} /></Box>;
+  return <Box aria-hidden sx={{ width: 52, height: 52, flexShrink: 0, borderRadius: "4px", background: "#25352b", border: "1px solid #48634d", display: "grid", placeItems: "center", color: "#c5e2b9" }}><AppIcon name="deployed_code" size={28} /></Box>;
 }
 function Detail({ label, value }: { label: string; value: string }) {
   return <Box><Typography sx={{ fontSize: 11, color: "text.secondary", mb: .6 }}>{label}</Typography><Typography sx={{ fontSize: 13, fontWeight: 600 }}>{value}</Typography></Box>;

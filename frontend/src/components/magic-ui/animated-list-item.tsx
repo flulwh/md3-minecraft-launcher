@@ -6,6 +6,7 @@
  */
 import type { ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
+import { motionTokens } from "../../motion";
 
 export function AnimatedListItem({ children }: { children: ReactNode }) {
   const reducedMotion = useReducedMotion();
@@ -14,7 +15,7 @@ export function AnimatedListItem({ children }: { children: ReactNode }) {
       initial={reducedMotion ? false : { y: 4, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       exit={reducedMotion ? undefined : { y: 4, opacity: 0 }}
-      transition={{ type: "spring", stiffness: 350, damping: 40 }}
+      transition={motionTokens.spring.snappy}
       layout={!reducedMotion}
       style={{ width: "100%" }}
     >

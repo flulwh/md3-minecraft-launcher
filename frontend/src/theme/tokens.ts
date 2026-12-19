@@ -1,4 +1,4 @@
-export const APP_NAME = "Minecraft Launcher";
+export const APP_NAME = "flu";
 export const APP_VERSION = "0.1.0";
 
 export const SPACING = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 } as const;

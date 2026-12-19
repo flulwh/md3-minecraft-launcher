@@ -1,0 +1,15 @@
+.aether-dialog-overlay { position: fixed; inset: 0; z-index: 1300; background: rgb(8 12 18 / 55%); animation: aether-overlay-in 160ms ease-out; }
+.aether-dialog {
+  position: fixed; z-index: 1301; top: 50%; left: 50%; translate: -50% -50%;
+  width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow: auto;
+  padding: 24px; border: 1px solid var(--mui-palette-divider, #dce0e5); border-radius: 8px;
+  background: var(--mui-palette-background-paper, #fff); color: var(--mui-palette-text-primary, #1b2029);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 22%); font-family: inherit;
+  animation: aether-dialog-in 200ms cubic-bezier(.16, 1, .3, 1);
+}
+.aether-dialog-title { margin: 0; font-size: 17px; font-weight: 650; line-height: 1.4; }
+.aether-dialog-description { margin-top: 12px; color: var(--mui-palette-text-secondary, #555f6d); font-size: 13px; line-height: 1.65; }
+.aether-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; }
+@keyframes aether-overlay-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes aether-dialog-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+@media (prefers-reduced-motion: reduce) { .aether-dialog, .aether-dialog-overlay { animation: none; } }

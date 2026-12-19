@@ -1,10 +1,7 @@
-import Button from "@mui/material/Button";
-import CircularProgress from "@mui/material/CircularProgress";
-import Dialog from "@mui/material/Dialog";
-import DialogActions from "@mui/material/DialogActions";
-import DialogContent from "@mui/material/DialogContent";
-import DialogContentText from "@mui/material/DialogContentText";
-import DialogTitle from "@mui/material/DialogTitle";
+import * as Dialog from "@radix-ui/react-dialog";
+import { useRef } from "react";
+import { AetherButton } from "./components/AetherButton";
+import "./confirm-dialog.css";
 
 export interface ConfirmDialogProps {
   open: boolean;
@@ -19,39 +16,41 @@ export interface ConfirmDialogProps {
 }
 
 export function ConfirmDialog({
-  open,
-  title,
-  message,
-  confirmText = "确认",
-  cancelText = "取消",
-  danger = false,
-  loading = false,
-  onConfirm,
-  onClose,
+  open, title, message, confirmText = "确认", cancelText = "取消",
+  danger = false, loading = false, onConfirm, onClose,
 }: ConfirmDialogProps) {
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const previousFocus = useRef<HTMLElement | null>(null);
   return (
-    <Dialog open={open} onClose={loading ? undefined : onClose} maxWidth="xs" fullWidth>
-      <DialogTitle>{title}</DialogTitle>
-      {message && (
-        <DialogContent>
-          <DialogContentText component="div">{message}</DialogContentText>
-        </DialogContent>
-      )}
-      <DialogActions sx={{ px: 3, pb: 2.5 }}>
-        <Button onClick={onClose} disabled={loading} autoFocus={danger}>
-          {cancelText}
-        </Button>
-        <Button
-          onClick={onConfirm}
-          disabled={loading}
-          variant={danger ? "contained" : "text"}
-          color={danger ? "error" : "primary"}
-          autoFocus={!danger}
-          startIcon={loading ? <CircularProgress size={16} color="inherit" /> : undefined}
+    <Dialog.Root open={open} onOpenChange={(nextOpen) => { if (!nextOpen && !loading) onClose(); }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="aether-dialog-overlay" />
+        <Dialog.Content
+          className="aether-dialog"
+          {...(!message ? { "aria-describedby": undefined } : {})}
+          onOpenAutoFocus={(event) => {
+            previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+            event.preventDefault();
+            (danger ? cancelRef : confirmRef).current?.focus();
+          }}
+          onCloseAutoFocus={(event) => {
+            if (previousFocus.current?.isConnected) {
+              event.preventDefault();
+              previousFocus.current.focus();
+            }
+          }}
+          onEscapeKeyDown={(event) => { if (loading) event.preventDefault(); }}
+          onPointerDownOutside={(event) => { if (loading) event.preventDefault(); }}
         >
-          {confirmText}
-        </Button>
-      </DialogActions>
-    </Dialog>
+          <Dialog.Title className="aether-dialog-title">{title}</Dialog.Title>
+          {message && <Dialog.Description asChild><div className="aether-dialog-description">{message}</div></Dialog.Description>}
+          <div className="aether-dialog-actions">
+            <AetherButton ref={cancelRef} onClick={onClose} disabled={loading}>{cancelText}</AetherButton>
+            <AetherButton ref={confirmRef} tone={danger ? "danger" : "primary"} onClick={onConfirm} loading={loading}>{confirmText}</AetherButton>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
