@@ -21,8 +21,9 @@ import { FormRow } from "../design-system/FormRow";
 import { PageHeader } from "../design-system/PageHeader";
 import { useJavaRuntimes, useJavaScan, useJavaAdd, useJavaRemove, useSaveSettings, useSettings } from "../hooks/queries";
 import { toast } from "../stores/toastStore";
-import { uiStore, type ThemeMode } from "../stores/uiStore";
+import { uiStore, type ThemeMode, type MotionPreference } from "../stores/uiStore";
 import { APP_VERSION } from "../theme/tokens";
+import { useMotionPreferences } from "../motion";
 import type { SettingsPayload } from "../api/types";
 import { SystemLogPanel } from "../components/SystemLogPanel";
 
@@ -38,6 +39,7 @@ const SECTIONS = [
 type SectionKey = (typeof SECTIONS)[number]["key"];
 
 export function SettingsPage() {
+  const { reduce } = useMotionPreferences();
   const settings = useSettings();
   const save = useSaveSettings();
   const [memory, setMemory] = useState<number>(2048);
@@ -94,7 +96,7 @@ export function SettingsPage() {
             {SECTIONS.map((s) => (
               <ListItemButton
                 key={s.key}
-                onClick={() => document.getElementById(`sec-${s.key}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                onClick={() => document.getElementById(`sec-${s.key}`)?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" })}
                 sx={{ borderRadius: 2 }}
               >
                 <ListItemIcon sx={{ minWidth: 32 }}>
@@ -258,6 +260,8 @@ function AppearanceSection() {
   const mode = uiStore((s) => s.mode);
   const setMode = uiStore((s) => s.setMode);
   const { setMode: applyMode } = useColorScheme();
+  const motionPreference = uiStore((s) => s.motionPreference);
+  const setMotionPreference = uiStore((s) => s.setMotionPreference);
 
   const options: Array<{ value: ThemeMode; icon: string; label: string }> = [
     { value: "system", icon: "brightness_auto", label: "跟随系统" },
@@ -285,6 +289,15 @@ function AppearanceSection() {
             </Button>
           ))}
         </Box>
+      </FormRow>
+      <FormRow label="动态效果" description="控制已适配的页面、列表和确认弹窗；系统减少动态效果设置优先。">
+        <TextField select size="small" value={motionPreference} onChange={(event) => setMotionPreference(event.target.value as MotionPreference)}
+          slotProps={{ select: { inputProps: { "aria-label": "动态效果" } } }} sx={{ minWidth: 180 }}>
+          <MenuItem value="full">完整</MenuItem>
+          <MenuItem value="balanced">平衡（默认）</MenuItem>
+          <MenuItem value="reduced">减少</MenuItem>
+          <MenuItem value="off">关闭</MenuItem>
+        </TextField>
       </FormRow>
     </Section>
   );

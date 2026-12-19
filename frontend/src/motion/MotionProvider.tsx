@@ -1,7 +1,14 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { MotionConfig } from "motion/react";
+import { useMotionPreferences } from "./useMotionPreferences";
 
-/** Motion respects the OS preference globally; components should also omit opacity animation when reduced. */
+/** Supplies Motion and CSS components with the same effective preference. */
 export function MotionProvider({ children }: { children: ReactNode }) {
-  return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
+  const { effective, reduce } = useMotionPreferences();
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.motion = effective;
+    return () => { delete root.dataset.motion; };
+  }, [effective]);
+  return <MotionConfig reducedMotion={reduce ? "always" : "never"}>{children}</MotionConfig>;
 }

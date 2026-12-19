@@ -16,3 +16,5 @@
 .aether-spinner { width: 14px; height: 14px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: aether-spin .8s linear infinite; }
 @keyframes aether-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .aether-button { transition: none; } .aether-spinner { animation: none; } }
+:root[data-motion="reduced"] .aether-button, :root[data-motion="off"] .aether-button { transition: none; }
+:root[data-motion="reduced"] .aether-spinner, :root[data-motion="off"] .aether-spinner { animation: none; }

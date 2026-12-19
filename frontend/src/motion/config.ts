@@ -6,5 +6,6 @@ export const motionTokens = {
     snappy: { type: "spring" as const, stiffness: 420, damping: 32 },
     smooth: { type: "spring" as const, stiffness: 260, damping: 28 },
     gentle: { type: "spring" as const, stiffness: 180, damping: 24 },
+    expressive: { type: "spring" as const, stiffness: 240, damping: 22 },
   },
 } as const;

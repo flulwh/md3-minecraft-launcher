@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import { useEffect } from "react";
 import { MotionProvider } from "./motion";
+import "./design-system/tokens/surfaces.css";
 import { ApiError } from "./api/http";
 import { AppShell } from "./layout/AppShell";
 import { AccountsPage } from "./pages/AccountsPage";
@@ -50,7 +51,7 @@ export function App(): React.JSX.Element {
   return (
     <QueryClientProvider client={queryClient}>
       <MotionProvider>
-      <ThemeProvider theme={theme} defaultMode="system">
+      <ThemeProvider theme={theme} defaultMode="light">
         <CssBaseline enableColorScheme />
         <GlobalStyles
           styles={{

@@ -15,3 +15,15 @@ describe("Aether foundation", () => {
     }
   });
 });
+
+describe("motion preferences", () => {
+  it("never overrides the operating system's reduced-motion setting", async () => {
+    const { effectiveMotion } = await import("../src/motion/preferences");
+    expect(effectiveMotion("full", true)).toBe("reduced");
+    expect(effectiveMotion("balanced", true)).toBe("reduced");
+    expect(effectiveMotion("off", true)).toBe("off");
+    expect(effectiveMotion("full", false)).toBe("full");
+    expect(effectiveMotion("balanced", false)).toBe("balanced");
+    expect(effectiveMotion("reduced", false)).toBe("reduced");
+  });
+});

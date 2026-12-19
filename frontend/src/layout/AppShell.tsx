@@ -2,8 +2,7 @@ import Box from "@mui/material/Box";
 import Snackbar from "@mui/material/Snackbar";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { Outlet, useLocation, useNavigate, useNavigationType } from "react-router-dom";
-import { motion, useReducedMotion } from "motion/react";
-import { motionTokens } from "../motion";
+import { MotionPage } from "../motion";
 import type { ContentKind, DownloadProgressData, EventEnvelope } from "../api/types";
 import { CommandPalette } from "./CommandPalette";
 import { Sidebar } from "./Sidebar";
@@ -139,7 +138,6 @@ export function AppShell() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const location = useLocation();
-  const reducedMotion = useReducedMotion();
   const navigationType = useNavigationType();
   const mainRef = useRef<HTMLElement>(null);
   const scrollPositions = useRef(new Map<string, number>());
@@ -240,14 +238,9 @@ export function AppShell() {
       <Box sx={{ flex: 1, display: "flex", minHeight: 0 }}>
         <Sidebar />
         <Box component="main" id="main-content" ref={mainRef} tabIndex={-1} sx={{ flex: 1, minWidth: 0, overflowY: "auto", scrollPadding: 2, outline: "none" }}>
-          <motion.div
-            key={location.pathname}
-            initial={reducedMotion ? false : { opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: motionTokens.duration.normal, ease: motionTokens.easing.enter }}
-          >
+          <MotionPage key={location.pathname}>
             <Outlet />
-          </motion.div>
+          </MotionPage>
         </Box>
       </Box>
       <StatusBar />
