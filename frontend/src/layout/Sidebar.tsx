@@ -1,6 +1,6 @@
 import { Box, ListItemButton, Tooltip, Typography } from "../ui";
 import { A, useLocation } from "@solidjs/router";
-import { createMemo, For, Show, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show, type JSX } from "solid-js";
 import { AppIcon } from "../design-system/AppIcon";
 import { FluMark } from "../design-system/brand/FluMark";
 import { useAccounts } from "../hooks/queries";
@@ -31,6 +31,22 @@ export function Sidebar(): JSX.Element {
   const accounts = useAccounts();
   const current = createMemo(() => resolveAccount() ?? accounts.data?.[0] ?? null);
 
+  const activeIndex = createMemo(() => NAV.findIndex((item) => isActivePath(location.pathname, item.to)));
+  const [indicatorTop, setIndicatorTop] = createSignal<number | null>(null);
+  let navList: HTMLDivElement | undefined;
+
+  createEffect(() => {
+    const idx = activeIndex();
+    expanded(); // reposition when the rail collapses/expands
+    if (idx < 0 || !navList) {
+      setIndicatorTop(null);
+      return;
+    }
+    const items = navList.querySelectorAll<HTMLElement>("[data-nav-item]");
+    const el = items[idx];
+    if (el) setIndicatorTop(el.offsetTop + Math.max(0, (el.offsetHeight - 20) / 2));
+  });
+
   return (
     <Box component="nav" aria-label="主导航" sx={{
       width: expanded() ? SIDEBAR_WIDTH_EXPANDED : SIDEBAR_WIDTH_RAIL, flexShrink: 0,
@@ -49,7 +65,24 @@ export function Sidebar(): JSX.Element {
       <Show when={expanded()}>
         <Typography sx={{ px: 3, mb: 1, fontSize: 11, color: "text.secondary" }}>导航</Typography>
       </Show>
-      <Box sx={{ px: 1.25, display: "grid", gap: .25 }}>
+      <Box ref={(el: HTMLDivElement) => { navList = el; }} sx={{ px: 1.25, display: "grid", gap: .25, position: "relative" }}>
+        <Show when={indicatorTop() !== null}>
+          <span
+            aria-hidden="true"
+            data-nav-indicator=""
+            style={{
+              position: "absolute",
+              left: 0,
+              top: `${indicatorTop() ?? 0}px`,
+              width: "3px",
+              height: "20px",
+              background: "#6b9c57",
+              "border-radius": "2px",
+              "pointer-events": "none",
+              transition: motion.reduce ? "none" : "top 260ms cubic-bezier(0.2, 0, 0, 1)",
+            }}
+          />
+        </Show>
         <For each={NAV}>
           {(item, index) => (
             <Tooltip title={expanded() ? "" : item.label} placement="right">
@@ -60,6 +93,7 @@ export function Sidebar(): JSX.Element {
                 activeClass="active"
                 inactiveClass=""
                 aria-label={item.label}
+                data-nav-item=""
                 sx={{
                   minHeight: 40, px: expanded() ? 1.5 : 0, justifyContent: expanded() ? "flex-start" : "center",
                   borderRadius: "5px", color: "text.secondary", gap: 1.5,
@@ -68,20 +102,6 @@ export function Sidebar(): JSX.Element {
                   ...(index() === 4 ? { mt: 1.5 } : {}),
                 }}
               >
-                <Show when={isActivePath(location.pathname, item.to)}>
-                  <span
-                    aria-hidden="true"
-                    style={{
-                      position: "absolute",
-                      left: 0,
-                      width: "3px",
-                      height: "20px",
-                      background: "#6b9c57",
-                      "border-radius": "2px",
-                      transition: motion.reduce ? "none" : "opacity 160ms ease",
-                    }}
-                  />
-                </Show>
                 <AppIcon name={item.icon} size={20} />
                 <Show when={expanded()}>
                   <Typography sx={{ fontSize: 13.5, fontWeight: 550, whiteSpace: "nowrap" }}>{item.label}</Typography>

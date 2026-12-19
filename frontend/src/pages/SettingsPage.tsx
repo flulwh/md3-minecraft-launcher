@@ -9,6 +9,7 @@ import { List } from "../ui";
 import { ListItemButton } from "../ui";
 import { ListItemIcon } from "../ui";
 import { MenuItem } from "../ui";
+import { Select } from "../ui";
 import { Slider } from "../ui";
 import { Stack } from "../ui";
 import { TextField } from "../ui";
@@ -160,14 +161,14 @@ export function SettingsPage() {
             </FormRow>
             <FormRow label="镜像源" description="选择 Minecraft 资源下载的镜像源">
               <FormControl size="small" sx={{ minWidth: 200 }}>
-                <TextField
-                  select
+                <Select
                   size="small"
                   value={mirrorMode()}
                   onChange={(e) => {
                     setMirrorMode(e.target.value as SettingsPayload["mirrorMode"]);
                     markDirty();
                   }}
+                  aria-label="镜像源"
                 >
                   <MenuItem value="auto">
                     <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
@@ -187,7 +188,7 @@ export function SettingsPage() {
                       <span>BMCLAPI 镜像（国内加速）</span>
                     </Stack>
                   </MenuItem>
-                </TextField>
+                </Select>
               </FormControl>
             </FormRow>
           </Section>
@@ -292,13 +293,13 @@ function AppearanceSection() {
         </Box>
       </FormRow>
       <FormRow label="动态效果" description="控制已适配的页面、列表和确认弹窗；系统减少动态效果设置优先。">
-        <TextField select size="small" value={motionPreference()} onChange={(event) => setMotionPreference(event.target.value as MotionPreference)}
-          inputProps={{ "aria-label": "动态效果" }} sx={{ minWidth: 180 }}>
+        <Select size="small" value={motionPreference()} onChange={(event) => setMotionPreference(event.target.value as MotionPreference)}
+          aria-label="动态效果" sx={{ minWidth: 180 }}>
           <MenuItem value="full">完整</MenuItem>
           <MenuItem value="balanced">平衡（默认）</MenuItem>
           <MenuItem value="reduced">减少</MenuItem>
           <MenuItem value="off">关闭</MenuItem>
-        </TextField>
+        </Select>
       </FormRow>
     </Section>
   );

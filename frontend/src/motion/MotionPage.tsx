@@ -1,20 +1,30 @@
-import { createSignal, onMount, type JSX } from "solid-js";
+import { onMount, type JSX } from "solid-js";
 import { motionTokens } from "./config";
 import { useMotionPreferences } from "./useMotionPreferences";
 
 /** Entry only: we don't retain the previous route or risk stale business effects. */
 export function MotionPage(props: { children: JSX.Element }) {
   const prefs = useMotionPreferences();
-  const [entered, setEntered] = createSignal(false);
-  onMount(() => setEntered(true));
+  let el: HTMLDivElement | undefined;
+
+  onMount(() => {
+    if (!el || prefs.reduce) return;
+    const offset = prefs.effective === "full" ? 8 : 0;
+    el.animate(
+      [
+        { opacity: 0, transform: offset ? `translateY(${offset}px)` : "none" },
+        { opacity: 1, transform: "none" },
+      ],
+      {
+        duration: motionTokens.duration.normal * 1000,
+        easing: `cubic-bezier(${motionTokens.easing.enter.join(", ")})`,
+        fill: "both",
+      },
+    );
+  });
+
   return (
-    <div
-      style={{
-        opacity: prefs.reduce || entered() ? 1 : 0,
-        transform: prefs.reduce || entered() ? "none" : prefs.effective === "full" ? "translateY(8px)" : "none",
-        transition: prefs.reduce ? "none" : `opacity ${motionTokens.duration.normal}ms ${motionTokens.easing.enter}, transform ${motionTokens.duration.normal}ms ${motionTokens.easing.enter}`,
-      }}
-    >
+    <div ref={el} data-motion-page="">
       {props.children}
     </div>
   );

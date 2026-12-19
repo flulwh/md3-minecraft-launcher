@@ -11,6 +11,8 @@ import { DialogActions } from "../ui";
 import { DialogContent } from "../ui";
 import { DialogTitle } from "../ui";
 import { MenuItem } from "../ui";
+import { FormControl } from "../ui";
+import { Select } from "../ui";
 import { Slider } from "../ui";
 import { Switch } from "../ui";
 import { TextField } from "../ui";
@@ -281,31 +283,31 @@ export function CreateInstanceDialog(props: CreateInstanceDialogProps) {
         </FormRow>
 
         <FormRow label="Java 运行时" htmlFor="ci-java">
-          <TextField
-            id="ci-java"
-            select
-            size="small"
-            fullWidth
-            value={javaPath()}
-            onChange={(e) => setJavaPath(e.target.value)}
-            helperText={
-              java.isPending
+          <FormControl size="small" fullWidth>
+            <Select
+              id="ci-java"
+              value={javaPath()}
+              onChange={(e) => setJavaPath(e.target.value)}
+              inputProps={{ "aria-label": "Java 运行时" }}
+            >
+              <MenuItem value="">自动选择（按版本要求）</MenuItem>
+              <For each={java.data ?? []}>
+                {(rt) => (
+                  <MenuItem value={rt.path} disabled={rt.available === false}>
+                    Java {rt.majorVersion} · {rt.architecture}
+                    {rt.vendor ? ` · ${rt.vendor}` : ""}{rt.available === false ? " · 不可用" : ""}
+                  </MenuItem>
+                )}
+              </For>
+            </Select>
+            <Typography variant="caption" color="text.secondary" sx={{ mt: .5 }}>
+              {java.isPending
                 ? "正在扫描已安装的 Java…"
                 : (java.data ?? []).length === 0
                   ? "未检测到 Java，可到「设置 → Java 运行时」手动添加可执行文件路径（如 …\\bin\\java.exe）"
-                  : undefined
-            }
-          >
-            <MenuItem value="">自动选择（按版本要求）</MenuItem>
-            <For each={java.data ?? []}>
-              {(rt) => (
-                <MenuItem value={rt.path} disabled={rt.available === false}>
-                  Java {rt.majorVersion} · {rt.architecture}
-                  {rt.vendor ? ` · ${rt.vendor}` : ""}{rt.available === false ? " · 不可用" : ""}
-                </MenuItem>
-              )}
-            </For>
-          </TextField>
+                  : " "}
+            </Typography>
+          </FormControl>
         </FormRow>
 
         <Accordion elevation={0} sx={{ bgcolor: "transparent", "&:before": { display: "none" }, border: 1, borderColor: "divider", borderRadius: 2, mt: 1 }}>

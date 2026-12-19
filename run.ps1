@@ -3,7 +3,8 @@
     一键启动 Minecraft Launcher（后端 + 前端 + Electron）。
 .DESCRIPTION
     自动查找 Node.js、补充 PATH、按需安装依赖与 Electron 二进制、初始化数据库，
-    然后分别在新窗口启动后端和前端服务，并在退出时停止本次启动的进程。
+    启动前先清理上一次遗留的旧进程，然后分别在新窗口启动后端和前端服务，
+    并在退出时停止本次启动的进程。
 .PARAMETER NoWait
     服务就绪后立即退出脚本，不等待按 Enter；服务窗口保持打开。
 .PARAMETER WebOnly
@@ -94,6 +95,94 @@ function Wait-ForPortOpen {
         Start-Sleep -Milliseconds 500
     }
     return $false
+}
+
+function Get-ListeningProcessIds {
+    param([int[]]$Ports)
+    $ids = @()
+    try {
+        $connections = Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue
+        foreach ($conn in $connections) {
+            if ($Ports -contains $conn.LocalPort -and $conn.OwningProcess -gt 0) { $ids += $conn.OwningProcess }
+        }
+    } catch { }
+    return @($ids | Where-Object { $_ -gt 0 } | Select-Object -Unique)
+}
+
+function Get-LauncherWindowProcessIds {
+    $ids = @()
+    try {
+        Get-Process -ErrorAction SilentlyContinue | Where-Object {
+            $_.MainWindowTitle -eq "MC-Launcher-Backend" -or $_.MainWindowTitle -eq "MC-Launcher-Frontend"
+        } | ForEach-Object { $ids += $_.Id }
+    } catch { }
+    return @($ids)
+}
+
+function Get-ProjectElectronProcessIds {
+    param([string]$ElectronExe)
+    $ids = @()
+    try {
+        if (-not $ElectronExe -or -not (Test-Path -LiteralPath $ElectronExe)) { return @($ids) }
+        $target = [System.IO.Path]::GetFullPath($ElectronExe).TrimEnd([char]'\').ToLowerInvariant()
+        Get-CimInstance Win32_Process -Filter "Name = 'electron.exe'" -ErrorAction SilentlyContinue | ForEach-Object {
+            $path = $_.ExecutablePath
+            if ($path) {
+                try { $full = [System.IO.Path]::GetFullPath($path).TrimEnd([char]'\').ToLowerInvariant() }
+                catch { $full = $path.ToLowerInvariant() }
+                if ($full -eq $target) { $ids += $_.ProcessId }
+            }
+        }
+    } catch { }
+    return @($ids)
+}
+
+function Get-AncestorProcessIds {
+    $result = @()
+    $current = $PID
+    for ($i = 0; $i -lt 16; $i++) {
+        $result += $current
+        try {
+            $proc = Get-CimInstance Win32_Process -Filter "ProcessId = $current" -ErrorAction Stop
+            if (-not $proc -or -not $proc.ParentProcessId -or $proc.ParentProcessId -eq 0 -or $proc.ParentProcessId -eq $current) { break }
+            $current = $proc.ParentProcessId
+        } catch { break }
+    }
+    return @($result)
+}
+
+function Stop-StaleLauncherProcesses {
+    param([string]$ElectronExe)
+    Write-Step "清理旧进程"
+    $targets = @()
+    $targets += Get-ListeningProcessIds -Ports @($backendPort, $frontendPort)
+    $targets += Get-LauncherWindowProcessIds
+    if ($ElectronExe) { $targets += Get-ProjectElectronProcessIds -ElectronExe $ElectronExe }
+    $targets = @($targets | Where-Object { $_ -gt 0 } | Select-Object -Unique)
+
+    $ancestors = @(Get-AncestorProcessIds)
+    $stopped = 0
+    foreach ($id in $targets) {
+        if ($ancestors -contains $id) { continue }
+        $proc = Get-Process -Id $id -ErrorAction SilentlyContinue
+        if (-not $proc) { continue }
+        Write-Info ("停止旧进程 PID " + $id + " (" + $proc.ProcessName + ")")
+        Start-Process -FilePath "taskkill.exe" -ArgumentList @("/PID", [string]$id, "/T", "/F") -WindowStyle Hidden -Wait -ErrorAction SilentlyContinue | Out-Null
+        $stopped++
+    }
+
+    if ($stopped -gt 0) {
+        Write-Ok ("已清理 " + $stopped + " 个旧进程，等待端口释放...")
+        foreach ($port in @($backendPort, $frontendPort)) {
+            for ($i = 0; $i -lt 40; $i++) {
+                if (-not (Test-PortOpen -Port $port)) { break }
+                Start-Sleep -Milliseconds 250
+            }
+        }
+        Write-Ok "端口已释放"
+    } else {
+        Write-Ok "没有需要清理的旧进程"
+    }
 }
 
 function Quote-PsLiteral {
@@ -267,15 +356,14 @@ try {
         Write-Ok "Electron 已就绪"
     }
 
+    $cleanupElectronExe = Join-Path $frontend "node_modules\electron\dist\electron.exe"
+    Stop-StaleLauncherProcesses -ElectronExe $cleanupElectronExe
+
     $startedProcesses = @()
 
     Write-Step "启动后端"
     if (Test-PortOpen -Port $backendPort) {
-        Write-Info "端口 $backendPort 已被占用，跳过启动后端。"
-        if (-not (Wait-ForHttpOk -Url $healthUrl -TimeoutSeconds 10)) {
-            throw "端口 $backendPort 已被其他程序占用，且健康检查未通过：$healthUrl。请关闭占用该端口的程序后重试。"
-        }
-        Write-Ok "后端健康检查通过"
+        throw "清理后端口 $backendPort 仍被占用，无法启动后端。请手动关闭占用该端口的程序后重试。"
     } else {
         $backendCommand = "Set-Location -LiteralPath " + (Quote-PsLiteral $backend) + "; & " + $script:PnpmCommandText + " dev"
         $backendProc = Start-ConsoleWindow -Title "MC-Launcher-Backend" -WorkDir $backend -CommandText $backendCommand
@@ -289,8 +377,7 @@ try {
 
     Write-Step "启动前端"
     if (Test-PortOpen -Port $frontendPort) {
-        Write-Info "端口 $frontendPort 已被占用，跳过启动前端（可能已在运行）。"
-        Write-Ok "前端已在运行：http://127.0.0.1:$frontendPort"
+        throw "清理后端口 $frontendPort 仍被占用，无法启动前端。请手动关闭占用该端口的程序后重试。"
     } else {
         if ($WebOnly) {
             $frontendCommand = "`$env:VITE_WEB_ONLY = '1'; Set-Location -LiteralPath " + (Quote-PsLiteral $frontend) + "; & " + $script:PnpmCommandText + " dev"
