@@ -42,5 +42,6 @@ export interface MarketProvider {
   search(params: MarketSearchParams): Promise<MarketItemSummary[]>;
   getProject(id: string, type?: MarketContentType): Promise<MarketItemSummary>;
   getVersions(id: string): Promise<MarketVersion[]>;
+  getVersion(id: string): Promise<MarketVersion>;
   getHome(options?: MarketHomeOptions): Promise<MarketHome>;
 }

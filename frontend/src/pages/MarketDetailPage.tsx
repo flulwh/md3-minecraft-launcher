@@ -26,6 +26,7 @@ import {
   useMarketItem,
   useMarketVersions,
 } from "../hooks/queries";
+import { supportsInstance } from "../lib/marketCompatibility";
 import { fmtBytes, fmtDateTime, loaderLabel } from "../lib/format";
 import { marketStore } from "../stores/marketStore";
 import { toast } from "../stores/toastStore";
@@ -44,6 +45,7 @@ function VersionRow({
   installing,
   installed,
   updating,
+  disabled,
 }: {
   v: MarketVersion;
   onInstall: (v: MarketVersion) => void;
@@ -51,6 +53,7 @@ function VersionRow({
   installed: boolean;
   /** Project is already installed under a different version — the button becomes "update". */
   updating: boolean;
+  disabled: boolean;
 }) {
   return (
     <Box sx={{ p: 1.5, display: "flex", flexDirection: "column", gap: 0.75 }}>
@@ -65,7 +68,8 @@ function VersionRow({
           size="small"
           variant={installed ? "outlined" : "contained"}
           color={installed ? "success" : "primary"}
-          disabled={installing || installed}
+          disabled={installing || installed || disabled}
+          title={disabled ? "此版本不支持所选实例" : undefined}
           startIcon={
             installing ? (
               <CircularProgress size={14} color="inherit" />
@@ -82,9 +86,9 @@ function VersionRow({
         {v.minecraftVersions.map((mc) => (
           <Chip key={mc} size="small" label={`MC ${mc}`} sx={{ height: 20, fontSize: 11 }} />
         ))}
-        {v.loader && (
-          <Chip size="small" label={loaderLabel(v.loader)} sx={{ height: 20, fontSize: 11 }} />
-        )}
+        {(v.loaders ?? (v.loader ? [v.loader] : [])).map((loader) => (
+          <Chip key={loader} size="small" label={loaderLabel(loader)} sx={{ height: 20, fontSize: 11 }} />
+        ))}
       </Box>
       <Box
         sx={{
@@ -143,15 +147,17 @@ export function MarketDetailPage() {
   let compatible = versions ?? [];
   if (!showAll) {
     if (mcVersion) compatible = compatible.filter((v) => v.minecraftVersions.includes(mcVersion));
-    if (loader) {
-      const withLoader = compatible.filter((v) => v.loader === loader);
-      if (withLoader.length > 0) compatible = withLoader; // keep version filter authoritative
+    if (loader && isLoaderDriven) {
+      compatible = compatible.filter((v) => (v.loaders ?? (v.loader ? [v.loader] : [])).includes(loader));
+    }
+    if (adapterInstance && item?.type === "mod") {
+      compatible = compatible.filter((v) => supportsInstance(v, item.type, adapterInstance));
     }
   }
   const hidingSome = !showAll && versionCount(versions ?? []) !== compatible.length;
 
-  const installedVersionNames = new Set(
-    (installed ?? []).filter((e) => e.provider === "modrinth").map((e) => e.versionName),
+  const installedFiles = new Set(
+    (installed ?? []).filter((e) => e.provider === "modrinth" && e.projectId === id).map((e) => e.fileUrl),
   );
   // Installed-state matching is per-project (UX #2): browsing another version of
   // an installed project should offer "update to this version", not "install".
@@ -349,8 +355,9 @@ export function MarketDetailPage() {
                     <VersionRow
                       v={v}
                       installing={installMutation.isPending && pending?.id === v.id}
-                      installed={installedVersionNames.has(v.versionName)}
-                      updating={projectInstalled && !installedVersionNames.has(v.versionName)}
+                      installed={installedFiles.has(v.fileUrl)}
+                      updating={projectInstalled && !installedFiles.has(v.fileUrl)}
+                      disabled={Boolean(item && (["modpack", "world"].includes(item.type) || (adapterInstance && !supportsInstance(v, item.type, adapterInstance))))}
                       onInstall={onInstallClick}
                     />
                   </Box>
@@ -366,7 +373,16 @@ export function MarketDetailPage() {
         <DialogContent dividers sx={{ p: 0 }}>
           <List dense sx={{ maxHeight: 320, overflow: "auto" }}>
             {(instances ?? []).map((inst) => (
-              <ListItemButton key={inst.id} onClick={() => runInstall(pending!, inst.id, inst.name)}>
+              <ListItemButton
+                key={inst.id}
+                disabled={!pending || !item || !supportsInstance(pending, item.type, inst) || installMutation.isPending}
+                onClick={() => {
+                  if (!pending) return;
+                  setPickerOpen(false);
+                  store.setInstance(inst.id);
+                  runInstall(pending, inst.id, inst.name);
+                }}
+              >
                 <Box sx={{ mr: 1.5, display: "flex" }}>
                   <AppIcon name="widgets" size={18} />
                 </Box>
@@ -376,6 +392,7 @@ export function MarketDetailPage() {
                   </Typography>
                   <Typography variant="caption" color="text.secondary" noWrap>
                     MC {inst.minecraftVersion} · {loaderLabel(inst.loader)}
+                    {pending && item && !supportsInstance(pending, item.type, inst) ? " · 不兼容" : ""}
                   </Typography>
                 </Box>
               </ListItemButton>

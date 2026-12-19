@@ -561,9 +561,10 @@ export interface MarketVersionHash {
 }
 
 export interface MarketVersionDependency {
-  dependencyId: string;
+  dependencyId: string | null;
   name: string | null;
   versionId: string | null;
+  type: "required" | "optional" | "incompatible" | "embedded";
 }
 
 export interface MarketVersion {
@@ -573,6 +574,7 @@ export interface MarketVersion {
   versionName: string;
   minecraftVersions: string[];
   loader: string | null;
+  loaders: string[];
   fileUrl: string;
   fileName: string;
   fileSize: number;

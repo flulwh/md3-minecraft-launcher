@@ -68,12 +68,22 @@ export async function startLaunch(instanceId: string): Promise<boolean> {
   });
   try {
     const res = await launchApi.launch({ instanceId, accountId: account.id });
-    launchStore.getState().patch(instanceId, {
-      sessionId: res.sessionId,
-      pid: res.pid ?? null,
-      lastPreflight: res.preflight.checks,
-      phase: "launching",
-    });
+    // WebSocket events may arrive before the HTTP response. Never move an
+    // already running or exited session back to "launching".
+    const current = launchStore.getState().get(instanceId);
+    if (["preparing", "downloading", "launching"].includes(current.phase)) {
+      launchStore.getState().patch(instanceId, {
+        sessionId: res.sessionId,
+        pid: res.pid ?? null,
+        lastPreflight: res.preflight.checks,
+        phase: "launching",
+      });
+      if (res.sessionId) {
+        launchStore.getState().onStarting(instanceId, res.sessionId, res.pid ?? null);
+      }
+    } else {
+      launchStore.getState().patch(instanceId, { lastPreflight: res.preflight.checks });
+    }
     if (!res.sessionId && res.preflight.success) {
       setTimeout(() => {
         const cur = launchStore.getState().get(instanceId);
@@ -122,7 +132,10 @@ export async function forceStopSession(instanceId: string): Promise<void> {
   stopStartTimes.delete(instanceId);
   try {
     await launchApi.kill(s.sessionId);
-    launchStore.getState().patch(instanceId, { phase: "stopping" });
+    const cur = launchStore.getState().get(instanceId);
+    if (cur.sessionId === s.sessionId && ["running", "launching", "stopping"].includes(cur.phase)) {
+      launchStore.getState().patch(instanceId, { phase: "stopping" });
+    }
   } catch {
     const cur = launchStore.getState().get(instanceId);
     if (cur.phase === "stopping") launchStore.getState().patch(instanceId, { phase: "running" });

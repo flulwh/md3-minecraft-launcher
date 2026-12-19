@@ -25,6 +25,7 @@ function newHarness() {
   const overrides: Array<{ id: string; instanceId: string; kind: string; fileName: string; worldName: string; enabled: boolean }> = [];
   const db = {
     client: {
+      installedContent: { updateMany: async () => ({}), deleteMany: async () => ({}) },
       contentOverride: {
         findMany: async () => overrides,
         findFirst: async (args: unknown) => {

@@ -5,13 +5,7 @@
 
 $ErrorActionPreference = "Stop"
 
-# 代理设置 (Clash 默认端口 7890)
-$proxy = "http://127.0.0.1:7890"
-$env:HTTP_PROXY  = $proxy
-$env:HTTPS_PROXY = $proxy
-
 Write-Host "=== Minecraft Launcher 启动器 ===" -ForegroundColor Cyan
-Write-Host "代理: $proxy" -ForegroundColor Gray
 Write-Host ""
 
 $root = $PSScriptRoot

@@ -25,6 +25,7 @@ export interface MarketInstalledEntry {
   name: string;
   type: string;
   versionName: string;
+  fileUrl: string;
   fileName: string;
   enabled: boolean;
   installedAt: string;

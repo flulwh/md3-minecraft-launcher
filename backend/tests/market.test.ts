@@ -36,7 +36,7 @@ function fakeHttp(state: FakeHttpState) {
             name: "0.5.11",
             version_number: "0.5.11",
             game_versions: ["1.21", "1.21.1"],
-            loaders: ["fabric"],
+            loaders: ["fabric", "quilt"],
             date_published: "2024-06-01T00:00:00.000Z",
             files: [
               {
@@ -105,10 +105,11 @@ describe("MarketService · Modrinth provider", () => {
     expect(v.versionName).toBe("0.5.11");
     expect(v.minecraftVersions).toEqual(["1.21", "1.21.1"]);
     expect(v.loader).toBe("fabric");
+    expect(v.loaders).toEqual(["fabric", "quilt"]);
     expect(v.fileName).toBe("sodium-0.5.11.jar");
     expect(v.fileSize).toBe(123456);
     expect(v.hash).toEqual({ algorithm: "sha512", value: "bbbb" });
-    expect(v.dependencies[0]).toMatchObject({ dependencyId: "fabric-api", versionId: "dep1" });
+    expect(v.dependencies[0]).toMatchObject({ dependencyId: "fabric-api", versionId: "dep1", type: "required" });
   });
 
   it("returns project detail", async () => {

@@ -36,6 +36,10 @@ export class CurseForgeProvider implements MarketProvider {
     return Promise.reject(this.unavailable());
   }
 
+  getVersion(_id: string): Promise<never> {
+    return Promise.reject(this.unavailable());
+  }
+
   getHome(_options?: MarketHomeOptions): Promise<never> {
     return Promise.reject(this.unavailable());
   }

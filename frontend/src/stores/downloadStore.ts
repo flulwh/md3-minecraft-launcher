@@ -11,18 +11,17 @@ interface DownloadStore {
   onFailed: (taskId: string, error?: string) => void;
 }
 
-export const downloadStore = create<DownloadStore>((set, getState) => ({
+export const downloadStore = create<DownloadStore>((set) => ({
   overrides: {},
   lastEventAt: 0,
   applyInitial: (tasks) => {
-    const stale = new Set(Object.keys(getState().overrides));
-    for (const t of tasks) {
-      if (["completed", "failed", "cancelled"].includes(t.status)) stale.delete(t.taskId);
-    }
     set((state) => {
+      const active = new Set(tasks.filter((t) => t.status === "downloading").map((t) => t.taskId));
       const next = { ...state.overrides };
-      for (const taskId of stale) delete next[taskId];
-      return { ...state, overrides: next };
+      for (const taskId of Object.keys(next)) {
+        if (!active.has(taskId)) delete next[taskId];
+      }
+      return { overrides: next };
     });
   },
   onProgress: (data) => downloadStore.getState().onProgressBatch([data]),
