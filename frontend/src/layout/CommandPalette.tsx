@@ -1,5 +1,7 @@
+import Box from "@mui/material/Box";
 import Dialog from "@mui/material/Dialog";
 import DialogContent from "@mui/material/DialogContent";
+import DialogTitle from "@mui/material/DialogTitle";
 import InputBase from "@mui/material/InputBase";
 import List from "@mui/material/List";
 import ListItemButton from "@mui/material/ListItemButton";
@@ -34,6 +36,7 @@ export function CommandPalette() {
     const navCommands: Command[] = [
       { id: "nav-home", icon: "home", label: "前往首页", run: () => navigate("/") },
       { id: "nav-instances", icon: "widgets", label: "前往实例", run: () => navigate("/instances") },
+      { id: "nav-marketplace", icon: "storefront", label: "前往市场", run: () => navigate("/marketplace") },
       { id: "nav-downloads", icon: "download", label: "前往下载", run: () => navigate("/downloads") },
       { id: "nav-accounts", icon: "person", label: "前往账户", run: () => navigate("/accounts") },
       { id: "nav-settings", icon: "settings", label: "前往设置", run: () => navigate("/settings") },
@@ -63,7 +66,8 @@ export function CommandPalette() {
     if (open) {
       setQuery("");
       setActiveIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 50);
+      const timer = setTimeout(() => inputRef.current?.focus(), 50);
+      return () => clearTimeout(timer);
     }
   }, [open]);
 
@@ -80,6 +84,7 @@ export function CommandPalette() {
   return (
     <Dialog
       open={open}
+      aria-labelledby="command-palette-title"
       onClose={() => setOpen(false)}
       maxWidth="sm"
       fullWidth
@@ -87,7 +92,7 @@ export function CommandPalette() {
       onKeyDown={(e) => {
         if (e.key === "ArrowDown") {
           e.preventDefault();
-          setActiveIndex((i) => Math.min(i + 1, filtered.length - 1));
+          setActiveIndex((i) => Math.max(0, Math.min(i + 1, filtered.length - 1)));
         } else if (e.key === "ArrowUp") {
           e.preventDefault();
           setActiveIndex((i) => Math.max(i - 1, 0));
@@ -97,6 +102,7 @@ export function CommandPalette() {
         }
       }}
     >
+      <DialogTitle id="command-palette-title" sx={{ position: "absolute", width: 1, height: 1, p: 0, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }}>命令面板</DialogTitle>
       <DialogContent sx={{ p: 0 }}>
         <InputBase
           inputRef={inputRef}
@@ -105,17 +111,27 @@ export function CommandPalette() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           sx={{ px: 2.5, py: 1.75, borderBottom: 1, borderColor: "divider" }}
-          inputProps={{ "aria-label": "命令搜索" }}
+          inputProps={{
+            "aria-label": "命令搜索",
+            role: "combobox",
+            "aria-autocomplete": "list",
+            "aria-expanded": open,
+            "aria-controls": "command-list",
+            "aria-activedescendant": filtered[activeIndex] ? `command-option-${activeIndex}` : undefined,
+          }}
         />
-        <List dense sx={{ maxHeight: 320, overflowY: "auto", py: 1 }} role="listbox">
-          {filtered.length === 0 && (
-            <Typography variant="body2" sx={{ color: "text.secondary", textAlign: "center", py: 3 }}>
-              没有匹配的结果
-            </Typography>
-          )}
+        <Box role="status" aria-live="polite" sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }}>{filtered.length} 个结果</Box>
+        {filtered.length === 0 && (
+          <Typography variant="body2" sx={{ color: "text.secondary", textAlign: "center", py: 3 }}>
+            没有匹配的结果
+          </Typography>
+        )}
+        <List id="command-list" aria-label="搜索结果" dense sx={{ maxHeight: 320, overflowY: "auto", py: 1 }} role="listbox">
           {filtered.map((c, idx) => (
             <ListItemButton
               key={c.id}
+              id={`command-option-${idx}`}
+              tabIndex={-1}
               role="option"
               aria-selected={idx === activeIndex}
               selected={idx === activeIndex}

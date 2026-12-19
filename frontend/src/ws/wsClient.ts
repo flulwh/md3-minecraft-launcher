@@ -21,10 +21,12 @@ class WsClient {
 
   connect(): void {
     if (this.stopped || this.ws !== null) return;
-    const url = API_BASE.replace(/^http/, "ws") + "/ws";
+    const url = new URL(API_BASE || window.location.origin);
+    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    url.pathname = `${url.pathname.replace(/\/$/, "")}/ws`;
     let socket: WebSocket;
     try {
-      socket = new WebSocket(url);
+      socket = new WebSocket(url.toString());
     } catch {
       this.scheduleReconnect();
       return;

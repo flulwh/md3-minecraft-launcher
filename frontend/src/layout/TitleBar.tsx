@@ -4,7 +4,8 @@ import IconButton from "@mui/material/IconButton";
 import Tooltip from "@mui/material/Tooltip";
 import { useEffect, useState } from "react";
 import { AppIcon } from "../design-system/AppIcon";
-import { APP_NAME, TITLEBAR_HEIGHT } from "../theme/tokens";
+import { TITLEBAR_HEIGHT } from "../theme/tokens";
+import { uiStore } from "../stores/uiStore";
 
 function WindowButton(props: {
   icon: string;
@@ -51,17 +52,20 @@ export function TitleBar() {
         display: "flex",
         alignItems: "center",
         pl: 1.5,
-        bgcolor: "surfaceContainerLow",
+        bgcolor: "background.paper",
         borderBottom: 1,
         borderColor: "divider",
         ...(ext ? { "-webkit-app-region": "drag" } : {}),
       }}
     >
-      <AppIcon name="grass" size={18} filled />
-      <Box sx={{ ml: 1, typography: "caption", fontWeight: 600, color: "text.secondary", userSelect: "none" }}>
-        {APP_NAME}
+      <Box sx={{ typography: "caption", fontWeight: 650, color: "text.secondary", userSelect: "none", letterSpacing: ".04em" }}>
+        Minecraft Launcher
       </Box>
       <Box sx={{ flexGrow: 1 }} />
+      <Box component="button" onClick={() => uiStore.getState().setPaletteOpen(true)} aria-label="打开命令面板" sx={{
+        display: "flex", alignItems: "center", gap: 1, border: 0, bgcolor: "transparent", color: "text.secondary", cursor: "pointer", mr: 2, font: "inherit", fontSize: 12,
+        ...(ext ? { "-webkit-app-region": "no-drag" } : {}),
+      }}><AppIcon name="search" size={16} /> 快速搜索 <Box component="span" sx={{ border: "1px solid", borderColor: "divider", borderRadius: 1, px: .6, fontSize: 10 }}>Ctrl K</Box></Box>
       {ext && (
         <Box sx={{ display: "flex", ...(ext ? { "-webkit-app-region": "no-drag" } : {}) }}>
           <WindowButton icon="remove" label="最小化" onClick={() => void ext.minimize()} />

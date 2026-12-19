@@ -1,4 +1,5 @@
 import Button from "@mui/material/Button";
+import CircularProgress from "@mui/material/CircularProgress";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
@@ -37,7 +38,7 @@ export function ConfirmDialog({
         </DialogContent>
       )}
       <DialogActions sx={{ px: 3, pb: 2.5 }}>
-        <Button onClick={onClose} disabled={loading}>
+        <Button onClick={onClose} disabled={loading} autoFocus={danger}>
           {cancelText}
         </Button>
         <Button
@@ -45,7 +46,8 @@ export function ConfirmDialog({
           disabled={loading}
           variant={danger ? "contained" : "text"}
           color={danger ? "error" : "primary"}
-          autoFocus
+          autoFocus={!danger}
+          startIcon={loading ? <CircularProgress size={16} color="inherit" /> : undefined}
         >
           {confirmText}
         </Button>

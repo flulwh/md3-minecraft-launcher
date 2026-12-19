@@ -7,7 +7,7 @@ import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import Typography from "@mui/material/Typography";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
 import type { InstanceDto } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
 import { ConfirmDialog } from "../design-system/ConfirmDialog";
@@ -47,23 +47,21 @@ export function InstanceCard({ instance, lastPlayedAt, onEdit }: InstanceCardPro
   return (
     <>
       <Card
-        onClick={() => navigate(`/instances/${instance.id}`)}
         sx={{
           p: 2,
+          borderRadius: 3,
           display: "flex",
           flexDirection: "column",
           gap: 1.25,
-          cursor: "pointer",
-          transition: (t) => t.transitions.create(["background-color", "border-color"]),
+          transition: "border-color 200ms ease",
           "&:hover": {
-            bgcolor: "surfaceContainerHigh",
-            borderColor: "outline",
+            borderColor: "#a3bd9a",
           },
         }}
       >
         <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1 }}>
           <Box sx={{ minWidth: 0, flex: 1 }}>
-            <Typography variant="subtitle1" noWrap title={instance.name} sx={{ fontWeight: 600 }}>
+            <Typography component={RouterLink} to={`/instances/${instance.id}`} variant="subtitle1" noWrap title={instance.name} sx={{ fontWeight: 600, display: "block", color: "text.primary", textDecoration: "none", "&:hover": { textDecoration: "underline" } }}>
               {instance.name}
             </Typography>
             <Typography variant="caption" sx={{ color: "text.secondary" }} component="div">

@@ -207,7 +207,7 @@ export function MarketDetailPage() {
   };
 
   return (
-    <Box component="section">
+    <Box component="section" sx={{ p: { xs: 2.5, md: 4 }, maxWidth: 1280, mx: "auto" }}>
       <Button
         size="small"
         startIcon={<AppIcon name="arrow_back" size={18} />}

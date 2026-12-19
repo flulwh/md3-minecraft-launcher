@@ -11,7 +11,7 @@ import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
 import type { InstanceDto } from "../api/types";
 import { CreateInstanceDialog } from "../components/CreateInstanceDialog";
 import { ImportInstanceDialog } from "../components/ImportInstanceDialog";
@@ -228,14 +228,9 @@ export function InstancesPage() {
 
 function InstanceRow({ instance, lastPlayedAt }: { instance: InstanceDto; lastPlayedAt: string | null }) {
   void lastPlayedAt;
-  const navigate = useNavigate();
   const updateInstance = useUpdateInstance(instance.id);
   return (
     <Box
-      onClick={() => navigate(`/instances/${instance.id}`)}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => e.key === "Enter" && navigate(`/instances/${instance.id}`)}
       sx={{
         display: "flex",
         alignItems: "center",
@@ -244,7 +239,6 @@ function InstanceRow({ instance, lastPlayedAt }: { instance: InstanceDto; lastPl
         py: 1.25,
         borderBottom: 1,
         borderColor: "divider",
-        cursor: "pointer",
         "&:last-child": { borderBottom: "none" },
         "&:hover": { bgcolor: "surfaceContainerHigh" },
       }}
@@ -263,7 +257,7 @@ function InstanceRow({ instance, lastPlayedAt }: { instance: InstanceDto; lastPl
       <AppIcon name="sports_esports" size={20} />
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-          <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>{instance.name}</Typography>
+          <Typography component={RouterLink} to={`/instances/${instance.id}`} variant="body2" noWrap sx={{ fontWeight: 600, color: "text.primary", textDecoration: "none", "&:hover": { textDecoration: "underline" } }}>{instance.name}</Typography>
           {instance.tags.slice(0, 2).map((t) => (
             <Chip
               key={t}
@@ -288,7 +282,7 @@ function InstanceRow({ instance, lastPlayedAt }: { instance: InstanceDto; lastPl
       <Typography variant="caption" sx={{ color: "text.secondary", width: 90, textAlign: "right", flexShrink: 0 }}>
         {instance.memoryMaxMb} MB
       </Typography>
-      <IconButton aria-label="打开详情" size="small">
+      <IconButton component={RouterLink} to={`/instances/${instance.id}`} aria-label={`打开实例「${instance.name}」详情`} size="small">
         <AppIcon name="chevron_right" size={18} />
       </IconButton>
     </Box>
