@@ -5,6 +5,7 @@ export type {
   MarketSortIndex,
   MarketHome,
 } from "./providers/provider.interface.js";
+export { MARKET_CONTENT_TYPES } from "./models/market-item.js";
 export type {
   MarketContentType,
   MarketProviderId,

@@ -11,7 +11,9 @@ import {
 } from "./provider.interface.js";
 
 const BASE = "https://api.modrinth.com/v2";
-const TYPE_MAP: Record<string, MarketContentType> = {
+
+/** Market content type → Modrinth project_type (the provider's only search facet). */
+const TYPE_MAP: Record<MarketContentType, string> = {
   mod: "mod",
   modpack: "modpack",
   resourcepack: "resourcepack",
@@ -176,18 +178,18 @@ export class ModrinthProvider implements MarketProvider {
     categories?: string[],
   ): string {
     const facets: string[][] = [];
-    if (type && this.facetType(type)) facets.push([`project_type:${this.facetType(type)}`]);
+    if (type) facets.push([`project_type:${this.facetType(type)}`]);
     if (mcVersion) facets.push([`versions:${mcVersion}`]);
     if (loader) facets.push([`categories:${loader}`]);
     if (categories && categories.length > 0) facets.push(categories.map((c) => `categories:${c}`));
     return JSON.stringify(facets);
   }
 
-  private facetType(type: MarketContentType): string | null {
-    return Object.entries(TYPE_MAP).find(([, v]) => v === type)?.[0] ?? null;
+  private facetType(type: MarketContentType): string {
+    return TYPE_MAP[type];
   }
 
   private mapType(projectType: string): MarketContentType {
-    return TYPE_MAP[projectType] ?? "mod";
+    return (Object.keys(TYPE_MAP) as MarketContentType[]).find((t) => TYPE_MAP[t] === projectType) ?? "mod";
   }
 }

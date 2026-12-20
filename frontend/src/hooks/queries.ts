@@ -1,8 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/solid-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/solid-query";
 import { createSignal, mergeProps } from "solid-js";
 import { accountsApi } from "../api/accountsApi";
 import { contentApi } from "../api/contentApi";
-import { instancesApi } from "../api/instancesApi";
+import { instancesApi, type InstallControlResponse } from "../api/instancesApi";
+import { ApiError } from "../api/http";
+import { installStore } from "../stores/installStore";
+import { toast } from "../stores/toastStore";
 import {
   marketApi,
   type MarketHomeParams,
@@ -121,16 +124,60 @@ export function useInstall() {
   }));
 }
 
+const INSTALL_CONTROL_LABEL: Record<"pause" | "resume" | "cancel", string> = {
+  pause: "暂停",
+  resume: "继续",
+  cancel: "取消",
+};
+
+/**
+ * Resyncs the live install store and instance queries after a rejected control
+ * request. The session may have finished, or the backend may have restarted
+ * and lost its in-memory session, so the UI must not keep showing a stale panel.
+ */
+async function refreshInstallSnapshot(qc: QueryClient, id: string): Promise<void> {
+  try {
+    const snap = await instancesApi.installSnapshot(id);
+    if (snap && !["READY", "FAILED", "CANCELLED"].includes(snap.phase)) {
+      installStore.getState().update(snap);
+    } else {
+      installStore.getState().clear(id);
+    }
+  } catch {
+    // The instance may be gone or the backend may be restarting; drop the stale snapshot.
+    installStore.getState().clear(id);
+  }
+  void qc.invalidateQueries({ queryKey: qk.instance(id) });
+  void qc.invalidateQueries({ queryKey: qk.instances });
+}
+
 export function useInstallControl() {
   const qc = useQueryClient();
   return useMutation(() => ({
-    mutationFn: ({ id, action }: { id: string; action: "pause" | "resume" | "cancel" }): Promise<unknown> => {
+    mutationFn: ({ id, action }: { id: string; action: "pause" | "resume" | "cancel" }): Promise<InstallControlResponse> => {
       if (action === "pause") return instancesApi.installPause(id);
       if (action === "resume") return instancesApi.installResume(id);
       return instancesApi.installCancel(id);
     },
+    onError: (err, vars) => {
+      const label = INSTALL_CONTROL_LABEL[vars.action];
+      const notFound =
+        err instanceof ApiError &&
+        (err.code === "NOT_FOUND" || err.code === "INSTANCE_NOT_FOUND" || err.httpStatus === 404);
+      const conflict =
+        err instanceof ApiError && (err.code === "CONFLICT" || err.httpStatus === 409);
+      if (notFound) {
+        toast.warning(`安装会话已结束，无法${label}，已刷新安装状态`);
+      } else if (conflict) {
+        toast.warning(`当前安装状态无法${label}：${err.message}`);
+      } else {
+        toast.error(err instanceof Error ? err.message : `${label}安装失败`);
+      }
+      void refreshInstallSnapshot(qc, vars.id);
+    },
     onSettled: (_data, _error, vars) => {
       void qc.invalidateQueries({ queryKey: qk.instance(vars.id) });
+      void qc.invalidateQueries({ queryKey: qk.instances });
     },
   }));
 }

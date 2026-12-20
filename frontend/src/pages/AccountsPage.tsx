@@ -22,7 +22,7 @@ export function AccountsPage() {
   const setCurrentAccount = uiStore((s) => s.setCurrentAccount);
 
   return (
-    <Box sx={{ p: 3, maxWidth: 1000, mx: "auto" }}>
+    <Box class="fabric-page fabric-page--accounts" sx={{ p: 3, maxWidth: 1000, mx: "auto" }}>
       <PageHeader
         title="账户"
         description="管理用于启动游戏的 Minecraft 账户"

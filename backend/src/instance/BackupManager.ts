@@ -128,7 +128,9 @@ export class BackupManager {
       }
       fileEntries += 1;
       fs.mkdirSync(path.dirname(safe), { recursive: true });
-      fs.writeFileSync(safe, entry.getData());
+      const data = entry.getData();
+      budget.commit(entry, data.length);
+      fs.writeFileSync(safe, data);
     }
 
     this.logger.info({ instanceId, backupId, fileEntries }, "restore completed");

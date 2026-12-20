@@ -1,0 +1,149 @@
+/*
+ * Combobox — a field you type into to find an option. Shared by every page
+ * with one; combobox.js drives it (class Combobox). Built like the Select:
+ * the field is the trigger, and the list hangs from behind it, dropping open
+ * as cloth (cloth-drop.js) and collapsing plainly. While you type, the list
+ * filters in place (the cloth steps aside first, so it never shows a stale
+ * list) and the matched letters are lit.
+ *
+ * Single: pick one (the field shows it). Multiple: picks become chips in
+ * the field; Backspace in an empty field takes the last one off.
+ */
+/* the field floats over the page with its list; the box keeps the field's height in the flow */
+.cb:where(.fui-combobox, .fui-combobox *) { position: relative; width: 100%; height: var(--cb-h, 38px); }
+.cb__panel:where(.fui-combobox, .fui-combobox *) { position: absolute; inset: 0 0 auto 0; z-index: 10; }
+
+/* ---------- The field ---------- */
+.cb__field:where(.fui-combobox, .fui-combobox *) {
+  position: relative;
+  z-index: 3;
+  box-sizing: border-box;
+  min-height: 38px;
+  padding: 4px 8px 4px 12px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  background: var(--fabric-surface);
+  border-radius: var(--fabric-radius);
+  box-shadow: var(--fabric-edge);
+  cursor: text;
+}
+.cb__field:has(.cb__input:focus-visible):where(.fui-combobox, .fui-combobox *) { box-shadow: var(--fabric-edge), var(--fabric-ring); }
+.cb__field > .icon:where(.fui-combobox, .fui-combobox *) { width: 16px; height: 16px; color: var(--fabric-text-dim); }
+.cb__lead:where(.fui-combobox, .fui-combobox *) { display: inline-grid; flex: none; }   /* the chosen person's avatar, in the single field */
+.cb__lead:empty:where(.fui-combobox, .fui-combobox *) { display: none; }
+.cb__input:where(.fui-combobox, .fui-combobox *) {
+  all: unset;
+  flex: 1;
+  min-width: 60px;
+  height: 28px;
+  color: var(--fabric-text);
+  font-size: 14px;
+  line-height: 28px;
+}
+.cb__input:where(.fui-combobox, .fui-combobox *)::placeholder { color: var(--fabric-text-dim); }
+.cb__toggle:where(.fui-combobox, .fui-combobox *) {
+  all: unset;
+  flex: none;
+  width: 24px; height: 24px;
+  margin-left: auto;
+  display: grid; place-items: center;
+  border-radius: var(--fabric-radius-sm);
+  color: var(--fabric-text-dim);
+  cursor: pointer;
+}
+.cb__toggle .icon:where(.fui-combobox, .fui-combobox *) { width: 16px; height: 16px; color: inherit; transition: transform 550ms var(--fabric-ease-chevron); }
+.cb[data-open] .cb__toggle .icon:where(.fui-combobox, .fui-combobox *) { transform: rotate(180deg); }
+.cb[data-open] .cb__toggle:where(.fui-combobox, .fui-combobox *) { color: var(--fabric-text); }
+
+/* chips (multiple): the library's badge, with a remove button */
+.cb__chip:where(.fui-combobox, .fui-combobox *) {
+  --h: 24px;
+  animation: fui-cb-chip-in 320ms var(--fabric-ease-spring);
+}
+.cb__chip[data-leaving]:where(.fui-combobox, .fui-combobox *) { animation: fui-cb-chip-out 140ms ease-in forwards; }
+/* with chips in it, the field pads evenly all round (a chip sits 6px from every edge, 6px from the next) */
+.cb__field:has(.cb__chip):where(.fui-combobox, .fui-combobox *) { padding: 6px 36px 6px 6px; gap: 6px; }
+/* the chevron stays put at the first row's end, so it never pushes the typing onto a row of its own */
+.cb__field:has(.cb__chip) .cb__toggle:where(.fui-combobox, .fui-combobox *) { position: absolute; top: 6px; right: 8px; }
+/* the typing area is a chip's height (rows stay evenly spaced); not in use, it takes no room of its own */
+.cb__field:has(.cb__chip) .cb__input:where(.fui-combobox, .fui-combobox *) { height: 24px; line-height: 24px; min-width: 48px; padding-left: 4px; }
+.cb__field:has(.cb__chip):not(:focus-within) .cb__input:where(.fui-combobox, .fui-combobox *) { min-width: 0; }
+/* a tag with a colour wears it (the Mono label look): dark, a near-black tint of it with
+   the colour as text and a half-strength 1px edge; light, a pale tint with the text a
+   shade deeper, no edge. Give it any colour (Tailwind's 500s work well). */
+.cb__chip[style*="--dot"]:where(.fui-combobox, .fui-combobox *) {
+  background: color-mix(in srgb, var(--dot) 10%, var(--fabric-surface));
+  color: var(--dot);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dot) 50%, transparent);
+}
+[data-theme="light"] .cb__chip[style*="--dot"]:where(.fui-combobox, .fui-combobox *) {
+  background: color-mix(in srgb, var(--dot) 13%, #ffffff);
+  color: color-mix(in srgb, var(--dot) 85%, #000000);
+  box-shadow: none;
+}
+.cb__chip[style*="--dot"] .badge__remove:where(.fui-combobox, .fui-combobox *) { color: inherit; opacity: 0.65; }
+/* light: a chosen tag reads in full colour, not the badge's muted grey */
+[data-theme="light"] .cb__chip:where(.fui-combobox, .fui-combobox *) { color: var(--fabric-text); }
+@keyframes fui-cb-chip-in { from { opacity: 0; transform: scale(0.7); } }
+@keyframes fui-cb-chip-out { to { opacity: 0; transform: scale(0.8); } }
+
+/* ---------- The list (hangs behind the field) ---------- */
+.cb__body:where(.fui-combobox, .fui-combobox *) {
+  position: relative;
+  z-index: 1;
+  margin-top: -15px;
+  padding-top: 15px;
+  background: var(--fabric-panel);
+  border-radius: 0 0 var(--fabric-radius) var(--fabric-radius);
+  box-shadow: var(--fabric-panel-edge);   /* light: the 1px border; dark: none */
+  overflow: hidden;
+  visibility: hidden;
+}
+.cb[data-visible] .cb__body:where(.fui-combobox, .fui-combobox *) { visibility: visible; }
+.cb__panel:where(.fui-combobox, .fui-combobox *) { pointer-events: none; }
+.cb__field:where(.fui-combobox, .fui-combobox *), .cb[data-visible] .cb__panel:where(.fui-combobox, .fui-combobox *) { pointer-events: auto; }
+.cb[data-cloth] .cb__body:where(.fui-combobox, .fui-combobox *) { opacity: 0; }
+.cb__inner:where(.fui-combobox, .fui-combobox *) { padding: 6px; }
+.cb__cloth:where(.fui-combobox, .fui-combobox *) { top: 23px; }                     /* the field's height − the 15px tuck (set by the script) */
+
+.cb__list:where(.fui-combobox, .fui-combobox *) { list-style: none; margin: 0; padding: 0; }
+.cb__group:where(.fui-combobox, .fui-combobox *) { padding: 8px 10px 4px; font-size: 12px; line-height: 14px; color: var(--fabric-text-dim); }
+.cb__option:where(.fui-combobox, .fui-combobox *) {
+  height: 36px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: var(--fabric-cell-radius);
+  color: var(--fabric-text-mid);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 110ms ease-out, color 110ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+.cb__option[data-active]:where(.fui-combobox, .fui-combobox *) { background: var(--fabric-raised); color: var(--fabric-text); }
+.cb__option:active:where(.fui-combobox, .fui-combobox *) { background: var(--fabric-raised-hi); }
+.cb__label:where(.fui-combobox, .fui-combobox *) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cb__meta:where(.fui-combobox, .fui-combobox *) { flex: none; font-size: 12px; color: var(--fabric-text-dim); }
+.cb__option[aria-selected="true"]:where(.fui-combobox, .fui-combobox *) { color: var(--fabric-text); }
+/* the choice reads in full colour, its note too (no tick: like Select) */
+.cb__option[aria-selected="true"] .cb__meta:where(.fui-combobox, .fui-combobox *) { color: var(--fabric-text); }
+.cb__option .gc:where(.fui-combobox, .fui-combobox *) { pointer-events: none; }
+.cb__option > .icon:where(.fui-combobox, .fui-combobox *) { width: 16px; height: 16px; color: inherit; }
+/* the letters you typed, lit */
+.cb__hl:where(.fui-combobox, .fui-combobox *) { background: none; color: var(--fabric-text); font-weight: 500; }
+.cb__option[data-create] .cb__label b:where(.fui-combobox, .fui-combobox *) { font-weight: 500; color: var(--fabric-text); }
+.cb__dot:where(.fui-combobox, .fui-combobox *) { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--dot, var(--fabric-text-dim)); }
+
+/* nothing found */
+.cb__empty:where(.fui-combobox, .fui-combobox *) { padding: 14px 10px 12px; font-size: 13px; color: var(--fabric-text-dim); text-align: center; }
+
+@media (hover: hover) and (pointer: fine) {
+  .cb__toggle:hover:where(.fui-combobox, .fui-combobox *) { color: var(--fabric-text); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cb__toggle .icon:where(.fui-combobox, .fui-combobox *), .cb__option:where(.fui-combobox, .fui-combobox *) { transition-duration: 0ms !important; }
+  .cb__chip:where(.fui-combobox, .fui-combobox *), .cb__chip[data-leaving]:where(.fui-combobox, .fui-combobox *) { animation-duration: 0ms !important; }
+}

@@ -11,8 +11,25 @@ import type {
   InstancePatchInput,
   InstallationPlan,
   InstallationSnapshot,
+  InstallPhase,
   RestoreResult,
 } from "./types";
+
+/**
+ * Response of the install control endpoints (pause/resume/cancel). The legacy
+ * flag is kept for compatibility; `phase` reports the session phase when the
+ * request was handled and `idempotent` marks a no-op repeat request. Failures
+ * are surfaced as ApiError (404 NOT_FOUND when no live session exists, 409
+ * CONFLICT when the current phase does not allow the action).
+ */
+export interface InstallControlResponse {
+  applied: true;
+  paused?: true;
+  resumed?: true;
+  cancelled?: true;
+  phase?: InstallPhase;
+  idempotent?: boolean;
+}
 
 export const instancesApi = {
   list: (): Promise<InstanceDto[]> => http.get("/api/v1/instances"),
@@ -33,11 +50,11 @@ export const instancesApi = {
     http.get(`/api/v1/instances/${id}/install`),
   activeInstalls: (): Promise<InstallationSnapshot[]> =>
     http.get("/api/v1/installs/active"),
-  installPause: (id: string): Promise<{ paused: true }> =>
+  installPause: (id: string): Promise<InstallControlResponse> =>
     http.post(`/api/v1/instances/${id}/install/pause`),
-  installResume: (id: string): Promise<{ resumed: true }> =>
+  installResume: (id: string): Promise<InstallControlResponse> =>
     http.post(`/api/v1/instances/${id}/install/resume`),
-  installCancel: (id: string): Promise<{ cancelled: true }> =>
+  installCancel: (id: string): Promise<InstallControlResponse> =>
     http.post(`/api/v1/instances/${id}/install/cancel`),
   // ---- v2.0 backup / export / import / duplicate ----
   backups: (id: string): Promise<InstanceBackup[]> =>

@@ -1,0 +1,140 @@
+/*
+ * dropdown.css — Dropdown menu (dropdown.js). Moved out of dropdown.html.
+ */
+/*
+ * Dropdown menu. The trigger + overlay panel pair holding a menu of actions:
+ * icons, shortcuts, a group label, separators, a submenu, a danger item.
+ * The menu drops open as cloth (cloth-drop.js, overlay mode) and collapses
+ * plainly; the submenu hangs off its item and drops in as its own small
+ * cloth (no trigger, tuck 0).
+ */
+/* room for the menu (260) + gap + submenu (200), so the submenu stays in frame */
+.frame__slot:where(.fui-dropdown, .fui-dropdown *) { width: 466px; height: 330px; }
+
+.dd:where(.fui-dropdown, .fui-dropdown *) { position: relative; width: 260px; height: 38px; }
+.dd__panel:where(.fui-dropdown, .fui-dropdown *) { position: absolute; inset: 0 0 auto 0; z-index: 10; }
+
+/* ---------- Trigger ---------- */
+.dd__trigger:where(.fui-dropdown, .fui-dropdown *) {
+  all: unset;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  height: 38px;
+  padding: 0 10px 0 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--fabric-surface);
+  border-radius: var(--fabric-radius);
+  box-shadow: var(--fabric-edge);
+  color: var(--fabric-text);
+  line-height: 18px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.dd__trigger:focus-visible:where(.fui-dropdown, .fui-dropdown *) { box-shadow: var(--fabric-edge), var(--fabric-ring); }
+.dd__who:where(.fui-dropdown, .fui-dropdown *) { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dd__avatar:where(.fui-dropdown, .fui-dropdown *) {
+  width: 22px; height: 22px;
+  display: grid; place-items: center;
+  border-radius: 7px;
+  background: var(--fabric-raised);
+  font-size: 12px; font-weight: 500;
+}
+.dd__chevron:where(.fui-dropdown, .fui-dropdown *) { transition: transform 550ms var(--fabric-ease-chevron), color 150ms ease-out; }
+.dd[data-open] .dd__chevron:where(.fui-dropdown, .fui-dropdown *) { transform: rotate(180deg); color: var(--fabric-text); }
+
+/* ---------- Panels (menu + submenu) ---------- */
+.dd__body:where(.fui-dropdown, .fui-dropdown *) {
+  position: relative;
+  z-index: 1;
+  margin-top: calc(-1 * var(--fabric-tuck));
+  padding-top: var(--fabric-tuck);
+  background: var(--fabric-panel);
+  border-radius: 0 0 var(--fabric-radius) var(--fabric-radius);
+  box-shadow: var(--fabric-panel-edge);   /* light: the 1px border; dark: none */
+  overflow: hidden;
+  visibility: hidden;
+}
+.dd[data-visible] .dd__body:where(.fui-dropdown, .fui-dropdown *) { visibility: visible; }
+/* closed, the (invisible) panel still sits below the trigger: let clicks through */
+.dd__panel:where(.fui-dropdown, .fui-dropdown *) { pointer-events: none; }
+.dd__trigger:where(.fui-dropdown, .fui-dropdown *), .dd[data-visible] .dd__panel:where(.fui-dropdown, .fui-dropdown *) { pointer-events: auto; }
+.dd[data-cloth] .dd__body:where(.fui-dropdown, .fui-dropdown *) { opacity: 0; }
+.dd__inner:where(.fui-dropdown, .fui-dropdown *) { padding: 6px; will-change: transform, opacity; }
+.dd__cloth:where(.fui-dropdown, .fui-dropdown *) { top: 23px; } /* 38px trigger − 15px tuck */
+
+/*
+ * Submenu: opened and closed constantly while moving through the menu, so
+ * it stays quick and quiet. It grows out of its parent row (origin at that
+ * row), arrives in 160ms and leaves faster than it came, in 100ms.
+ */
+.dd__sub:where(.fui-dropdown, .fui-dropdown *) {
+  position: absolute;
+  left: calc(100% + 6px);
+  top: 0;
+  width: 200px;
+  z-index: 11;
+  padding: 6px;
+  background: var(--fabric-panel);
+  border-radius: var(--fabric-radius);
+  box-shadow: var(--fabric-edge);
+  transform-origin: 0 23px; /* the parent row's middle */
+  opacity: 0;
+  transform: translateX(-4px) scale(0.97);
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 100ms ease-out, transform 100ms ease-out, visibility 0s linear 100ms;
+}
+.dd__sub[data-state="open"]:where(.fui-dropdown, .fui-dropdown *) {
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 120ms ease-out, transform 160ms var(--fabric-ease-out), visibility 0s;
+}
+
+/* ---------- Items ---------- */
+.dd__menu:where(.fui-dropdown, .fui-dropdown *) { outline: none; }
+.dd__item:where(.fui-dropdown, .fui-dropdown *) {
+  height: 34px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: var(--fabric-cell-radius);
+  color: var(--fabric-text-mid);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 120ms ease-out, color 120ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+.dd__item .icon:where(.fui-dropdown, .fui-dropdown *) { color: inherit; opacity: 0.85; }
+.dd__item-label:where(.fui-dropdown, .fui-dropdown *) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dd__kbd:where(.fui-dropdown, .fui-dropdown *) { font-size: 12px; color: var(--fabric-text-dim); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+.dd__item[data-active]:where(.fui-dropdown, .fui-dropdown *), .dd__item[aria-expanded="true"]:where(.fui-dropdown, .fui-dropdown *) { background: var(--fabric-raised); color: var(--fabric-text); }
+.dd__item:active:where(.fui-dropdown, .fui-dropdown *) { background: var(--fabric-raised-hi); }
+.dd__item[data-danger]:where(.fui-dropdown, .fui-dropdown *) { color: var(--fabric-danger); }
+.dd__item[data-danger][data-active]:where(.fui-dropdown, .fui-dropdown *) { background: rgb(var(--fabric-danger-rgb) / 0.1); color: var(--fabric-danger); }
+.dd__sep:where(.fui-dropdown, .fui-dropdown *) { height: 1px; margin: 5px 4px; background: var(--fabric-hairline); }
+
+/* ---------- Caption ---------- */
+.dd-log:where(.fui-dropdown, .fui-dropdown *) {
+  position: absolute;
+  left: 0; right: 0; bottom: 28px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--fabric-text-dim);
+}
+.dd-log b:where(.fui-dropdown, .fui-dropdown *) { font-weight: 400; color: var(--fabric-text-mid); }
+
+@media (hover: hover) and (pointer: fine) {
+  .dd__trigger:hover .dd__chevron:where(.fui-dropdown, .fui-dropdown *) { color: var(--fabric-text); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dd__chevron:where(.fui-dropdown, .fui-dropdown *), .dd__item:where(.fui-dropdown, .fui-dropdown *) { transition-duration: 0ms !important; }
+  .dd__sub:where(.fui-dropdown, .fui-dropdown *), .dd__sub[data-state="open"]:where(.fui-dropdown, .fui-dropdown *) { transform: none; transition-duration: 0ms; }
+}

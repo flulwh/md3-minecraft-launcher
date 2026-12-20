@@ -1,0 +1,226 @@
+/* Application level Fabric Kit polish. The copied components stay deliberately
+   small; this layer gives the launcher a consistent information hierarchy. */
+:root {
+  --launcher-content-width: 1180px;
+  --launcher-gutter: clamp(16px, 3vw, 40px);
+  --launcher-card-shadow: 0 18px 46px rgb(0 0 0 / .08), 0 2px 8px rgb(0 0 0 / .04);
+  --launcher-card-shadow-hover: 0 22px 54px rgb(0 0 0 / .13), 0 4px 12px rgb(0 0 0 / .06);
+}
+
+.fabric-main {
+  position: relative;
+  isolation: isolate;
+}
+
+.fabric-main::before,
+.fabric-main::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  z-index: -1;
+  opacity: .55;
+}
+
+.fabric-main::before {
+  width: 420px;
+  height: 420px;
+  top: -160px;
+  right: -120px;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--fabric-primary) 10%, transparent), transparent 68%);
+  filter: blur(4px);
+}
+
+.fabric-main::after {
+  inset: 0;
+  background-image: radial-gradient(color-mix(in srgb, var(--fabric-text) 8%, transparent) .6px, transparent .6px);
+  background-size: 18px 18px;
+  mask-image: linear-gradient(to bottom, rgb(0 0 0 / .22), transparent 45%);
+}
+
+.fabric-page-header {
+  position: relative;
+  min-height: 72px;
+  padding: 2px 0 20px;
+  border-bottom: 1px solid var(--fabric-line);
+}
+
+.fabric-page-header::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: 54px;
+  height: 2px;
+  background: var(--fabric-text);
+  border-radius: 99px;
+}
+
+.fabric-page-title { text-wrap: balance; }
+.fabric-page-description { max-width: 62ch; }
+.fabric-section-header {
+  min-height: 28px;
+  color: var(--fabric-text-mid);
+  letter-spacing: .01em;
+}
+.fabric-section-header::before {
+  content: "";
+  width: 4px;
+  height: 16px;
+  flex: none;
+  border-radius: 99px;
+  background: var(--fabric-text);
+  opacity: .7;
+}
+
+/* All shared compatibility surfaces use the same Fabric elevation language. */
+.fabric-main .fui-card,
+.fabric-main .fui-paper {
+  box-shadow: var(--launcher-card-shadow);
+  border-color: var(--fabric-line-hi);
+  background: color-mix(in srgb, var(--fabric-panel) 94%, var(--fabric-surface));
+}
+.fabric-main .fui-card:hover,
+.fabric-main .fui-paper:hover { border-color: color-mix(in srgb, var(--fabric-text) 22%, var(--fabric-line)); }
+.fabric-main .fui-card[data-interactive="true"],
+.fabric-main .fui-paper[data-interactive="true"] { transition: transform 180ms var(--fabric-ease-out), box-shadow 180ms var(--fabric-ease-out), border-color 180ms ease; }
+.fabric-main .fui-card[data-interactive="true"]:hover,
+.fabric-main .fui-paper[data-interactive="true"]:hover { transform: translateY(-2px); box-shadow: var(--launcher-card-shadow-hover); }
+
+/* Inputs and selects read as one Fabric field family. */
+.fabric-main .fui-field,
+.fabric-main .fui-form-control { gap: 7px; }
+.fabric-main .fui-field__label,
+.fabric-main .field__label { font-size: .72rem; font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--fabric-text-dim); }
+.fabric-main .fui-input.input,
+.fabric-main .fui-select.sel {
+  min-height: 42px;
+  border-color: var(--fabric-line-hi);
+  background: color-mix(in srgb, var(--fabric-surface) 84%, transparent);
+  box-shadow: inset 0 1px rgb(255 255 255 / .04);
+  transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+}
+.fabric-main .fui-input.input:focus-within,
+.fabric-main .fui-select.sel:focus-within,
+.fabric-main .fui-select.sel[data-open] { border-color: var(--fabric-focus-color, var(--fabric-text)); box-shadow: var(--fabric-ring); background: var(--fabric-surface); }
+.fabric-main .fui-input .input__el::placeholder { color: var(--fabric-text-faint); }
+
+/* Buttons get a clearer primary hierarchy while retaining official variants. */
+.fabric-main .fui-btn { min-height: 38px; border-radius: var(--fabric-radius-sm); font-weight: 620; letter-spacing: .005em; }
+.fabric-main .fui-btn--primary { box-shadow: 0 5px 14px color-mix(in srgb, var(--fabric-text) 15%, transparent); }
+.fabric-main .fui-btn--soft:hover,
+.fabric-main .fui-btn--ghost:hover { transform: translateY(-1px); }
+.fabric-main .fui-btn:active { transform: translateY(0) scale(.98); }
+
+/* Status, filters and segmented controls are compact and aligned. */
+.fabric-main .fui-badge { font-weight: 620; letter-spacing: .01em; }
+.fabric-main .fui-toggle-group { padding: 3px; border: 1px solid var(--fabric-line); border-radius: var(--fabric-radius); background: var(--fabric-surface); }
+.fabric-main .fui-toggle { min-height: 34px; border-color: transparent; }
+.fabric-main .fui-toggle[aria-pressed="true"],
+.fabric-main .fui-toggle.is-selected { box-shadow: 0 2px 8px rgb(0 0 0 / .12); }
+.fabric-main .fui-list-item { border-bottom: 1px solid var(--fabric-hairline); }
+.fabric-main .fui-list-item:last-child { border-bottom: 0; }
+
+/* Fabric style empty/loading blocks have a little more presence. */
+.fabric-main .fui-alert { box-shadow: inset 3px 0 var(--fabric-text); background: color-mix(in srgb, var(--fabric-panel) 90%, transparent); }
+.fabric-main .fui-alert--error { box-shadow: inset 3px 0 var(--fabric-danger); }
+.fabric-main .fui-alert--success { box-shadow: inset 3px 0 var(--fabric-success); }
+.fabric-main .fui-skeleton { background: linear-gradient(100deg, var(--fabric-raised) 30%, var(--fabric-raised-hi) 45%, var(--fabric-raised) 60%); background-size: 240% 100%; }
+
+/* Route compositions ----------------------------------------------------- */
+.fabric-page { position: relative; }
+.fabric-page--instances > .fui-paper,
+.fabric-page--downloads > .fui-paper,
+.fabric-page--marketplace > form,
+.fabric-page--market-search > form {
+  position: relative;
+  isolation: isolate;
+}
+.fabric-page--instances > .fui-paper::before,
+.fabric-page--downloads > .fui-paper::before,
+.fabric-page--marketplace > form::before,
+.fabric-page--market-search > form::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  border-radius: 99px;
+  background: var(--fabric-text);
+  opacity: .65;
+}
+
+.fabric-page--instances > .fui-paper { box-shadow: 0 8px 24px rgb(0 0 0 / .06); }
+.fabric-page--instances .fui-card { overflow: hidden; }
+.fabric-page--instances .fui-card:hover { transform: translateY(-3px); }
+.fabric-page--instances .fui-card .badge { margin-top: 2px; }
+
+.fabric-page--downloads [aria-label="下载概况"] {
+  overflow: hidden;
+  border: 1px solid var(--fabric-line);
+  border-radius: var(--fabric-radius);
+  background: var(--fabric-panel);
+  box-shadow: var(--launcher-card-shadow);
+}
+.fabric-page--downloads [aria-label="下载概况"] > * { padding: 15px 18px; border-inline-end: 1px solid var(--fabric-hairline); }
+.fabric-page--downloads [aria-label="下载概况"] > *:last-child { border-inline-end: 0; }
+.fabric-page--downloads [aria-label="按状态筛选"] { padding: 3px; border: 1px solid var(--fabric-line); border-radius: var(--fabric-radius); background: var(--fabric-surface); }
+.fabric-page--downloads [aria-label="按状态筛选"] .fui-btn { min-height: 32px; }
+
+.fabric-page--marketplace .fui-autocomplete,
+.fabric-page--market-search .fui-autocomplete { width: 100%; }
+.fabric-page--marketplace .fui-input,
+.fabric-page--market-search .fui-input { min-height: 48px; font-size: 15px; }
+.fabric-page--marketplace section > .fui-box:first-child,
+.fabric-page--market-search section > .fui-box:first-child { padding-bottom: 8px; border-bottom: 1px solid var(--fabric-line); }
+.fabric-page--marketplace section + section,
+.fabric-page--market-search section + section { padding-top: 4px; }
+.fabric-page--marketplace .fui-card,
+.fabric-page--market-search .fui-card { transition: transform 180ms var(--fabric-ease-out), box-shadow 180ms var(--fabric-ease-out), border-color 180ms ease; }
+.fabric-page--marketplace .fui-card:hover,
+.fabric-page--market-search .fui-card:hover { transform: translateY(-3px); box-shadow: var(--launcher-card-shadow-hover); }
+
+.fabric-page--accounts .fui-card { min-height: 170px; }
+.fabric-page--accounts .fui-card:hover { transform: translateY(-2px); }
+.fabric-page--settings > .fui-box { align-items: stretch; }
+.fabric-page--settings > .fui-box > .fui-card { box-shadow: 0 12px 32px rgb(0 0 0 / .06); }
+.fabric-page--settings > .fui-box > .fui-stack > .fui-card { scroll-margin-top: 20px; }
+.fabric-page--settings .fui-slider-wrap { padding-block: 8px; }
+.fabric-page--settings .fui-accordion { background: transparent; border: 0; box-shadow: none; }
+
+.fabric-page--market-detail > .fui-card:first-of-type,
+.fabric-page--instance-detail > .fui-card:first-of-type { position: relative; overflow: hidden; }
+.fabric-page--market-detail > .fui-card:first-of-type::after,
+.fabric-page--instance-detail > .fui-card:first-of-type::after {
+  content: "";
+  position: absolute;
+  width: 180px;
+  height: 180px;
+  top: -72px;
+  right: -46px;
+  border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--fabric-text) 13%, transparent);
+  box-shadow: 0 0 0 18px color-mix(in srgb, var(--fabric-text) 3%, transparent), 0 0 0 36px color-mix(in srgb, var(--fabric-text) 2%, transparent);
+  pointer-events: none;
+}
+.fabric-page--instance-detail .fui-tabs { margin-top: 18px; }
+.fabric-page--instance-detail .fui-tab { min-height: 40px; }
+
+@media (max-width: 720px) {
+  .fabric-page { padding: 18px !important; }
+  .fabric-page--downloads [aria-label="下载概况"] > * { padding: 12px; }
+  .fabric-page--downloads [aria-label="下载概况"] > *:nth-child(2) { border-inline-end: 0; }
+  .fabric-page--settings > .fui-box { flex-direction: column; }
+  .fabric-page--settings > .fui-box > .fui-card { width: 100% !important; position: static !important; }
+}
+
+@media (max-width: 700px) {
+  .fabric-page-header { align-items: stretch; flex-direction: column; gap: 14px; }
+  .fabric-page-header > .fui-box:last-child { width: 100%; justify-content: flex-start; flex-wrap: wrap; }
+  .fabric-page-title { font-size: 25px !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fabric-main .fui-card[data-interactive="true"],
+  .fabric-main .fui-paper[data-interactive="true"],
+  .fabric-main .fui-btn { transition: none; }
+}

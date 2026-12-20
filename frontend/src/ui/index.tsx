@@ -1,317 +1,81 @@
-import { createContext, createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, splitProps, useContext, type JSX } from "solid-js";
-import type { Theme as SuidTheme, Palette as SuidPalette } from "@suid/material/styles";
-import { uiStore } from "../stores/uiStore";
-import type { ThemeMode } from "../stores/uiStore";
+import { createContext, createEffect, createMemo, createSignal, For, Show, onCleanup, splitProps, useContext, type JSX } from "solid-js";
+import { Dynamic } from "solid-js/web";
+import { FabricSurface, type SxProps } from "./fabric-sx";
+import { Button, IconButton, Chip, Switch, LinearProgress, CircularProgress, Skeleton } from "./fabric-primitives";
+import { InputAdornment, InputBase, TextField } from "./fabric-fields";
+import { Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Tooltip, Snackbar } from "./fabric-overlays";
+import { Select, MenuItem } from "./fabric-select";
+import { uiStore, type ThemeMode } from "../stores/uiStore";
+import "./compat.css";
 
-export type Theme = SuidTheme;
-export type Palette = SuidPalette;
-export type ThemeOptions = Record<string, unknown>;
-export type SxProps<_T = unknown> = unknown;
+export type { SxProps };
+export { Button, IconButton, Chip, Switch, LinearProgress, CircularProgress, Skeleton, InputAdornment, InputBase, TextField, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Tooltip, Snackbar, Select, MenuItem };
 
-import Suid_Alert from "@suid/material/Alert";
-export const Alert = Suid_Alert as unknown as (props: any) => JSX.Element;
-import Suid_Avatar from "@suid/material/Avatar";
-export const Avatar = Suid_Avatar as unknown as (props: any) => JSX.Element;
-import Suid_Box from "@suid/material/Box";
-export const Box = Suid_Box as unknown as (props: any) => JSX.Element;
-import Suid_Button from "@suid/material/Button";
-export const Button = Suid_Button as unknown as (props: any) => JSX.Element;
-import Suid_Card from "@suid/material/Card";
-export const Card = ((props: any) => {
-  const [local, rest] = splitProps(props, ["component"]);
-  return <Suid_Card as={local.component} {...rest} />;
-}) as unknown as (props: any) => JSX.Element;
-import Suid_Chip from "@suid/material/Chip";
-export const Chip = Suid_Chip as unknown as (props: any) => JSX.Element;
-import Suid_CircularProgress from "@suid/material/CircularProgress";
-export const CircularProgress = Suid_CircularProgress as unknown as (props: any) => JSX.Element;
-export { default as CssBaseline } from "@suid/material/CssBaseline";
-export { default as Dialog } from "@suid/material/Dialog";
-export { default as DialogActions } from "@suid/material/DialogActions";
-export { default as DialogContent } from "@suid/material/DialogContent";
-export { default as DialogContentText } from "@suid/material/DialogContentText";
-export { default as DialogTitle } from "@suid/material/DialogTitle";
-import Suid_Divider from "@suid/material/Divider";
-export const Divider = Suid_Divider as unknown as (props: any) => JSX.Element;
-export { default as FormControl } from "@suid/material/FormControl";
-export { default as GlobalStyles } from "@suid/material/GlobalStyles";
-import Suid_IconButton from "@suid/material/IconButton";
-export const IconButton = Suid_IconButton as unknown as (props: any) => JSX.Element;
-export { default as InputAdornment } from "@suid/material/InputAdornment";
-export { default as InputBase } from "@suid/material/InputBase";
-import Suid_LinearProgress from "@suid/material/LinearProgress";
-export const LinearProgress = Suid_LinearProgress as unknown as (props: any) => JSX.Element;
-import Suid_List from "@suid/material/List";
-export const List = Suid_List as unknown as (props: any) => JSX.Element;
-import Suid_ListItemButton from "@suid/material/ListItemButton";
-export const ListItemButton = Suid_ListItemButton as unknown as (props: any) => JSX.Element;
-import Suid_ListItemIcon from "@suid/material/ListItemIcon";
-export const ListItemIcon = Suid_ListItemIcon as unknown as (props: any) => JSX.Element;
-export { default as Menu } from "@suid/material/Menu";
-export { default as MenuItem } from "@suid/material/MenuItem";
-import Suid_Paper from "@suid/material/Paper";
-export const Paper = ((props: any) => {
-  const [local, rest] = splitProps(props, ["component"]);
-  return <Suid_Paper as={local.component} {...rest} />;
-}) as unknown as (props: any) => JSX.Element;
-export { default as Select } from "@suid/material/Select";
-import Suid_Skeleton from "@suid/material/Skeleton";
-export const Skeleton = Suid_Skeleton as unknown as (props: any) => JSX.Element;
-import Suid_Stack from "@suid/material/Stack";
-export const Stack = Suid_Stack as unknown as (props: any) => JSX.Element;
-import Suid_Switch from "@suid/material/Switch";
-export const Switch = Suid_Switch as unknown as (props: any) => JSX.Element;
-export { default as TextField } from "@suid/material/TextField";
-import Suid_ToggleButton from "@suid/material/ToggleButton";
-export const ToggleButton = Suid_ToggleButton as unknown as (props: any) => JSX.Element;
-import Suid_ToggleButtonGroup from "@suid/material/ToggleButtonGroup";
-export const ToggleButtonGroup = Suid_ToggleButtonGroup as unknown as (props: any) => JSX.Element;
-import Suid_Typography from "@suid/material/Typography";
-export const Typography = Suid_Typography as unknown as (props: any) => JSX.Element;
-export { createTheme, ThemeProvider, styled, alpha, useTheme } from "@suid/material/styles";
+const cx = (...names: unknown[]) => names.filter(Boolean).join(" ");
+const styleWithSx = (sx: any) => sx;
+const colorVars: Record<string, string> = { "text.primary": "var(--fabric-text)", "text.secondary": "var(--fabric-text-mid)", "text.disabled": "var(--fabric-text-dim)", "error.main": "var(--fabric-danger)", "success.main": "var(--fabric-success)", "warning.main": "var(--fabric-warning, #f5b942)", "info.main": "var(--fabric-info, #74b9ff)" };
+const resolveResponsive = (value: any): any => { if (!value || typeof value !== "object" || Array.isArray(value)) return value; const width = typeof window === "undefined" ? 1280 : window.innerWidth; return value.xl ?? (width >= 1200 ? value.lg : undefined) ?? (width >= 900 ? value.md : undefined) ?? (width >= 600 ? value.sm : undefined) ?? value.xs ?? value.default; };
 
-/* ---------- Local replacements for components SUID does not ship ---------- */
+export function Box(props: any): JSX.Element { const [p, rest] = splitProps(props, ["component", "class", "className", "sx"]); return <FabricSurface {...rest} as={p.component ?? "div"} class={cx("fui-box", p.class, p.className)} sx={styleWithSx(p.sx)} />; }
+export function Card(props: any): JSX.Element { return <FabricSurface {...props} as={props.component ?? "section"} data-interactive={props.onClick ? "true" : undefined} class={cx("fui-card", props.class, props.className)} sx={styleWithSx(props.sx)} />; }
+export function Paper(props: any): JSX.Element { return <FabricSurface {...props} as={props.component ?? "div"} data-interactive={props.onClick ? "true" : undefined} class={cx("fui-paper", props.class, props.className)} sx={styleWithSx(props.sx)} />; }
+export function Divider(props: any): JSX.Element { const [p, rest] = splitProps(props, ["class", "className", "sx"]); return <FabricSurface {...rest} as="hr" class={cx("fui-divider", p.class, p.className)} sx={p.sx} />; }
+export function FormControl(props: any): JSX.Element { const [p, rest] = splitProps(props, ["children", "class", "className", "sx", "fullWidth", "error", "variant", "size"]); return <FabricSurface {...rest} class={cx("fui-field", p.fullWidth && "fabric-input-full-width", p.class, p.className)} sx={p.sx}>{p.children}</FabricSurface>; }
+export function Alert(props: any): JSX.Element { const [p, rest] = splitProps(props, ["children", "severity", "icon", "action", "class", "className", "sx"]); return <FabricSurface {...rest} role="alert" class={cx("fui-alert", `fui-alert--${p.severity ?? "info"}`, p.class, p.className)} sx={p.sx}><Show when={p.icon}><span class="fui-alert__icon">{p.icon}</span></Show><span class="fui-alert__content">{p.children}</span><Show when={p.action}><span class="fui-alert__action">{p.action}</span></Show></FabricSurface>; }
+export function List(props: any): JSX.Element { const [p, rest] = splitProps(props, ["children", "class", "className", "sx", "dense"]); return <FabricSurface {...rest} as="ul" class={cx("fui-list", p.dense && "fui-list--dense", p.class, p.className)} sx={p.sx}>{p.children}</FabricSurface>; }
+export function ListItemButton(props: any): JSX.Element { const [p, rest] = splitProps(props, ["children", "class", "className", "sx", "selected", "component"]); return <FabricSurface {...rest} as={p.component ?? "button"} type={p.component ? undefined : "button"} class={cx("fui-list-item", p.selected && "is-selected", p.class, p.className)} sx={p.sx}>{p.children}</FabricSurface>; }
+export function ListItemIcon(props: any): JSX.Element { const [p, rest] = splitProps(props, ["children", "class", "className", "sx"]); return <FabricSurface {...rest} as="span" class={cx("fui-list-icon", p.class, p.className)} sx={p.sx}>{p.children}</FabricSurface>; }
+export function Stack(props: any): JSX.Element { const [p, rest] = splitProps(props, ["children", "direction", "spacing", "class", "className", "sx", "style"]); const direction = () => resolveResponsive(p.direction) ?? "column"; const gap = () => { const value = resolveResponsive(p.spacing); return typeof value === "number" ? `${value * 8}px` : value; }; return <FabricSurface {...rest} class={cx("fui-stack", `fui-stack--${direction()}`, p.class, p.className)} style={{ gap: gap(), ...(p.style ?? {}) }} sx={p.sx}>{p.children}</FabricSurface>; }
 
-export function Tooltip(props: {
-  title?: JSX.Element | string;
-  children?: JSX.Element;
-  [key: string]: unknown;
-}): JSX.Element {
-  return (
-    <span class="ui-tooltip" title={typeof props.title === "string" ? props.title : undefined} style={{ display: "inline-flex", "align-items": "center" }}>
-      {props.children}
-    </span>
-  );
+export function Typography(props: any): JSX.Element {
+  const variantTag: Record<string, string> = { h1:"h1", h2:"h2", h3:"h3", h4:"h4", h5:"h5", h6:"h6", body1:"p", body2:"p", subtitle1:"p", subtitle2:"p", caption:"span", overline:"span" };
+  const tag = () => props.component ?? variantTag[props.variant ?? "body1"] ?? "span";
+  const [p, rest] = splitProps(props, ["children", "component", "variant", "class", "className", "sx", "noWrap", "color"]);
+  return <FabricSurface {...rest} as={tag()} class={cx("fui-typography", `fui-typography--${p.variant ?? "body1"}`, p.noWrap && "fui-nowrap", p.class, p.className)} sx={p.sx} style={{ color: colorVars[p.color] ?? p.color, ...(p.noWrap ? { "white-space": "nowrap", overflow: "hidden", "text-overflow": "ellipsis" } : {}) }}>{p.children}</FabricSurface>;
 }
 
-export function Slider(props: {
-  id?: string;
-  value?: number;
-  onChange?: (event: Event, value: number) => void;
-  min?: number;
-  max?: number;
-  step?: number;
-  marks?: unknown;
-  valueLabelDisplay?: string;
-  disabled?: boolean;
-  sx?: unknown;
-  [key: string]: unknown;
-}): JSX.Element {
-  return (
-    <input
-      type="range"
-      id={props.id}
-      value={props.value ?? 0}
-      min={props.min ?? 0}
-      max={props.max ?? 100}
-      step={props.step ?? 1}
-      disabled={props.disabled}
-      style={{ flex: 1, width: "100%", "accent-color": "var(--mui-palette-primary-main, #315b9a)" }}
-      onInput={(e) => props.onChange?.(e, Number(e.currentTarget.value))}
-    />
-  );
-}
+export function Avatar(props: any): JSX.Element { return <span {...props} class={cx("fui-avatar", props.class, props.className)}>{props.children ?? props.alt?.slice(0, 1)}</span>; }
 
-export function Snackbar(props: {
-  open?: boolean;
-  message?: JSX.Element | string;
-  children?: JSX.Element;
-  autoHideDuration?: number;
-  onClose?: (event?: Event, reason?: string) => void;
-  anchorOrigin?: unknown;
-  sx?: unknown;
-}): JSX.Element {
-  onMount(() => {
-    if (props.autoHideDuration && props.open) {
-      const t = window.setTimeout(() => props.onClose?.(), props.autoHideDuration);
-      onCleanup(() => window.clearTimeout(t));
-    }
-  });
-  return (
-    <Show when={props.open}>
-      <div class="ui-snackbar" role="status" style={{ position: "fixed", "z-index": "1400", left: "50%", transform: "translateX(-50%)", bottom: "24px", padding: "10px 18px", "border-radius": "8px", background: "#323232", color: "#fff", "box-shadow": "0 4px 16px rgba(0,0,0,.3)" }}>
-        {props.children ?? props.message}
-      </div>
-    </Show>
-  );
+export function Menu(props: any): JSX.Element {
+  const [p, rest] = splitProps(props, ["children", "open", "onClose", "anchorEl", "class", "className", "sx"]);
+  const closeOnOutside = (event: MouseEvent) => { const target = event.target as Node; if (!(target instanceof HTMLElement) || !target.closest(".fui-menu")) p.onClose?.(event, "backdropClick"); };
+  createEffect(() => { if (!p.open || typeof document === "undefined") return; document.addEventListener("mousedown", closeOnOutside); onCleanup(() => document.removeEventListener("mousedown", closeOnOutside)); });
+  return <Show when={p.open}><FabricSurface {...rest} as="div" role="menu" class={cx("fui-menu", p.class, p.className)} style={menuPosition(p.anchorEl)} sx={p.sx}>{p.children}</FabricSurface></Show>;
 }
+function menuPosition(anchor: any): Record<string, string> { const el = typeof anchor === "function" ? anchor() : anchor; if (!(el instanceof HTMLElement)) return {}; const r = el.getBoundingClientRect(); return { position: "fixed", top: `${r.bottom + 4}px`, left: `${r.left}px`, "z-index": "1600" }; }
 
-interface TabsContextValue {
-  selected: () => unknown;
-  select: (value: unknown) => void;
-}
-const TabsContext = createContext<TabsContextValue>();
+const ToggleGroupContext = createContext<any>();
+export function ToggleButtonGroup(props: any): JSX.Element { return <ToggleGroupContext.Provider value={props}><div class={cx("fui-toggle-group", props.class, props.className)} role="group">{props.children}</div></ToggleGroupContext.Provider>; }
+export function ToggleButton(props: any): JSX.Element { const group = useContext(ToggleGroupContext); const selected = () => group?.value === props.value || (Array.isArray(group?.value) && group.value.includes(props.value)); return <button {...props} type="button" aria-pressed={selected()} class={cx("fui-toggle", selected() && "is-selected", props.class, props.className)} onClick={(e) => { if (props.disabled) return; const next = group?.exclusive === false && Array.isArray(group.value) ? (selected() ? group.value.filter((v: any) => v !== props.value) : [...group.value, props.value]) : props.value; group?.onChange?.(e, next); props.onClick?.(e); }}>{props.children}</button>; }
 
-export function Tabs(props: {
-  value?: unknown;
-  onChange?: (event: unknown, value: unknown) => void;
-  children?: JSX.Element;
-  sx?: unknown;
-  centered?: boolean;
-  variant?: string;
-}): JSX.Element {
-  const ctx: TabsContextValue = {
-    selected: () => props.value,
-    select: (value) => props.onChange?.({}, value),
-  };
-  return (
-    <TabsContext.Provider value={ctx}>
-      <div role="tablist" class="ui-tabs" style={{ display: "flex", gap: "4px", "border-bottom": "1px solid var(--mui-palette-divider, #ddd)", "justify-content": props.centered ? "center" : "flex-start" }}>
-        {props.children}
-      </div>
-    </TabsContext.Provider>
-  );
-}
+export function Slider(props: { value?: number; defaultValue?: number; onChange?: (event: Event, value: number) => void; min?: number; max?: number; step?: number; [key: string]: any }): JSX.Element { const [p, rest] = splitProps(props, ["value", "defaultValue", "onChange", "min", "max", "step", "sx", "class", "className", "marks", "valueLabelDisplay"]); return <div class="fui-slider-wrap" style={styleWithSx(p.sx)}><input {...rest} type="range" min={p.min} max={p.max} step={p.step} value={p.value ?? p.defaultValue} class={cx("fui-slider", p.class, p.className)} onInput={(e) => p.onChange?.(e, Number(e.currentTarget.value))} onChange={(e) => p.onChange?.(e, Number(e.currentTarget.value))} /><Show when={Array.isArray(p.marks)}><div class="fui-slider-marks"><For each={p.marks}>{(mark: any) => <span>{typeof mark === "object" ? mark.label ?? mark.value : mark}</span>}</For></div></Show></div>; }
 
-export function Tab(props: {
-  value?: unknown;
-  label?: JSX.Element | string;
-  icon?: JSX.Element;
-  iconPosition?: string;
-  disabled?: boolean;
-  sx?: unknown;
-  [key: string]: unknown;
-}): JSX.Element {
-  const ctx = useContext(TabsContext);
-  const selected = () => ctx?.selected() === props.value;
-  return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={selected()}
-      disabled={props.disabled}
-      onClick={() => ctx?.select(props.value)}
-      style={{
-        display: "inline-flex", "align-items": "center", gap: "6px", border: "none", cursor: "pointer",
-        padding: "8px 14px", background: "transparent", color: selected() ? "var(--mui-palette-primary-main, #315b9a)" : "inherit",
-        "border-bottom": selected() ? "2px solid var(--mui-palette-primary-main, #315b9a)" : "2px solid transparent",
-        "font-family": "inherit", "font-size": "0.875rem", "font-weight": selected() ? "600" : "400",
-      }}
-    >
-      {props.icon}
-      {props.label}
-    </button>
-  );
-}
+const TabsContext = createContext<any>();
+export function Tabs(props: { value?: any; defaultValue?: any; onChange?: (event: Event, value: any) => void; [key: string]: any }): JSX.Element { const [p, rest] = splitProps(props, ["value", "defaultValue", "onChange", "children", "class", "className", "sx"]); const [value, setValue] = createSignal(p.value ?? p.defaultValue ?? 0); createEffect(() => { if (p.value !== undefined) setValue(p.value); }); return <TabsContext.Provider value={{ value, setValue, onChange: p.onChange }}><FabricSurface {...rest} role="tablist" class={cx("fui-tabs", p.class, p.className)} sx={p.sx}>{p.children}</FabricSurface></TabsContext.Provider>; }
+export function Tab(props: any): JSX.Element { const tabs = useContext(TabsContext); const [p, rest] = splitProps(props, ["children", "label", "icon", "iconPosition", "value", "index", "class", "className", "onClick"]); const selected = () => tabs?.value() === (p.value ?? p.index ?? 0); return <button {...rest} type="button" role="tab" aria-selected={selected()} class={cx("fui-tab", selected() && "is-selected", p.class, p.className)} onClick={(e) => { const v = p.value ?? p.index ?? 0; tabs?.setValue(v); tabs?.onChange?.(e, v); p.onClick?.(e); }}>{p.icon}{p.label ?? p.children}</button>; }
 
-export function Accordion(props: {
-  children?: JSX.Element;
-  defaultExpanded?: boolean;
-  elevation?: number;
-  sx?: unknown;
-  [key: string]: unknown;
-}): JSX.Element {
-  return (
-    <details class="ui-accordion" open={props.defaultExpanded} style={{ border: "1px solid var(--mui-palette-divider, #ddd)", "border-radius": "8px" }}>
-      {props.children}
-    </details>
-  );
-}
+export function Accordion(props: any): JSX.Element { const [p, rest] = splitProps(props, ["children", "class", "className", "sx", "defaultExpanded", "expanded", "elevation"]); return <FabricSurface {...rest} as="details" class={cx("fui-accordion", p.class, p.className)} open={p.defaultExpanded ?? p.expanded} sx={p.sx}>{p.children}</FabricSurface>; }
+export function AccordionSummary(props: any): JSX.Element { const [p, rest] = splitProps(props, ["children", "class", "className", "sx", "expandIcon"]); return <FabricSurface {...rest} as="summary" class={cx("fui-accordion-summary", p.class, p.className)} sx={p.sx}><span>{p.children}</span><Show when={p.expandIcon}><span aria-hidden="true">{p.expandIcon}</span></Show></FabricSurface>; }
+export function AccordionDetails(props: any): JSX.Element { const [p, rest] = splitProps(props, ["children", "class", "className", "sx"]); return <FabricSurface {...rest} as="div" class={cx("fui-accordion-details", p.class, p.className)} sx={p.sx}>{p.children}</FabricSurface>; }
 
-export function AccordionSummary(props: {
-  children?: JSX.Element;
-  expandIcon?: JSX.Element;
-  sx?: unknown;
-  [key: string]: unknown;
-}): JSX.Element {
-  return (
-    <summary class="ui-accordion-summary" style={{ cursor: "pointer", padding: "10px 16px", "list-style": "none", display: "flex", "align-items": "center", "justify-content": "space-between" }}>
-      <span>{props.children}</span>
-      <span>{props.expandIcon}</span>
-    </summary>
-  );
+export function Autocomplete<T = any>(props: { options?: T[]; getOptionLabel?: (option: T) => string; onChange?: (value: T | null) => void; onInput?: (event: InputEvent) => void; filterOptions?: (options: T[], state: { inputValue: string }) => T[]; [key: string]: any }): JSX.Element {
+  const getLabel = (option: T) => String(props.getOptionLabel?.(option) ?? option ?? "");
+  const [query, setQuery] = createSignal(props.value ? getLabel(props.value) : "");
+  createEffect(() => { if (props.value != null) setQuery(getLabel(props.value)); });
+  const options = () => { const source = props.options ?? []; return props.filterOptions ? props.filterOptions(source, { inputValue: query() }) : source.filter((option) => getLabel(option).toLowerCase().includes(query().toLowerCase())); };
+  const label = () => props.renderInput ? undefined : props.label;
+  const choose = (option: T | null) => { props.onChange?.(option); if (option != null) setQuery(getLabel(option)); };
+  return <div class="fui-autocomplete"><input id={props.id} aria-label={label()} role="combobox" aria-expanded={Boolean(query() && options().length)} value={query()} placeholder={props.placeholder} disabled={props.disabled} onFocus={() => setQuery(query())} onInput={(e) => { setQuery(e.currentTarget.value); props.onInput?.(e); }} onKeyDown={(e) => { if (e.key === "Enter") choose(options()[0] ?? null); }} /> <Show when={query() && options().length}><div role="listbox" class="fui-autocomplete-list"><For each={options()}>{option => <button type="button" role="option" onClick={() => choose(option)}>{getLabel(option)}</button>}</For></div></Show></div>;
 }
+export function createFilterOptions<T = any>(config?: { limit?: number }): (options: T[], state: { inputValue: string }) => T[] { return (options, state) => options.filter((option: any) => { const label = String(option?.id ?? option?.label ?? option?.title ?? option?.name ?? option); return label.toLowerCase().includes(state.inputValue.toLowerCase()); }).slice(0, config?.limit); }
 
-export function AccordionDetails(props: {
-  children?: JSX.Element;
-  sx?: unknown;
-  [key: string]: unknown;
-}): JSX.Element {
-  return <div class="ui-accordion-details" style={{ padding: "8px 16px 16px" }}>{props.children}</div>;
-}
-
-export function createFilterOptions<T>(config: { limit?: number; ignoreCase?: boolean; trim?: boolean } = {}) {
-  return (options: readonly T[], params: { inputValue: string }): T[] => {
-    const input = (params.inputValue ?? "").trim().toLowerCase();
-    const labelOf = (o: T): string => {
-      if (o !== null && typeof o === "object") {
-        const rec = o as Record<string, unknown>;
-        return String(rec.label ?? rec.name ?? rec.id ?? rec.title ?? "");
-      }
-      return String(o);
-    };
-    const list = (options as T[]).filter((o) => labelOf(o).toLowerCase().includes(input));
-    return config.limit ? list.slice(0, config.limit) : list;
-  };
-}
-
-export function Autocomplete<T>(props: {
-  id?: string;
-  label?: string;
-  placeholder?: string;
-  options?: readonly T[];
-  value?: T | null;
-  onChange?: (value: T | null) => void;
-  getOptionLabel?: (option: T) => string;
-  filterOptions?: (options: readonly T[], params: { inputValue: string }) => T[];
-  disabled?: boolean;
-  renderInput?: unknown;
-  renderOption?: unknown;
-  slotProps?: unknown;
-  sx?: unknown;
-  [key: string]: unknown;
-}): JSX.Element {
-  const [open, setOpen] = createSignal(false);
-  const [inputValue, setInputValue] = createSignal("");
-  const labelOf = (o: T): string => (props.getOptionLabel ? props.getOptionLabel(o) : String(o));
-  createEffect(() => {
-    const v = props.value;
-    setInputValue(v === null || v === undefined ? "" : labelOf(v));
-  });
-  const shown = createMemo<T[]>(() => {
-    const opts = props.options ?? [];
-    const iv = inputValue();
-    if (props.filterOptions) return props.filterOptions(opts, { inputValue: iv });
-    if (!iv) return opts as T[];
-    return (opts as T[]).filter((o) => labelOf(o).toLowerCase().includes(iv.toLowerCase()));
-  });
-  return (
-    <div class="ui-autocomplete" style={{ position: "relative" }}>
-      <input
-        id={props.id}
-        type="text"
-        role="combobox"
-        aria-autocomplete="list"
-        aria-expanded={open()}
-        disabled={props.disabled}
-        placeholder={props.placeholder}
-        value={inputValue()}
-        style={{ width: "100%", padding: "8px 10px", "box-sizing": "border-box", "font-family": "inherit", "font-size": "0.9375rem", border: "1px solid var(--mui-palette-divider, #ccc)", "border-radius": "6px" }}
-        onInput={(e) => { setInputValue(e.currentTarget.value); setOpen(true); }}
-        onFocus={() => setOpen(true)}
-        onBlur={() => window.setTimeout(() => setOpen(false), 150)}
-      />
-      <Show when={open() && !props.disabled}>
-        <ul role="listbox" style={{ position: "absolute", top: "100%", left: 0, right: 0, "z-index": "1300", margin: "2px 0 0", padding: "4px", "max-height": "320px", "overflow-y": "auto", "list-style": "none", background: "var(--mui-palette-background-paper, #fff)", border: "1px solid var(--mui-palette-divider, #ddd)", "border-radius": "6px", "box-shadow": "0 4px 16px rgba(0,0,0,.18)" }}>
-          <For each={shown()}>
-            {(o) => (
-              <li role="option" style={{ padding: "8px 10px", cursor: "pointer", "border-radius": "4px" }} onMouseDown={(e) => e.preventDefault()} onClick={() => { props.onChange?.(o); setOpen(false); }}>
-                {labelOf(o)}
-              </li>
-            )}
-          </For>
-          <Show when={shown().length === 0}>
-            <li style={{ padding: "8px 10px", color: "var(--mui-palette-text-secondary, #888)" }}>无匹配项</li>
-          </Show>
-        </ul>
-      </Show>
-    </div>
-  );
-}
-
-export function useColorScheme() {
-  return {
-    mode: () => uiStore((s) => s.mode)(),
-    setMode: (m: ThemeMode) => uiStore((s) => s.setMode)(m),
-  };
-}
+export type Theme = { palette?: Record<string, any> };
+export const createTheme = (theme: Theme): Theme => theme;
+export const styled = (Component: any) => (styles: any) => (props: any) => <Component {...props} sx={[props.sx, typeof styles === "function" ? styles(props) : styles]} />;
+export const alpha = (color: string, opacity: number) => `color-mix(in srgb, ${color} ${opacity * 100}%, transparent)`;
+export function useTheme(): Theme { return {}; }
+export function useColorScheme() { return { mode: () => uiStore((s) => s.mode)(), setMode: (m: ThemeMode) => uiStore((s) => s.setMode)(m) }; }
+export const CssBaseline = (props: any) => <>{props.children}</>;
+export const GlobalStyles = (props: any) => <>{props.children}</>;
+export const ThemeProvider = (props: any) => <>{props.children}</>;
+export type { JSX };

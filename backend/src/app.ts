@@ -7,6 +7,13 @@ import WebSocket from "ws";
 import { AppContainer } from "./container.js";
 import { AppError } from "./errors/index.js";
 import type { ApiEnvelope, ApiErrorEnvelope } from "./api/respond.js";
+import {
+  API_TOKEN_HEADER,
+  extractApiToken,
+  loadOrCreateApiToken,
+  sanitizeUrlForLog,
+  verifyApiToken,
+} from "./services/api-token.js";
 
 import { healthRoutes } from "./api/routes/health.js";
 import { authRoutes } from "./api/routes/auth.js";
@@ -27,6 +34,22 @@ declare module "fastify" {
   }
 }
 
+/**
+ * Extracts the path portion of a request target, accepting origin-form
+ * ("/api/x"), absolute-form ("http://host/api/x") and stripping the query.
+ */
+function extractRequestPath(rawUrl: string): string {
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(rawUrl)) {
+    try {
+      return new URL(rawUrl).pathname;
+    } catch {
+      return rawUrl;
+    }
+  }
+  const queryIndex = rawUrl.indexOf("?");
+  return queryIndex >= 0 ? rawUrl.slice(0, queryIndex) : rawUrl;
+}
+
 export async function buildApp(c: AppContainer): Promise<FastifyInstance> {
   const app = Fastify({
     logger: false,
@@ -39,14 +62,23 @@ export async function buildApp(c: AppContainer): Promise<FastifyInstance> {
     .map((s) => s.trim())
     .filter(Boolean);
 
-  void app.register(cors, {
+  // Local API auth token: LAUNCHER_API_TOKEN env override or the persisted
+  // <dataDir>/.api-token file (generated on first start). Never logged here.
+  const apiToken = loadOrCreateApiToken(c.config).token;
+
+  // MUST be awaited: the CORS hook must be registered before the auth hook so
+  // preflight OPTIONS requests are answered by @fastify/cors without a token.
+  await app.register(cors, {
     // Allow-list only: never reflect arbitrary Origins (blocks drive-by access
-    // to the local API from malicious web pages). "null" covers file:// pages
-    // from a packaged Electron renderer.
+    // to the local API from malicious web pages). "null" (file:// pages) is
+    // intentionally excluded; the packaged Electron shell reaches the API
+    // through its main-process bridge. Non-browser clients without an Origin
+    // header (curl, scripts) still pass.
     origin: (origin, cb) => {
       cb(null, !origin || allowedOrigins.includes(origin));
     },
     methods: ["GET", "POST", "PATCH", "PUT", "DELETE"],
+    allowedHeaders: ["Content-Type", "Authorization", API_TOKEN_HEADER],
   });
 
   // MUST be awaited so its `onRoute` hook is active before `/ws` is registered,
@@ -62,12 +94,62 @@ export async function buildApp(c: AppContainer): Promise<FastifyInstance> {
     limits: { fileSize: 512 * 1024 * 1024, files: 1 },
   });
 
+  // ---- Local API authentication
+  // Every /api/** route and the /ws handshake must present the per-install API
+  // token (Authorization: Bearer, x-launcher-token header, or ?token= for the
+  // WebSocket upgrade). Exemptions: the unauthenticated health probe used by
+  // run.ps1 (GET /api/v1/health) and CORS preflight OPTIONS requests, which
+  // browsers send without credentials. Rejection uses the standard error
+  // envelope; tokens are never written to logs.
+  app.addHook("onRequest", async (req, reply) => {
+    const method = req.method.toUpperCase();
+    if (method === "OPTIONS") return;
+
+    const rawUrl = req.raw.url ?? req.url;
+    const requestPath = extractRequestPath(rawUrl);
+    // Fastify/find-my-way percent-decodes path segments before matching routes,
+    // so "/%61pi/v1/settings" reaches the same handler as "/api/v1/settings".
+    // Also handles absolute-form request targets ("http://host/api/...").
+    let pathname = requestPath;
+    try {
+      pathname = decodeURIComponent(requestPath);
+    } catch {
+      /* malformed escape: keep raw path (no matching route can be reached) */
+    }
+    const matchedRoute = req.routeOptions?.url ?? "";
+    const isApi =
+      pathname === "/api" ||
+      pathname.startsWith("/api/") ||
+      matchedRoute === "/api" ||
+      matchedRoute.startsWith("/api/");
+    const isWs = pathname === "/ws" || matchedRoute === "/ws";
+    if (!isApi && !isWs) return;
+    // Exact health probe only; encoded/absolute variants normalize to the same pathname.
+    if (method === "GET" && (pathname === "/api/v1/health" || matchedRoute === "/api/v1/health")) return;
+
+    const candidate = extractApiToken(
+      req.headers as Record<string, string | string[] | undefined>,
+      rawUrl,
+      isWs,
+    );
+    if (!verifyApiToken(apiToken, candidate)) {
+      c.logger.warn(
+        { method, url: sanitizeUrlForLog(rawUrl) },
+        "rejected unauthenticated API request",
+      );
+      return reply.code(401).send({
+        success: false,
+        error: { code: "UNAUTHORIZED", message: "Missing or invalid API token" },
+      } satisfies ApiErrorEnvelope);
+    }
+  });
+
   // ---- WebSocket gateway
   app.get("/ws", { websocket: true }, (socket: WebSocket, req) => {
     try {
       c.ws.register(socket);
     } catch (err) {
-      c.logger.error({ err, url: req.url }, "websocket handler error");
+      c.logger.error({ err, url: sanitizeUrlForLog(req.url) }, "websocket handler error");
       throw err;
     }
   });
@@ -114,7 +196,7 @@ export async function buildApp(c: AppContainer): Promise<FastifyInstance> {
       } satisfies ApiErrorEnvelope);
     }
 
-    c.logger.error({ err: error, url: req.url }, "unhandled request error");
+    c.logger.error({ err: error, url: sanitizeUrlForLog(req.url) }, "unhandled request error");
     return reply.code(500).send({
       success: false,
       error: {

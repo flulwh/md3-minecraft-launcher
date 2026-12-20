@@ -45,6 +45,7 @@ import { launchStore } from "../stores/launchStore";
 import { logStore } from "../stores/logStore";
 import { repairStore } from "../stores/repairStore";
 import { toast } from "../stores/toastStore";
+import { describeDeleteError } from "../lib/deleteErrors";
 
 type DetailTab = "overview" | "mods" | "resourcepacks" | "log" | "settings";
 
@@ -61,7 +62,6 @@ export function InstanceDetailPage() {
   const navigate = useNavigate();
   const instance = useInstance(id);
   const [tab, setTab] = createSignal<DetailTab>(parseDetailTab(searchParams.tab));
-  const [confirmDelete, setConfirmDelete] = createSignal(false);
 
   // Filter the WS event stream to this instance while the detail page is open.
   createEffect(() => {
@@ -79,7 +79,6 @@ export function InstanceDetailPage() {
     if (el) el.scrollIntoView({ behavior: "smooth" });
   });
 
-  const deleteInstance = useDeleteInstance();
   const phase = launchStore((s) => (id() ? (s.byInstance[id()!]?.phase ?? "idle") : "idle"));
   const runningLike = createMemo(() =>
     ["running", "launching", "preparing", "downloading"].includes(phase()),
@@ -105,7 +104,7 @@ export function InstanceDetailPage() {
         }
       >
         {(inst) => (
-          <Box sx={{ p: 3, maxWidth: 1000, mx: "auto" }}>
+          <Box class="fabric-page fabric-page--instance-detail" sx={{ p: 3, maxWidth: 1000, mx: "auto" }}>
             <Button
               component={A}
               href="/instances"
@@ -230,23 +229,6 @@ export function InstanceDetailPage() {
               </Show>
             </Show>
 
-            <ConfirmDialog
-              open={confirmDelete()}
-              onClose={() => setConfirmDelete(false)}
-              title={`删除实例「${inst().name}」？`}
-              danger
-              confirmText="删除"
-              loading={deleteInstance.isPending}
-              message="将同时删除该实例的本地游戏文件（含存档与配置），此操作不可恢复。"
-              onConfirm={() =>
-                deleteInstance.mutate(inst().id, {
-                  onSuccess: () => {
-                    logStore.getState().remove(inst().id);
-                    navigate("/instances");
-                  },
-                })
-              }
-            />
           </Box>
         )}
       </Show>
@@ -854,7 +836,7 @@ function SettingsForm(props: SettingsFormProps) {
             删除此实例
           </Typography>
           <Typography variant="caption" sx={{ color: "text.secondary" }}>
-            仅从启动器移除，不会删除磁盘上的存档与文件
+            将永久删除本地游戏文件（含存档、配置、Mod 与资源包），此操作无法撤销
           </Typography>
         </Box>
         <Button variant="outlined" color="error" onClick={() => setConfirmDelete(true)}>
@@ -906,13 +888,14 @@ function SettingsForm(props: SettingsFormProps) {
         danger
         confirmText="删除"
         loading={deleteInstance.isPending}
-        message="将同时删除该实例的本地游戏文件（含存档与配置），此操作不可恢复。"
+        message="将永久删除该实例的本地游戏文件（含存档、配置、Mod 与资源包），此操作无法撤销。"
         onConfirm={() =>
           deleteInstance.mutate(props.inst.id, {
             onSuccess: () => {
               logStore.getState().remove(props.inst.id);
               props.onDeleted();
             },
+            onError: (err) => toast.error(describeDeleteError(err)),
           })
         }
       />

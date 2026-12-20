@@ -1,4 +1,4 @@
-import { API_BASE } from "../api/http";
+import { API_BASE, resolveApiToken } from "../api/http";
 import type { EventEnvelope, DownloadProgressData, MinecraftLogData, RepairProgressData } from "../api/types";
 import { wsStore } from "../stores/wsStore";
 
@@ -17,46 +17,69 @@ class WsClient {
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private pingTimer: ReturnType<typeof setInterval> | null = null;
   private stopped = false;
+  private connecting = false;
   private subscribedInstanceId: string | null = null;
 
   connect(): void {
-    if (this.stopped || this.ws !== null) return;
-    const url = new URL(API_BASE || window.location.origin);
-    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-    url.pathname = `${url.pathname.replace(/\/$/, "")}/ws`;
-    let socket: WebSocket;
-    try {
-      socket = new WebSocket(url.toString());
-    } catch {
-      this.scheduleReconnect();
-      return;
-    }
-    this.ws = socket;
+    if (this.stopped || this.ws !== null || this.connecting) return;
+    this.connecting = true;
+    void this.open();
+  }
 
-    socket.onopen = () => {
-      this.attempts = 0;
-      wsStore.getState().setConnected(true);
-      this.startPing();
-      // Re-assert the subscription after a reconnect: the server resets per-socket state.
-      if (this.subscribedInstanceId !== null) {
-        this.send({ type: "subscribe", instanceId: this.subscribedInstanceId });
+  private async open(): Promise<void> {
+    try {
+      const base = API_BASE || window.location.origin;
+      const url = new URL(base);
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      url.pathname = `${url.pathname.replace(/\/$/, "")}/ws`;
+
+      // Direct connections (packaged Electron, or an explicit VITE_API_BASE_URL)
+      // authenticate the WebSocket upgrade with ?token=. In Vite dev mode
+      // API_BASE is "" and the dev proxy injects x-launcher-token instead, so
+      // the token never appears in the page URL.
+      if (API_BASE) {
+        const token = await resolveApiToken();
+        if (this.stopped) return;
+        if (token !== null) url.searchParams.set("token", token);
       }
-    };
-    socket.onmessage = (ev: MessageEvent<string>) => {
+      if (this.stopped || this.ws !== null) return;
+
+      let socket: WebSocket;
       try {
-        const msg = JSON.parse(ev.data) as ServerMessage;
-        for (const handler of this.handlers) handler(msg);
+        socket = new WebSocket(url.toString());
       } catch {
-        /* ignore malformed frame */
+        this.scheduleReconnect();
+        return;
       }
-    };
-    socket.onclose = () => {
-      this.cleanupSocket();
-      this.scheduleReconnect();
-    };
-    socket.onerror = () => {
-      /* onclose follows */
-    };
+      this.ws = socket;
+
+      socket.onopen = () => {
+        this.attempts = 0;
+        wsStore.getState().setConnected(true);
+        this.startPing();
+        // Re-assert the subscription after a reconnect: the server resets per-socket state.
+        if (this.subscribedInstanceId !== null) {
+          this.send({ type: "subscribe", instanceId: this.subscribedInstanceId });
+        }
+      };
+      socket.onmessage = (ev: MessageEvent<string>) => {
+        try {
+          const msg = JSON.parse(ev.data) as ServerMessage;
+          for (const handler of this.handlers) handler(msg);
+        } catch {
+          /* ignore malformed frame */
+        }
+      };
+      socket.onclose = () => {
+        this.cleanupSocket();
+        this.scheduleReconnect();
+      };
+      socket.onerror = () => {
+        /* onclose follows */
+      };
+    } finally {
+      this.connecting = false;
+    }
   }
 
   disconnect(): void {

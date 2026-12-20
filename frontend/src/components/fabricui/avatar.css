@@ -1,0 +1,103 @@
+/*
+ * Avatar — a person, small. Shared by every page that shows people.
+ *
+ *   <span class="avatar avatar--md" data-name="Mira Chen">MC</span>         initials
+ *   <span class="avatar avatar--md" data-name="Mira Chen" data-weave></span> weave (avatar.js draws it)
+ *
+ * Sizes: --xs 24, --sm 32, --md 40 (default), --lg 56.
+ * A weave avatar is a 1-bit dither pattern made from the person's name (the
+ * same ordered dither as the cloth): unique to them, the same every time.
+ *
+ * Status: add <span class="avatar__status" data-status="online|away|busy|offline">
+ * inside. Group: wrap in .avatar-stack (it fans open on hover and focus).
+ * Speaking: wrap in .avatar-speaker; avatar.js turns the speaker to cloth.
+ */
+.avatar:where(.fui-avatar, .fui-avatar *) {
+  --s: 40px;
+  position: relative;
+  flex: none;
+  width: var(--s);
+  height: var(--s);
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--fabric-raised);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  color: var(--fabric-text-mid);
+  font-size: calc(var(--s) * 0.36);
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.01em;
+  user-select: none;
+}
+.avatar--xs:where(.fui-avatar, .fui-avatar *) { --s: 24px; font-size: 9.5px; }
+.avatar--sm:where(.fui-avatar, .fui-avatar *) { --s: 32px; }
+.avatar--md:where(.fui-avatar, .fui-avatar *) { --s: 40px; }
+.avatar--lg:where(.fui-avatar, .fui-avatar *) { --s: 56px; }
+.avatar[data-weave]:where(.fui-avatar, .fui-avatar *) { color: transparent !important; } /* the weave stands in for the initials, hovered or not */
+.avatar > .avatar__weave:where(.fui-avatar, .fui-avatar *) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+/* ---------- Status ---------- */
+.avatar__status:where(.fui-avatar, .fui-avatar *) {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: calc(var(--s) * 0.27);
+  height: calc(var(--s) * 0.27);
+  min-width: 7px;
+  min-height: 7px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--fabric-page);       /* cut out of the avatar */
+  background: var(--fabric-text-faint);
+  transition: background-color 200ms ease-out, transform 360ms var(--fabric-ease-pop);
+}
+.avatar__status[data-status="online"]:where(.fui-avatar, .fui-avatar *) { background: var(--fabric-success); }
+/* away and offline: filled, in two greys (solid, so the weave never shows through) */
+.avatar__status[data-status="away"]:where(.fui-avatar, .fui-avatar *) { background: var(--fabric-neutral); }
+.avatar__status[data-status="busy"]:where(.fui-avatar, .fui-avatar *) { background: var(--fabric-danger); }
+.avatar__status[data-status="offline"]:where(.fui-avatar, .fui-avatar *) { background: var(--fabric-line); }
+.avatar__status[data-pop]:where(.fui-avatar, .fui-avatar *) { transform: scale(1.35); transition-duration: 200ms, 90ms; }
+
+/* ---------- Group: overlapping, fans open on hover / focus ---------- */
+.avatar-stack:where(.fui-avatar, .fui-avatar *) { display: inline-flex; align-items: center; }
+.avatar-stack > .avatar:where(.fui-avatar, .fui-avatar *) {
+  --i: 0;
+  --step: calc(var(--s) * -0.28);         /* overlap when closed */
+  margin-left: var(--step);
+  box-shadow: 0 0 0 2px var(--fabric-page), inset 0 0 0 1px rgb(255 255 255 / 0.06);
+  transform: translateX(0);
+  transition: transform 460ms var(--fabric-ease-spring) calc(var(--i) * 28ms), color 150ms ease-out;
+}
+.avatar-stack > .avatar:first-child:where(.fui-avatar, .fui-avatar *) { margin-left: 0; }
+/* open: each one slides right by its place, so the gaps open evenly */
+.avatar-stack:hover > .avatar:where(.fui-avatar, .fui-avatar *),
+.avatar-stack:focus-within > .avatar:where(.fui-avatar, .fui-avatar *) { transform: translateX(calc(var(--i) * var(--s) * 0.36)); }
+.avatar-stack > .avatar:hover:where(.fui-avatar, .fui-avatar *),
+.avatar-stack > .avatar:focus-visible:where(.fui-avatar, .fui-avatar *) { color: var(--fabric-text); z-index: 1; }
+.avatar-stack > .avatar:focus-visible:where(.fui-avatar, .fui-avatar *) { outline: var(--fabric-focus); outline-offset: 2px; }
+.avatar--more:where(.fui-avatar, .fui-avatar *) { background: var(--fabric-surface); color: var(--fabric-text-dim); font-size: calc(var(--s) * 0.3); }
+
+/* ---------- Speaking: the avatar turns to cloth (avatar.js / cloth-drop.js) ---------- */
+.avatar-speaker:where(.fui-avatar, .fui-avatar *) { position: relative; display: inline-grid; }
+.avatar-speaker[data-cloth] > .avatar:where(.fui-avatar, .fui-avatar *) { opacity: 0; }   /* the cloth draws it while it moves */
+.avatar-speaker > .avatar-speaker__cloth:where(.fui-avatar, .fui-avatar *) { top: 0; clip-path: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .avatar__status:where(.fui-avatar, .fui-avatar *), .avatar-stack > .avatar:where(.fui-avatar, .fui-avatar *) { transition-duration: 0ms !important; transition-delay: 0ms !important; }
+}
+
+/* button avatars (as="button", so you can tab to them): clear only the button
+   defaults (from the Avatar and Tooltip pages' styles) */
+button.avatar:where(.fui-avatar, .fui-avatar *) { appearance: none; border: 0; padding: 0; font-family: inherit; cursor: pointer; }
+/* light: an avatar is a step deeper than the page's lightest grey, so it holds its round
+   shape on white (its white ring still cuts it from the one beside it in a stack) */
+[data-theme="light"] .avatar:where(.fui-avatar, .fui-avatar *) { background: var(--fabric-raised-hi); box-shadow: none; }
+[data-theme="light"] .avatar-stack > .avatar:where(.fui-avatar, .fui-avatar *) { box-shadow: 0 0 0 2px var(--fabric-page); }
+[data-theme="light"] .avatar-stack > .avatar--more:where(.fui-avatar, .fui-avatar *), [data-theme="light"] .avatar--more:where(.fui-avatar, .fui-avatar *) { background: var(--fabric-surface); box-shadow: 0 0 0 2px var(--fabric-page), var(--fabric-edge); }

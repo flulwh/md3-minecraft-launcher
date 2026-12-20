@@ -172,17 +172,27 @@ export function InstallProgressPanel(props: { instanceId: string }) {
 
             <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1 }}>
               <Show when={s().phase === "PAUSED"}>
-                <Button size="small" startIcon={<AppIcon name="play_arrow" size={16} />} onClick={() => control.mutate({ id: props.instanceId, action: "resume" })}>
+                <Button
+                  size="small"
+                  disabled={control.isPending}
+                  startIcon={<AppIcon name="play_arrow" size={16} />}
+                  onClick={() => control.mutate({ id: props.instanceId, action: "resume" })}
+                >
                   继续
                 </Button>
               </Show>
               <Show when={s().phase === "DOWNLOADING"}>
-                <Button size="small" startIcon={<AppIcon name="pause" size={16} />} onClick={() => control.mutate({ id: props.instanceId, action: "pause" })}>
+                <Button
+                  size="small"
+                  disabled={control.isPending}
+                  startIcon={<AppIcon name="pause" size={16} />}
+                  onClick={() => control.mutate({ id: props.instanceId, action: "pause" })}
+                >
                   暂停
                 </Button>
               </Show>
               <Show when={CANCELABLE_PHASES.includes(s().phase) && !INSTALL_TERMINAL_PHASES.includes(s().phase)}>
-                <Button size="small" color="error" startIcon={<AppIcon name="close" size={16} />} onClick={() => setConfirmCancel(true)}>
+                <Button size="small" color="error" disabled={control.isPending} startIcon={<AppIcon name="close" size={16} />} onClick={() => setConfirmCancel(true)}>
                   取消
                 </Button>
               </Show>
@@ -200,6 +210,7 @@ export function InstallProgressPanel(props: { instanceId: string }) {
                 <Button
                   color="error"
                   autofocus
+                  disabled={control.isPending}
                   onClick={() => {
                     setConfirmCancel(false);
                     control.mutate({ id: props.instanceId, action: "cancel" });

@@ -15,6 +15,12 @@ const api = {
   revealItem: (p: string): Promise<void> => ipcRenderer.invoke("shell:revealItem", p),
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke("shell:openExternal", url),
   writeText: (text: string): Promise<void> => ipcRenderer.invoke("clipboard:writeText", text),
+  /**
+   * Local API token for direct backend requests from the packaged renderer.
+   * Resolves to null outside Electron or when the backend has not created its
+   * token yet (the Vite dev proxy injects the token itself in dev mode).
+   */
+  getApiToken: (): Promise<string | null> => ipcRenderer.invoke("launcher:apiToken"),
 };
 
 contextBridge.exposeInMainWorld("launcher", api);

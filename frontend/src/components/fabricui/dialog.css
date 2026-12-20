@@ -1,0 +1,70 @@
+/*
+ * dialog.css — Dialog (dialog.js). Moved out of dialog.html.
+ */
+/*
+ * Dialog. A modal confirmation: the backdrop dims the frame and the panel
+ * pops in from the centre (cloth-drop.js pop(): a soft scale-up with a
+ * fabric ripple running round its edges only, settling flat). It leaves
+ * with a quick, quiet fade.
+ */
+
+
+/* ---------- Backdrop ---------- */
+.dlg-backdrop:where(.fui-dialog, .fui-dialog *) {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: var(--fabric-scrim);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 150ms ease-out, visibility 0s linear 150ms;
+}
+.dlg-backdrop[data-state="open"]:where(.fui-dialog, .fui-dialog *) {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 200ms ease-out, visibility 0s;
+}
+
+/* ---------- Dialog ---------- */
+.dlg:where(.fui-dialog, .fui-dialog *) {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 21;
+  width: 340px;
+  margin-left: -170px; /* vertical centring is set from its height in JS (whole px, no transforms, so text stays crisp) */
+}
+.dlg__body:where(.fui-dialog, .fui-dialog *) {
+  position: relative;
+  z-index: 1;
+  background: var(--fabric-card);
+  border-radius: var(--fabric-radius);
+  box-shadow: var(--fabric-edge);
+  overflow: hidden;
+  visibility: hidden;
+}
+.dlg[data-visible] .dlg__body:where(.fui-dialog, .fui-dialog *) { visibility: visible; }
+/* closed, the (invisible) dialog sits over the frame: let clicks through */
+.dlg:where(.fui-dialog, .fui-dialog *) { pointer-events: none; }
+.dlg[data-visible]:where(.fui-dialog, .fui-dialog *) { pointer-events: auto; }
+.dlg[data-cloth] .dlg__body:where(.fui-dialog, .fui-dialog *) { opacity: 0; }
+.dlg__cloth:where(.fui-dialog, .fui-dialog *) { top: 0; clip-path: none; } /* the edge ripple may lift a hair past any side */
+.dlg__inner:where(.fui-dialog, .fui-dialog *) { padding: 16px; will-change: transform, opacity; }
+
+.dlg__title:where(.fui-dialog, .fui-dialog *) { margin: 0; font-size: 15px; font-weight: 500; line-height: 20px; color: var(--fabric-text); }
+.dlg__desc:where(.fui-dialog, .fui-dialog *) { margin: 6px 0 0; font-size: 13px; line-height: 1.55; color: var(--fabric-text-mid); }
+.dlg__desc b:where(.fui-dialog, .fui-dialog *) { font-weight: 500; color: var(--fabric-text); }
+.dlg__actions:where(.fui-dialog, .fui-dialog *) { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+
+/* ---------- Caption ---------- */
+.dlg-log:where(.fui-dialog, .fui-dialog *) {
+  position: absolute;
+  left: 0; right: 0; bottom: 28px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--fabric-text-dim);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dlg-backdrop:where(.fui-dialog, .fui-dialog *), .dlg-backdrop[data-state="open"]:where(.fui-dialog, .fui-dialog *) { transition-duration: 0ms !important; }
+}

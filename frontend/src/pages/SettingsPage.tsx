@@ -78,7 +78,7 @@ export function SettingsPage() {
   };
 
   return (
-    <Box sx={{ p: 3, maxWidth: 1080, mx: "auto", pb: dirty() ? 10 : 3 }}>
+    <Box class="fabric-page fabric-page--settings" sx={{ p: 3, maxWidth: 1080, mx: "auto", pb: dirty() ? 10 : 3 }}>
       <PageHeader title="设置" description={`启动器版本 v${APP_VERSION}`} />
 
       <Box sx={{ display: "flex", gap: 3, alignItems: "flex-start" }}>

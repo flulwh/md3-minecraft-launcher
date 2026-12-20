@@ -1,0 +1,134 @@
+/*
+ * tabs.css — Tabs (tabs.js). Moved out of tabs.html.
+ */
+/*
+ * Tabs. The highlight slides to the chosen tab; the panel stays put and
+ * its new content ripples in from the side it came from (cloth-drop.js
+ * swapIn(): the content fades in, settling a few px across, while a wave
+ * runs through the fabric). Panels share one height, so nothing jumps.
+ */
+
+/* ---------- Segmented: the same tabs, as one compact control ---------- */
+.seg-screen:where(.fui-tabs, .fui-tabs *) { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.seg-label:where(.fui-tabs, .fui-tabs *) { font-size: 12.5px; line-height: 16px; color: var(--fabric-text-mid); }
+.segmented:where(.fui-tabs, .fui-tabs *) {
+  position: relative;
+  display: inline-flex;
+  padding: 4px;
+  background: var(--fabric-surface);
+  border-radius: var(--fabric-radius);
+  box-shadow: var(--fabric-edge);
+}
+.segmented__pill:where(.fui-tabs, .fui-tabs *) {          /* moved by goo-slide.js, like the tabs highlight */
+  position: absolute;
+  left: 0;
+  top: 4px;
+  bottom: 4px;
+  border-radius: 11px;
+  background: var(--fabric-text);
+  pointer-events: none;
+}
+.segmented__option:where(.fui-tabs, .fui-tabs *) {
+  position: relative;
+  z-index: 1;
+  height: 32px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  border-radius: 11px;
+  font-size: 13.5px;
+  color: var(--fabric-text-mid);
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 200ms ease-out;
+}
+.segmented__option input:where(.fui-tabs, .fui-tabs *) { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.segmented__option:has(:checked):where(.fui-tabs, .fui-tabs *) { color: var(--fabric-page); font-weight: 500; }
+.segmented__option:has(:focus-visible):where(.fui-tabs, .fui-tabs *) { outline: var(--fabric-focus); outline-offset: 2px; }
+.seg-note:where(.fui-tabs, .fui-tabs *) { min-height: 18px; font-size: 13px; line-height: 18px; color: var(--fabric-text-dim); transition: opacity 160ms ease-out, transform 160ms ease-out; }
+.seg-note[data-out]:where(.fui-tabs, .fui-tabs *) { opacity: 0; transform: translateY(2px); }
+.tabs:where(.fui-tabs, .fui-tabs *) { width: 400px; display: flex; flex-direction: column; align-items: flex-start; gap: 12px; } /* tabs line up with the panel's left edge */
+
+/* ---------- Tab list ---------- */
+.tabs__list:where(.fui-tabs, .fui-tabs *) {
+  position: relative;
+  display: flex;
+  padding: 4px;
+  background: var(--fabric-surface);
+  border-radius: var(--fabric-radius);
+  box-shadow: var(--fabric-edge);
+}
+.tabs__indicator:where(.fui-tabs, .fui-tabs *) {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: 11px;
+  background: var(--fabric-selected);
+}
+/* moved by goo-slide.js: it stretches toward the new tab like a drop, then settles */
+.tab:where(.fui-tabs, .fui-tabs *) {
+  all: unset;
+  position: relative;   /* above the indicator */
+  height: 32px;
+  padding: 0 14px;
+  display: flex;
+  align-items: center;
+  border-radius: 11px;
+  color: var(--fabric-text-mid);
+  cursor: pointer;
+  transition: color 200ms ease-out;
+}
+.tab[aria-selected="true"]:where(.fui-tabs, .fui-tabs *) { color: var(--fabric-on-selected); }
+.tab:focus-visible:where(.fui-tabs, .fui-tabs *) { box-shadow: var(--fabric-ring); }
+
+/* ---------- Panels: stacked in one cell, so the card is as tall as the tallest ---------- */
+.tabs__card:where(.fui-tabs, .fui-tabs *) { display: grid; width: 100%; }
+.tabpanel:where(.fui-tabs, .fui-tabs *) { grid-area: 1 / 1; position: relative; display: flex; flex-direction: column; }
+.tabpanel__body:where(.fui-tabs, .fui-tabs *) {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  background: var(--fabric-card);
+  border-radius: var(--fabric-radius);
+  box-shadow: var(--fabric-edge);
+  overflow: hidden;
+  visibility: hidden;
+}
+.tabpanel[data-visible] .tabpanel__body:where(.fui-tabs, .fui-tabs *) { visibility: visible; }
+/* while the cloth fades the content in, the panel itself stays: only its content waits */
+.tabpanel[data-cloth] .tabpanel__inner:where(.fui-tabs, .fui-tabs *) { opacity: 0; }
+.tabpanel__cloth:where(.fui-tabs, .fui-tabs *) { top: 0; clip-path: none; }
+.tabpanel__inner:where(.fui-tabs, .fui-tabs *) { height: 100%; box-sizing: border-box; padding: 18px; display: flex; flex-direction: column; will-change: transform, opacity; }
+
+.panel__title:where(.fui-tabs, .fui-tabs *) { margin: 0; font-size: 15px; font-weight: 500; line-height: 20px; color: var(--fabric-text); }
+.panel__desc:where(.fui-tabs, .fui-tabs *) { margin: 4px 0 0; font-size: 13px; line-height: 20px; color: var(--fabric-text-mid); } /* whole px: the panel lands on the pixel grid */
+.panel__fields:where(.fui-tabs, .fui-tabs *) { margin-top: 18px; display: flex; flex-direction: column; gap: 14px; }
+.panel__foot:where(.fui-tabs, .fui-tabs *) { margin-top: auto; padding-top: 20px; display: flex; justify-content: flex-end; }
+
+.setting:where(.fui-tabs, .fui-tabs *) { min-height: 59px; display: flex; align-items: center; gap: 12px; }
+.setting + .setting:where(.fui-tabs, .fui-tabs *) { border-top: 1px solid var(--fabric-hairline); }
+.setting__text:where(.fui-tabs, .fui-tabs *) { flex: 1; }
+.setting__name:where(.fui-tabs, .fui-tabs *) { font-size: 13.5px; color: var(--fabric-text); line-height: 18px; }
+.setting__hint:where(.fui-tabs, .fui-tabs *) { margin-top: 2px; font-size: 12.5px; color: var(--fabric-text-dim); line-height: 16px; }
+
+@media (hover: hover) and (pointer: fine) {
+  .tab:not([aria-selected="true"]):hover:where(.fui-tabs, .fui-tabs *) { color: var(--fabric-text); }
+  .segmented__option:not(:has(:checked)):hover:where(.fui-tabs, .fui-tabs *) { color: var(--fabric-text); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab:where(.fui-tabs, .fui-tabs *), .segmented__option:where(.fui-tabs, .fui-tabs *), .seg-note:where(.fui-tabs, .fui-tabs *), .track:where(.fui-tabs, .fui-tabs *), .dot:where(.fui-tabs, .fui-tabs *)::before { transition-duration: 0ms !important; }
+}
+/* light: the tab labels invert against what's under them (dark on the bar, light on the black
+   highlight), so none vanishes while the highlight slides under it */
+[data-theme="light"] .tab:where(.fui-tabs, .fui-tabs *) { color: #fff; mix-blend-mode: difference; opacity: 0.55; transition: opacity 200ms ease-out; }
+[data-theme="light"] .tab[aria-selected="true"]:where(.fui-tabs, .fui-tabs *) { color: #fff; opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+  [data-theme="light"] .tab:not([aria-selected="true"]):hover:where(.fui-tabs, .fui-tabs *) { color: #fff; opacity: 0.85; }
+}
+[data-theme="light"] .segmented__option:where(.fui-tabs, .fui-tabs *) { color: #fff; mix-blend-mode: difference; opacity: 0.55; transition: opacity 200ms ease-out; }
+[data-theme="light"] .segmented__option:has(:checked):where(.fui-tabs, .fui-tabs *) { color: #fff; opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+  [data-theme="light"] .segmented__option:not(:has(:checked)):hover:where(.fui-tabs, .fui-tabs *) { color: #fff; opacity: 0.85; }
+}

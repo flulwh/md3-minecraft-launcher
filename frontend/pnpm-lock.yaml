@@ -4,9 +4,6 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
-patchedDependencies:
-  '@suid/system@0.14.0': 0429faff1e27a4e741d6ce2471e9eb6eb13ceb6bb87272fe52e94f1a09017c47
-
 importers:
 
   .:
@@ -14,9 +11,6 @@ importers:
       '@solidjs/router':
         specifier: 0.15.4
         version: 0.15.4(solid-js@1.9.21)
-      '@suid/material':
-        specifier: 0.19.0
-        version: 0.19.0(solid-js@1.9.21)
       '@tanstack/solid-query':
         specifier: 5.108.9
         version: 5.108.9(solid-js@1.9.21)
@@ -26,6 +20,12 @@ importers:
       material-symbols:
         specifier: ^0.46.0
         version: 0.46.0
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
       solid-js:
         specifier: 1.9.21
         version: 1.9.21
@@ -36,6 +36,15 @@ importers:
       '@types/node':
         specifier: ^26.3.0
         version: 26.3.0
+      '@types/react':
+        specifier: ^19.3.4
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19.3.0
+        version: 19.3.0(@types/react@19.3.4)
+      '@vitejs/plugin-react':
+        specifier: ^6.3.1
+        version: 6.3.1(vite@8.2.2(@types/node@26.3.0)(esbuild@0.28.2))
       electron:
         specifier: ^44.0.0
         version: 44.0.0
@@ -337,9 +346,6 @@ packages:
   '@oxc-project/types@0.146.0':
     resolution: {integrity: sha512-XC0QsnnhVe7sLIWmYmdPw7x5P0h4W8vUU3Nv1ySgWXtvCz8NizoAEpGXA0sOYoJQV2Rl13LgURAHQ5cI5ILCSA==}
 
-  '@popperjs/core@2.11.8':
-    resolution: {integrity: sha512-P1st0aksCrn9sGZhp8GMYwBnQsbvAWsZAX44oXNNvLHGqAOcoVxmjZiohstwQ7SqKnbR47akdNi+uleWD8+g6A==}
-
   '@rolldown/binding-android-arm-eabi@1.2.5':
     resolution: {integrity: sha512-DLe/i+l8ynIBY7XEQ191TeZvCoowIGa18R+dIV30GW7DiOtp74i/xX8hs8GUjW5ARV7VZuie3d6AumSmCwbeRA==}
     engines: {node: ^20.19.0 || >=22.12.0}
@@ -437,6 +443,9 @@ packages:
 
   '@rolldown/pluginutils@1.0.1':
     resolution: {integrity: sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw==}
+
+  '@rolldown/pluginutils@1.1.2':
+    resolution: {integrity: sha512-9r1cDtD0TxNBF9lVoW3Xj29xy+K+6581w4SN++wpqCDp+PG7i6hL1iU6H3pxy0ULkApALahn4s8uvN/AsKAIWA==}
 
   '@rollup/rollup-android-arm-eabi@4.71.1':
     resolution: {integrity: sha512-fjrqCsxCK3mDnavo+hryrEbNpQFq2OzxPdYRPbJMnZ6462VKyv2Y+z8fWh/CZq+ET/vFmluDCRn8qkxt3ZpPUQ==}
@@ -596,39 +605,6 @@ packages:
       '@solidjs/router':
         optional: true
 
-  '@suid/base@0.11.0':
-    resolution: {integrity: sha512-jNe+LlXuxfkSZo8/MP9koqYYWswucDWSCwc7ViqUhQ0Y/V7sP2RiQ/Bnms+ePSMBZsk5k1b9fAjvj7DtNbbHXw==}
-    peerDependencies:
-      solid-js: ^1.9.7
-
-  '@suid/css@0.4.1':
-    resolution: {integrity: sha512-Hsi4O3dBOm7rrlqKoWfNoTeRFAXm/7TPaeEmyxNx+wFaT3eROjMVdhadAIiagFT+PsHrq/6fDauUI5TkL+5Zvg==}
-
-  '@suid/material@0.19.0':
-    resolution: {integrity: sha512-vfudxYpHdur5CWTjd3eBb7q1b6A9X/pDWTEf2twc0gXVTcErS9VtY/VPBLa65AzO2SPJsdjAE+BCdVZiXASBbA==}
-    peerDependencies:
-      solid-js: ^1.9.7
-
-  '@suid/styled-engine@0.9.0':
-    resolution: {integrity: sha512-IfNHjQ3Im63mFIjFl/doiwdn5qbwgcwi/vUXnX7dmIUC/Cw1f3LPhzVT9V8Z3eqyvvFToy53O+BsuLy2e/WmDw==}
-    peerDependencies:
-      solid-js: ^1.9.7
-
-  '@suid/system@0.14.0':
-    resolution: {integrity: sha512-aRVilPP53hHkqyAyQp2pasT/u8aQCcELwU4kFDnt3b+rj4fsPQRlhMumlX5mZ5aijIboH1CngU6TDG6Z9Mr3UA==}
-    peerDependencies:
-      solid-js: ^1.9.7
-
-  '@suid/types@0.8.0':
-    resolution: {integrity: sha512-/Z2abkbypMjF6ygSpnjqnWohcmPqvgw8Xpx1wPPHeh+LajBP2imNT6uEa5dBqNEkJY8O3wEUCVqErAad/rmn5Q==}
-    peerDependencies:
-      solid-js: ^1.9.7
-
-  '@suid/utils@0.11.0':
-    resolution: {integrity: sha512-dk+6YJkex9kcU2qQHCOk8J0/zkOKKbng0SsjC0LBLyBrf2OC3OtDQq7o22pH3m/8CU/0M6uyM7tnyzZA4eWF3Q==}
-    peerDependencies:
-      solid-js: ^1.9.7
-
   '@tanstack/query-core@5.108.9':
     resolution: {integrity: sha512-ymbA7PTXmWQPAxCnw6FyOzsQuUQih6RbA0SE3hUIVitjIbgR0uni2RBg/hmCs5TiPJlQTidtDfwK6DRUrb7zRw==}
 
@@ -670,6 +646,14 @@ packages:
 
   '@types/node@26.3.0':
     resolution: {integrity: sha512-L3fgrnchriRC2ExBflb8j4uZZURHZfQsmQeyVzhjcHW4kkwVyo8/0h1B2MVzMTrYUJYu6G7EWs14hW/L9putqw==}
+
+  '@types/react-dom@19.3.0':
+    resolution: {integrity: sha512-ZI7bU42mZXXKHn/qNLEw2IrbiINU7X5+vfgdixBHkCNpYWXjKgfQ/P+uyGb5CjOLB9UcnTeg3rylQtV2hym44Q==}
+    peerDependencies:
+      '@types/react': ^19.3.0
+
+  '@types/react@19.3.4':
+    resolution: {integrity: sha512-T+yZThgNTZ3fbdj82vUZZMO8JtHd6YiHXHhd65LkIyi8wrWmc3rMXgQsFM0M7AqNqkr+A0Yvvg9+Do6MlK5GbA==}
 
   '@typescript/typescript-aix-ppc64@7.0.2':
     resolution: {integrity: sha512-MTKKkWB7p/0E9xi1d1tHtZ5PiLkGEMIq88pK2CubZjOsLtYTLqhgIgi6zepFa+9GHZ6h05NMCkQxGKiPXMxXtQ==}
@@ -791,6 +775,22 @@ packages:
     cpu: [x64]
     os: [win32]
 
+  '@vitejs/plugin-react@6.3.1':
+    resolution: {integrity: sha512-kYc/mQZ8hnpFXNJXdrbm6kUbLya+V+Q5o3V2j06tR+4lVSyY9Pgx0eBw+eYTVseNUiMY2hr/3PM/EHVOYNKuHw==}
+    engines: {node: ^20.19.0 || >=22.12.0}
+    peerDependencies:
+      '@rolldown/plugin-babel': ^0.1.7 || ^0.2.0 || ^0.3.0
+      babel-plugin-react-compiler: ^1.0.0
+      oxc-transform-react: '>=0.152.0 <0.157.0'
+      vite: ^8.0.0
+    peerDependenciesMeta:
+      '@rolldown/plugin-babel':
+        optional: true
+      babel-plugin-react-compiler:
+        optional: true
+      oxc-transform-react:
+        optional: true
+
   '@vitest/expect@3.2.7':
     resolution: {integrity: sha512-E8eBXaKibuvH2pSZErOjdVb5vF4PbKYcrnluBTYxEk1l/VhhwZg1kZQsdtjq+CsF5CFydf2Rdkz7jDHKSisi3w==}
 
@@ -887,10 +887,6 @@ packages:
   check-error@2.1.3:
     resolution: {integrity: sha512-PAJdDJusoxnwm1VwW07VWwUN1sl7smmC3OKggvndJFadxxDRyFJBX/ggnu/KE4kQAB7a3Dp8f/YXC1FlUprWmA==}
     engines: {node: '>= 16'}
-
-  clsx@2.1.1:
-    resolution: {integrity: sha512-eYm0QWBtUrBWZWG0d386OGAw16Z995PiOVo2B7bjWSbHedGl5e0ZWaq65kOGgUSNesEIDkB9ISbTg/JK9dhCZA==}
-    engines: {node: '>=6'}
 
   confbox@0.1.8:
     resolution: {integrity: sha512-RMtmw0iFkeR4YV+fUOSucriAQNb9g8zFR52MWCtl+cCZOFRNL6zeB395vPzFhEjjn4fMxXudmELnl/KF/WrK6w==}
@@ -1214,8 +1210,17 @@ packages:
   quansync@0.2.11:
     resolution: {integrity: sha512-AifT7QEbW9Nri4tAwR5M/uzpBuqfZf+zwaEM/QkzEjj7NBuFD2rBuy0K3dE+8wltbezDV7JMA0WfnCPYRSYbXA==}
 
+  react-dom@19.3.1:
+    resolution: {integrity: sha512-Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ==}
+    peerDependencies:
+      react: ^19.3.1
+
   react-is@17.0.2:
     resolution: {integrity: sha512-w2GsyukL62IJnlaff/nRegPQR94C/XXamvMWmSHRJ4y7Ts/4ocGRmTHvOs8PSE6pB3dWOrD/nueuU5sduBsQ4w==}
+
+  react@19.3.1:
+    resolution: {integrity: sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw==}
+    engines: {node: '>=0.10.0'}
 
   rolldown@1.2.5:
     resolution: {integrity: sha512-VD2IE5PUG4Oj8zz2VGykiYd5wbnjdIiSsNQb8Qu5B+noEp+A78mu2iVvpp27g8es14Tk9rofNs5Tku9iQCS4fA==}
@@ -1230,6 +1235,9 @@ packages:
   saxes@6.0.0:
     resolution: {integrity: sha512-xAg7SOnEhrm5zI3puOOKyy1OMcMlIJZYNJY7xLBwSze0UjhPLnWfj2GF2EpT0jmzaJKIWKHLsaSSajf35bcYnA==}
     engines: {node: '>=v12.22.7'}
+
+  scheduler@0.28.0:
+    resolution: {integrity: sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw==}
 
   semver@6.3.2:
     resolution: {integrity: sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ==}
@@ -1747,8 +1755,6 @@ snapshots:
 
   '@oxc-project/types@0.146.0': {}
 
-  '@popperjs/core@2.11.8': {}
-
   '@rolldown/binding-android-arm-eabi@1.2.5':
     optional: true
 
@@ -1795,6 +1801,8 @@ snapshots:
     optional: true
 
   '@rolldown/pluginutils@1.0.1': {}
+
+  '@rolldown/pluginutils@1.1.2': {}
 
   '@rollup/rollup-android-arm-eabi@4.71.1':
     optional: true
@@ -1885,53 +1893,6 @@ snapshots:
     optionalDependencies:
       '@solidjs/router': 0.15.4(solid-js@1.9.21)
 
-  '@suid/base@0.11.0(solid-js@1.9.21)':
-    dependencies:
-      '@popperjs/core': 2.11.8
-      '@suid/css': 0.4.1
-      '@suid/system': 0.14.0(patch_hash=0429faff1e27a4e741d6ce2471e9eb6eb13ceb6bb87272fe52e94f1a09017c47)(solid-js@1.9.21)
-      '@suid/types': 0.8.0(solid-js@1.9.21)
-      '@suid/utils': 0.11.0(solid-js@1.9.21)
-      clsx: 2.1.1
-      solid-js: 1.9.21
-
-  '@suid/css@0.4.1': {}
-
-  '@suid/material@0.19.0(solid-js@1.9.21)':
-    dependencies:
-      '@suid/base': 0.11.0(solid-js@1.9.21)
-      '@suid/css': 0.4.1
-      '@suid/system': 0.14.0(patch_hash=0429faff1e27a4e741d6ce2471e9eb6eb13ceb6bb87272fe52e94f1a09017c47)(solid-js@1.9.21)
-      '@suid/types': 0.8.0(solid-js@1.9.21)
-      '@suid/utils': 0.11.0(solid-js@1.9.21)
-      clsx: 2.1.1
-      solid-js: 1.9.21
-
-  '@suid/styled-engine@0.9.0(solid-js@1.9.21)':
-    dependencies:
-      '@suid/css': 0.4.1
-      '@suid/utils': 0.11.0(solid-js@1.9.21)
-      solid-js: 1.9.21
-
-  '@suid/system@0.14.0(patch_hash=0429faff1e27a4e741d6ce2471e9eb6eb13ceb6bb87272fe52e94f1a09017c47)(solid-js@1.9.21)':
-    dependencies:
-      '@suid/css': 0.4.1
-      '@suid/styled-engine': 0.9.0(solid-js@1.9.21)
-      '@suid/types': 0.8.0(solid-js@1.9.21)
-      '@suid/utils': 0.11.0(solid-js@1.9.21)
-      clsx: 2.1.1
-      csstype: 3.2.4
-      solid-js: 1.9.21
-
-  '@suid/types@0.8.0(solid-js@1.9.21)':
-    dependencies:
-      solid-js: 1.9.21
-
-  '@suid/utils@0.11.0(solid-js@1.9.21)':
-    dependencies:
-      '@suid/types': 0.8.0(solid-js@1.9.21)
-      solid-js: 1.9.21
-
   '@tanstack/query-core@5.108.9': {}
 
   '@tanstack/solid-query@5.108.9(solid-js@1.9.21)':
@@ -1989,6 +1950,14 @@ snapshots:
   '@types/node@26.3.0':
     dependencies:
       undici-types: 8.3.0
+
+  '@types/react-dom@19.3.0(@types/react@19.3.4)':
+    dependencies:
+      '@types/react': 19.3.4
+
+  '@types/react@19.3.4':
+    dependencies:
+      csstype: 3.2.4
 
   '@typescript/typescript-aix-ppc64@7.0.2':
     optional: true
@@ -2049,6 +2018,11 @@ snapshots:
 
   '@typescript/typescript-win32-x64@7.0.2':
     optional: true
+
+  '@vitejs/plugin-react@6.3.1(vite@8.2.2(@types/node@26.3.0)(esbuild@0.28.2))':
+    dependencies:
+      '@rolldown/pluginutils': 1.1.2
+      vite: 8.2.2(@types/node@26.3.0)(esbuild@0.28.2)
 
   '@vitest/expect@3.2.7':
     dependencies:
@@ -2153,8 +2127,6 @@ snapshots:
   character-entities@2.0.2: {}
 
   check-error@2.1.3: {}
-
-  clsx@2.1.1: {}
 
   confbox@0.1.8: {}
 
@@ -2448,7 +2420,14 @@ snapshots:
 
   quansync@0.2.11: {}
 
+  react-dom@19.3.1(react@19.3.1):
+    dependencies:
+      react: 19.3.1
+      scheduler: 0.28.0
+
   react-is@17.0.2: {}
+
+  react@19.3.1: {}
 
   rolldown@1.2.5:
     dependencies:
@@ -2506,6 +2485,8 @@ snapshots:
   saxes@6.0.0:
     dependencies:
       xmlchars: 2.2.0
+
+  scheduler@0.28.0: {}
 
   semver@6.3.2: {}
 

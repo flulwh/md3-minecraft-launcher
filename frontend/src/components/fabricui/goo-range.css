@@ -1,0 +1,43 @@
+/*
+ * Goo sliders — Value, Range, Steps, Liquid (goo-sliders.js; needs goo.js). The liquid parts sit
+ * in a layer under the page's #goo filter (an SVG filter: blur, then a hard
+ * alpha cut; Steps uses the tighter #goo-sm), so whatever touches flows
+ * together. Thin bars and numbers stay outside it, crisp.
+ */
+
+/* shared: the invisible, focusable stand-in for a knob, with its ring while held */
+.gx-handle:where(.fui-goo-range, .fui-goo-range *) {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border-radius: 50%;
+  outline: none;
+  will-change: transform;
+}
+.gx-handle:where(.fui-goo-range, .fui-goo-range *)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: var(--fabric-ring);
+  opacity: 0;
+  transform: scale(0.8);
+  transition: opacity 140ms ease-out, transform 200ms var(--fabric-ease-out);
+}
+.gx-handle:focus-visible:where(.fui-goo-range, .fui-goo-range *)::before, [data-active] > .gx-handle:focus:where(.fui-goo-range, .fui-goo-range *)::before { opacity: 1; transform: scale(1); }
+
+/* ---------- Range ---------- */
+.gr:where(.fui-goo-range, .fui-goo-range *) { position: relative; height: 28px; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; }
+.gr__track:where(.fui-goo-range, .fui-goo-range *) { position: absolute; left: 0; right: 0; top: 50%; height: 6px; margin-top: -3px; border-radius: 3px; background: var(--fabric-raised-hi); }
+.gr__goo:where(.fui-goo-range, .fui-goo-range *) { position: absolute; left: -30px; right: -30px; top: -20px; bottom: -20px; filter: url(#fabric-goo); pointer-events: none; }
+.gr__fill:where(.fui-goo-range, .fui-goo-range *) { position: absolute; left: 0; top: 50%; width: 1px; height: 6px; margin-top: -3px; background: var(--fabric-text); transform-origin: left; will-change: transform; }
+.gr__knob:where(.fui-goo-range, .fui-goo-range *) { position: absolute; left: 30px; top: 50%; width: 20px; height: 20px; margin: -10px 0 0 -10px; border-radius: 50%; background: var(--fabric-text); will-change: transform; }
+
+/* Before the engine takes over (the server-rendered first paint): the same
+   picture, placed with CSS from --a / --b / --x (0 – 1), so nothing jumps on load. */
+.gr:not([data-ready]) .gr__fill:where(.fui-goo-range, .fui-goo-range *) { left: calc(var(--a) * 100%); width: calc((var(--b) - var(--a)) * 100%); }
+.gr:not([data-ready]) .gr__knob:where(.fui-goo-range, .fui-goo-range *) { left: calc(30px + var(--x) * (100% - 60px)); }
+.gr:not([data-ready]) .gr__handle:where(.fui-goo-range, .fui-goo-range *) { left: calc(var(--x) * 100%); }

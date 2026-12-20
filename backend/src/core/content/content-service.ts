@@ -43,12 +43,15 @@ const ENABLE_SOURCE: Record<ContentKind, EnableSource> = {
  * filename convention. Every mutation publishes a `content.changed` event so
  * connected clients can refresh.
  */
-/** Maps a market content type to an instance content folder (modpack/world unsupported). */
-const MARKET_TYPE_TO_KIND: Partial<Record<MarketContentType, ContentKind>> = {
+/** Maps a market content type to an instance content folder (modpacks are not a drop-in file and are unsupported). */
+export const MARKET_TYPE_TO_KIND: Partial<Record<MarketContentType, ContentKind>> = {
   mod: "mod",
   resourcepack: "resourcepack",
   shader: "shaderpack",
 };
+
+/** Market types that can be installed as a single drop-in file into an instance. */
+export const MARKET_INSTALLABLE_TYPES: readonly MarketContentType[] = Object.keys(MARKET_TYPE_TO_KIND) as MarketContentType[];
 
 const MARKET_KIND_EXTENSIONS: Partial<Record<ContentKind, string>> = {
   mod: "jar",
@@ -224,7 +227,7 @@ export class ContentManager {
    * Downloads a marketplace release into the instance's content folder and
    * records an InstalledContent row (plus the MarketItem/MarketVersion rows it
    * references). Required dependencies with a resolvable version are installed
-   * into the same folder too. Modpacks and worlds are not expressible as a
+   * into the same folder too. Modpacks are not expressible as a
    * single drop-in file and are rejected.
    */
   async installMarket(
@@ -244,7 +247,7 @@ export class ContentManager {
     const kind = MARKET_TYPE_TO_KIND[project.type];
     if (!kind) {
       throw new ValidationError(
-        `Market type '${project.type}' can't be dropped into an instance; only mod/resourcepack/shader are supported`,
+        `Market type '${project.type}' can't be dropped into an instance; only ${MARKET_INSTALLABLE_TYPES.join("/")} are supported`,
       );
     }
     const versions = await this.market.versions(provider, projectId);

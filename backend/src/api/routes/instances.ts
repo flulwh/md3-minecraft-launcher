@@ -10,6 +10,52 @@ import { parseBody } from "./health.js";
 import { ValidationError, AppError } from "../../errors/index.js";
 import { z } from "zod";
 import { Events } from "../../websocket/events.js";
+import type { InstallControlResult } from "../../installation/manager.js";
+
+type InstallControlAction = "pause" | "resume" | "cancel";
+
+/**
+ * Maps a failed manager control result to the API error contract: a missing
+ * live session is 404 NOT_FOUND, while a session in a state that cannot honour
+ * the request is 409 CONFLICT. The machine-readable reason and phase are kept
+ * in `details` so clients can resync without parsing the message.
+ */
+function installControlError(
+  action: InstallControlAction,
+  instanceId: string,
+  result: InstallControlResult,
+): AppError {
+  const details: Record<string, unknown> = { action, instanceId };
+  if (result.reason !== undefined) details.reason = result.reason;
+  if (result.phase !== undefined) details.phase = result.phase;
+  if (result.reason === "NO_SESSION") {
+    return new AppError(
+      "NOT_FOUND",
+      result.message ?? `Instance '${instanceId}' has no live install session`,
+      404,
+      details,
+    );
+  }
+  return new AppError(
+    "CONFLICT",
+    result.message ?? `Install ${action} is not allowed in the current state`,
+    409,
+    details,
+  );
+}
+
+/** Success payload: keeps the legacy flag (`paused`/`resumed`/`cancelled`) and adds the real session outcome. */
+function installControlPayload(
+  flag: "paused" | "resumed" | "cancelled",
+  result: InstallControlResult,
+): { applied: true; idempotent?: boolean; phase?: InstallControlResult["phase"]; paused?: true; resumed?: true; cancelled?: true } {
+  return {
+    applied: true,
+    [flag]: true,
+    ...(result.idempotent === true ? { idempotent: true } : {}),
+    ...(result.phase !== undefined ? { phase: result.phase } : {}),
+  };
+}
 
 export async function instanceRoutes(app: FastifyInstance, c: AppContainer): Promise<void> {
   app.get("/api/v1/instances", async (_req, reply) => {
@@ -77,22 +123,25 @@ export async function instanceRoutes(app: FastifyInstance, c: AppContainer): Pro
   /** POST /api/v1/instances/:id/install/pause */
   app.post("/api/v1/instances/:id/install/pause", async (req, reply) => {
     const params = parseBody(idParamSchema as unknown as z.ZodType<{ id: string }>, req.params);
-    c.installs.pause(params.id);
-    return ok(reply, { paused: true });
+    const result = c.installs.pause(params.id);
+    if (!result.applied) throw installControlError("pause", params.id, result);
+    return ok(reply, installControlPayload("paused", result));
   });
 
   /** POST /api/v1/instances/:id/install/resume */
   app.post("/api/v1/instances/:id/install/resume", async (req, reply) => {
     const params = parseBody(idParamSchema as unknown as z.ZodType<{ id: string }>, req.params);
-    c.installs.resume(params.id);
-    return ok(reply, { resumed: true });
+    const result = c.installs.resume(params.id);
+    if (!result.applied) throw installControlError("resume", params.id, result);
+    return ok(reply, installControlPayload("resumed", result));
   });
 
   /** POST /api/v1/instances/:id/install/cancel */
   app.post("/api/v1/instances/:id/install/cancel", async (req, reply) => {
     const params = parseBody(idParamSchema as unknown as z.ZodType<{ id: string }>, req.params);
-    c.installs.cancel(params.id);
-    return ok(reply, { cancelled: true });
+    const result = c.installs.cancel(params.id);
+    if (!result.applied) throw installControlError("cancel", params.id, result);
+    return ok(reply, installControlPayload("cancelled", result));
   });
 
   app.get("/api/v1/instances/:id", async (req, reply) => {

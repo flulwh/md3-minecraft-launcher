@@ -1,9 +1,7 @@
-import { CssBaseline, GlobalStyles, ThemeProvider } from "@suid/material";
 import { QueryClient, QueryClientProvider } from "@tanstack/solid-query";
 import { HashRouter, Navigate, Route } from "@solidjs/router";
-import { createMemo, onCleanup, onMount, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, onMount, type JSX } from "solid-js";
 import { MotionProvider } from "./motion";
-import "./design-system/tokens/surfaces.css";
 import { ApiError } from "./api/http";
 import { AppShell } from "./layout/AppShell";
 import { AccountsPage } from "./pages/AccountsPage";
@@ -15,7 +13,6 @@ import { MarketDetailPage } from "./pages/MarketDetailPage";
 import { MarketplacePage } from "./pages/MarketplacePage";
 import { MarketSearchPage } from "./pages/MarketSearchPage";
 import { SettingsPage } from "./pages/SettingsPage";
-import { darkTheme, lightTheme } from "./theme/createAppTheme";
 import { wsClient } from "./ws/wsClient";
 import { Events, type ProvisioningFailedData } from "./api/types";
 import { toast } from "./stores/toastStore";
@@ -48,52 +45,47 @@ function ProvisioningFailureListener(): null {
   return null;
 }
 
-const globalStyles = {
-  "html, body, #root": { height: "100%" },
-  "@media (prefers-reduced-motion: reduce)": { "*": { scrollBehavior: "auto !important" } },
-  "@media (pointer: fine)": { html: { overscrollBehavior: "none" } },
-  "@media (pointer: coarse)": { "input, textarea, select": { fontSize: "16px !important" } },
-  "button, a, input, select, textarea": { touchAction: "manipulation" },
-  "[role=link], button, a": { WebkitTapHighlightColor: "transparent" },
-  "::selection": { bgcolor: "primary.container" },
-  "*::-webkit-scrollbar": { width: 10, height: 10 },
-  "*::-webkit-scrollbar-thumb": {
-    background: "rgba(128,128,128,0.35)", borderRadius: 8, border: "2px solid transparent", backgroundClip: "content-box",
-  },
-  "*::-webkit-scrollbar-thumb:hover": { background: "rgba(128,128,128,0.55)", backgroundClip: "content-box", border: "2px solid transparent" },
-  "*:focus-visible": { outline: "2px solid #549944", outlineOffset: 2 },
-};
-
 function AppShellRoute(props: { children?: JSX.Element }): JSX.Element {
   return <AppShell>{props.children}</AppShell>;
 }
 
 export function App(): JSX.Element {
+  const [systemMode, setSystemMode] = createSignal<"light" | "dark">("light");
   const resolvedMode = createMemo(() => {
     const mode = uiStore((state) => state.mode)();
     if (mode !== "system") return mode;
-    return typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    return systemMode();
   });
+
+  onMount(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const updateSystemMode = (): void => { setSystemMode(media.matches ? "dark" : "light"); };
+    updateSystemMode();
+    media.addEventListener?.("change", updateSystemMode);
+    onCleanup(() => media.removeEventListener?.("change", updateSystemMode));
+  });
+
+  createEffect(() => {
+    if (typeof document !== "undefined") document.documentElement.dataset.theme = resolvedMode();
+  });
+
   return (
     <QueryClientProvider client={queryClient}>
       <MotionProvider>
-        <ThemeProvider theme={resolvedMode() === "dark" ? darkTheme : lightTheme}>
-          <CssBaseline enableColorScheme />
-          <GlobalStyles styles={globalStyles as never} />
-          <ProvisioningFailureListener />
-          <HashRouter root={AppShellRoute}>
-            <Route path="/" component={HomePage} />
-            <Route path="/instances" component={InstancesPage} />
-            <Route path="/instances/:id" component={InstanceDetailPage} />
-            <Route path="/marketplace" component={MarketplacePage} />
-            <Route path="/marketplace/search" component={MarketSearchPage} />
-            <Route path="/marketplace/item/:id" component={MarketDetailPage} />
-            <Route path="/downloads" component={DownloadsPage} />
-            <Route path="/accounts" component={AccountsPage} />
-            <Route path="/settings" component={SettingsPage} />
-            <Route path="*" component={() => <Navigate href="/" />} />
-          </HashRouter>
-        </ThemeProvider>
+        <ProvisioningFailureListener />
+        <HashRouter root={AppShellRoute}>
+          <Route path="/" component={HomePage} />
+          <Route path="/instances" component={InstancesPage} />
+          <Route path="/instances/:id" component={InstanceDetailPage} />
+          <Route path="/marketplace" component={MarketplacePage} />
+          <Route path="/marketplace/search" component={MarketSearchPage} />
+          <Route path="/marketplace/item/:id" component={MarketDetailPage} />
+          <Route path="/downloads" component={DownloadsPage} />
+          <Route path="/accounts" component={AccountsPage} />
+          <Route path="/settings" component={SettingsPage} />
+          <Route path="*" component={() => <Navigate href="/" />} />
+        </HashRouter>
       </MotionProvider>
     </QueryClientProvider>
   );

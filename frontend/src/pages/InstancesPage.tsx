@@ -91,7 +91,7 @@ export function InstancesPage() {
   });
 
   return (
-    <Box sx={{ p: 3, maxWidth: 1200, mx: "auto" }}>
+    <Box class="fabric-page fabric-page--instances" sx={{ p: 3, maxWidth: 1200, mx: "auto" }}>
       <PageHeader
         title="实例"
         description="管理你的 Minecraft 实例：版本、加载器、内存与启动"

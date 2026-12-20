@@ -1,0 +1,91 @@
+/*
+ * Drawer — a sheet from the bottom edge that you drag. Shared by every page
+ * with one; drawer.js drives it (class Drawer).
+ *
+ *   <div class="drawer" data-modal>              fills its container (a screen)
+ *     <div class="drawer__scrim"></div>
+ *     <div class="cloth drawer__cloth" aria-hidden="true"><canvas></canvas></div>
+ *     <div class="drawer__sheet" role="dialog" aria-label="…">
+ *       <button class="drawer__handle" aria-label="…"></button>
+ *       <div class="drawer__content">…</div>
+ *     </div>
+ *   </div>
+ *
+ * It follows the finger 1:1, rubber-bands past its ends, and settles on a
+ * spring at the nearest stop (the throw counts). Effects:
+ *  - fabric: a modal drawer opens as a length of cloth pulled up from the
+ *    bottom (cloth-drop.js slide);
+ *  - goo: the grab handle stretches with the drawer's speed and springs back.
+ */
+.drawer:where(.fui-drawer, .fui-drawer *) { position: absolute; inset: 0; z-index: 20; pointer-events: none; overflow: hidden; border-radius: inherit; }
+.drawer__scrim:where(.fui-drawer, .fui-drawer *) {
+  position: absolute;
+  inset: 0;
+  background: var(--fabric-scrim);
+  opacity: var(--scrim, 0);
+  pointer-events: none;
+}
+.drawer[data-open][data-modal] .drawer__scrim:where(.fui-drawer, .fui-drawer *) { pointer-events: auto; }
+.drawer__cloth:where(.fui-drawer, .fui-drawer *) { clip-path: none; }
+
+.drawer__sheet:where(.fui-drawer, .fui-drawer *) {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 8px;
+  width: min(var(--drawer-w, 100%), calc(100% - 16px));   /* --drawer-w: how wide, centred */
+  margin: 0 auto;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 52px);
+  border-radius: 26px;
+  background: var(--fabric-card);
+  box-shadow: var(--fabric-edge);
+  pointer-events: auto;
+  touch-action: none;
+  will-change: transform;
+  visibility: hidden;
+}
+.drawer[data-visible] .drawer__sheet:where(.fui-drawer, .fui-drawer *) { visibility: visible; }
+/* the always-there drawer sits over the page with no scrim: a soft lift keeps it apart from what's behind */
+.drawer:not([data-modal]) .drawer__sheet:where(.fui-drawer, .fui-drawer *) { box-shadow: var(--fabric-edge), 0 -12px 40px rgb(0 0 0 / 0.4); }
+.drawer[data-cloth] .drawer__sheet:where(.fui-drawer, .fui-drawer *) { opacity: 0; }
+.drawer[data-fixed] .drawer__sheet:where(.fui-drawer, .fui-drawer *) { height: calc(100% - 52px); }    /* snap stops: a full-height sheet, partly shown */
+
+/* the grab handle: a wide hit area, a small bar (it stretches with speed) */
+.drawer__handle:where(.fui-drawer, .fui-drawer *) {
+  all: unset;
+  flex: none;
+  align-self: center;
+  width: 64px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  cursor: grab;
+  border-radius: 11px;
+}
+.drawer__handle:where(.fui-drawer, .fui-drawer *)::before {
+  content: "";
+  width: 36px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--fabric-raised-hi);
+  transform: scale(var(--hx, 1), var(--hy, 1));
+}
+.drawer__handle:focus-visible:where(.fui-drawer, .fui-drawer *) { box-shadow: var(--fabric-ring); }
+.drawer[data-dragging] .drawer__handle:where(.fui-drawer, .fui-drawer *) { cursor: grabbing; }
+.drawer[data-dragging] .drawer__handle:where(.fui-drawer, .fui-drawer *)::before { background: var(--fabric-line); }
+
+.drawer__content:where(.fui-drawer, .fui-drawer *) { flex: 1; min-height: 0; overflow: hidden; overscroll-behavior: contain; }
+.drawer[data-scroll] .drawer__content:where(.fui-drawer, .fui-drawer *) { overflow-y: auto; scrollbar-width: none; touch-action: pan-y; }
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer__handle:where(.fui-drawer, .fui-drawer *)::before { transform: none; }
+}
+
+/* the scrim eases in and out on its own, and follows the sheet exactly while it moves */
+.drawer:not([data-moving]):not([data-dragging]) .drawer__scrim:where(.fui-drawer, .fui-drawer *) { transition: opacity 300ms ease-out; }
+
+/* light: the drawer is white, and with no shadow when it's not modal: its border sets it off */
+[data-theme="light"] .drawer:not([data-modal]) .drawer__sheet:where(.fui-drawer, .fui-drawer *) { box-shadow: var(--fabric-edge); }

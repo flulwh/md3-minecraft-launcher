@@ -1,7 +1,211 @@
-import { app, BrowserWindow, clipboard, ipcMain, shell } from "electron";
+import { app, BrowserWindow, clipboard, ipcMain, session, shell } from "electron";
+import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 const DEV_URL = app.isPackaged ? undefined : "http://127.0.0.1:5173";
+
+/**
+ * The backend rejects opaque `Origin: null` (file://) requests by default.
+ * The packaged renderer therefore talks to the local API through this
+ * main-process bridge: requests from our own window to the local API have
+ * their `Origin` rewritten to this allow-listed origin, and the response's
+ * `Access-Control-Allow-Origin` is rewritten to `*` so Chromium's CORS check
+ * for the opaque file:// initiator passes (no credentials are used).
+ */
+const BRIDGE_ORIGIN = "http://127.0.0.1:5173";
+const LOCAL_API_PORT = "8787";
+const API_TOKEN_HEADER = "x-launcher-token";
+const API_TOKEN_FILENAME = ".api-token";
+const LOCAL_API_URL_FILTER = {
+  urls: ["http://127.0.0.1/*", "http://localhost/*", "ws://127.0.0.1/*", "ws://localhost/*"],
+};
+
+// ---------------------------------------------------------------------------
+// Local API token (mirrors backend/src/services/api-token.ts)
+// ---------------------------------------------------------------------------
+
+function findUp(start: string, match: (dir: string) => boolean): string | null {
+  let dir = path.resolve(start);
+  for (let depth = 0; depth < 8; depth++) {
+    if (match(dir)) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  return null;
+}
+
+function isBackendRoot(dir: string): boolean {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")) as { name?: unknown };
+    return pkg.name === "minecraft-launcher-backend";
+  } catch {
+    return false;
+  }
+}
+
+/** Same rootDir resolution as backend/src/config/env.ts: LAUNCHER_ROOT or the backend package dir. */
+function resolveBackendRoot(): string {
+  const override = process.env.LAUNCHER_ROOT?.trim();
+  if (override) return path.resolve(override);
+  for (const start of [process.cwd(), __dirname]) {
+    const repoRoot = findUp(start, (dir) => fs.existsSync(path.join(dir, "backend", "package.json")));
+    if (repoRoot) return path.join(repoRoot, "backend");
+  }
+  for (const start of [process.cwd(), __dirname]) {
+    const backendRoot = findUp(start, isBackendRoot);
+    if (backendRoot) return backendRoot;
+  }
+  return path.resolve(process.cwd(), "..", "backend");
+}
+
+function resolveTokenFile(): string {
+  const backendRoot = resolveBackendRoot();
+  const override = process.env.LAUNCHER_API_TOKEN_FILE?.trim();
+  if (override) {
+    return path.isAbsolute(override) ? path.normalize(override) : path.resolve(backendRoot, override);
+  }
+  const dataDir = process.env.DATA_DIR?.trim() || "./data";
+  const resolvedDataDir = path.isAbsolute(dataDir) ? path.normalize(dataDir) : path.resolve(backendRoot, dataDir);
+  return path.join(resolvedDataDir, API_TOKEN_FILENAME);
+}
+
+let cachedToken: { filePath: string; mtimeMs: number; token: string } | null = null;
+let tokenMissingWarned = false;
+
+/** Reads the local API token from LAUNCHER_API_TOKEN or the token file; never logs the value. */
+function getApiToken(): string | null {
+  const envToken = process.env.LAUNCHER_API_TOKEN?.trim();
+  if (envToken) return envToken;
+
+  const filePath = resolveTokenFile();
+  try {
+    const stat = fs.statSync(filePath);
+    if (cachedToken && cachedToken.filePath === filePath && cachedToken.mtimeMs === stat.mtimeMs) {
+      return cachedToken.token;
+    }
+    const token = fs.readFileSync(filePath, "utf8").trim();
+    if (token.length > 0) {
+      cachedToken = { filePath, mtimeMs: stat.mtimeMs, token };
+      tokenMissingWarned = false;
+      return token;
+    }
+  } catch {
+    /* missing/unreadable: warn once below */
+  }
+  if (!tokenMissingWarned) {
+    tokenMissingWarned = true;
+    console.warn(
+      `[launcher] Local API token not available. Expected LAUNCHER_API_TOKEN or token file: ${filePath}. ` +
+        "Start the backend so it generates the token file; requests to the local API will fail with 401 until then.",
+    );
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// Local API CORS/token bridge (packaged file:// renderer only)
+// ---------------------------------------------------------------------------
+
+interface BridgedRequest {
+  allowPrivateNetwork: boolean;
+}
+
+const bridgedRequests = new Map<number, BridgedRequest>();
+const appWindowContents = new Set<number>();
+
+function findHeaderKey(headers: Record<string, string | string[] | undefined>, name: string): string | undefined {
+  const lower = name.toLowerCase();
+  return Object.keys(headers).find((key) => key.toLowerCase() === lower);
+}
+
+function isLocalApiUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "ws:") return false;
+    if (parsed.hostname !== "127.0.0.1" && parsed.hostname !== "localhost") return false;
+    return parsed.port === LOCAL_API_PORT;
+  } catch {
+    return false;
+  }
+}
+
+function hasQueryToken(rawUrl: string): boolean {
+  try {
+    return new URL(rawUrl).searchParams.has("token");
+  } catch {
+    return false;
+  }
+}
+
+function installLocalApiBridge(): void {
+  const apiSession = session.defaultSession;
+
+  apiSession.webRequest.onBeforeSendHeaders(LOCAL_API_URL_FILTER, (details, callback) => {
+    if (!isLocalApiUrl(details.url) || details.webContentsId === undefined || !appWindowContents.has(details.webContentsId)) {
+      callback({ requestHeaders: details.requestHeaders });
+      return;
+    }
+
+    const requestHeaders: Record<string, string> = details.requestHeaders;
+    let changed = false;
+    const isWebSocket = details.resourceType === "webSocket";
+    const originKey = findHeaderKey(requestHeaders, "origin");
+    const isOpaqueOrigin = originKey !== undefined && requestHeaders[originKey]?.trim().toLowerCase() === "null";
+
+    if (isOpaqueOrigin && !isWebSocket) {
+      requestHeaders[originKey] = BRIDGE_ORIGIN;
+      const pnaKey = findHeaderKey(requestHeaders, "access-control-request-private-network");
+      bridgedRequests.set(details.id, {
+        allowPrivateNetwork: pnaKey !== undefined && requestHeaders[pnaKey]?.trim().toLowerCase() === "true",
+      });
+      changed = true;
+    }
+
+    // Renderer already sends the token, or carries it in the WebSocket query
+    // string; only fill in a missing header so a fresher renderer token wins.
+    const tokenKey = findHeaderKey(requestHeaders, API_TOKEN_HEADER);
+    if (tokenKey === undefined && !hasQueryToken(details.url)) {
+      const token = getApiToken();
+      if (token !== null) {
+        requestHeaders[API_TOKEN_HEADER] = token;
+        changed = true;
+      }
+    }
+
+    callback(changed ? { requestHeaders } : { requestHeaders: details.requestHeaders });
+  });
+
+  apiSession.webRequest.onHeadersReceived(LOCAL_API_URL_FILTER, (details, callback) => {
+    const tracked = bridgedRequests.get(details.id);
+    const responseHeaders = details.responseHeaders;
+    if (!tracked || !responseHeaders) {
+      callback({ responseHeaders });
+      return;
+    }
+    let allowOriginKey = findHeaderKey(responseHeaders, "access-control-allow-origin");
+    while (allowOriginKey !== undefined) {
+      delete responseHeaders[allowOriginKey];
+      allowOriginKey = findHeaderKey(responseHeaders, "access-control-allow-origin");
+    }
+    // Chromium validates the response against the opaque file:// initiator, so
+    // only a wildcard ACAO passes (the API is called without credentials).
+    responseHeaders["Access-Control-Allow-Origin"] = ["*"];
+    if (tracked.allowPrivateNetwork) {
+      responseHeaders["Access-Control-Allow-Private-Network"] = ["true"];
+    }
+    callback({ responseHeaders });
+  });
+
+  const release = (details: { id: number }): void => {
+    bridgedRequests.delete(details.id);
+  };
+  apiSession.webRequest.onCompleted(LOCAL_API_URL_FILTER, release);
+  apiSession.webRequest.onErrorOccurred(LOCAL_API_URL_FILTER, release);
+
+  ipcMain.handle("launcher:apiToken", () => getApiToken());
+}
 
 function createWindow(): void {
   const win = new BrowserWindow({
@@ -19,6 +223,24 @@ function createWindow(): void {
       nodeIntegration: false,
       sandbox: true,
     },
+  });
+
+  const webContentsId = win.webContents.id;
+  appWindowContents.add(webContentsId);
+  win.webContents.on("destroyed", () => appWindowContents.delete(webContentsId));
+
+  // Keep the preload bridge (and the local API token it can request) confined
+  // to our own UI; external links open in the system browser instead.
+  const packagedIndexUrl = pathToFileURL(path.join(__dirname, "../dist/index.html")).toString();
+  win.webContents.on("will-navigate", (event, url) => {
+    const allowed = DEV_URL
+      ? url.startsWith(DEV_URL)
+      : url === packagedIndexUrl || url.startsWith(`${packagedIndexUrl}#`) || url.startsWith(`${packagedIndexUrl}?`);
+    if (!allowed) event.preventDefault();
+  });
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//.test(url)) void shell.openExternal(url);
+    return { action: "deny" };
   });
 
   win.on("ready-to-show", () => win.show());
@@ -42,7 +264,7 @@ function createWindow(): void {
   if (DEV_URL) {
     void win.loadURL(DEV_URL);
   } else {
-    void win.loadFile(path.join(__dirname, "../dist/index.html"));
+    void win.loadURL(packagedIndexUrl);
   }
 }
 
@@ -76,6 +298,7 @@ ipcMain.handle("clipboard:writeText", (_e, text: string) => {
 });
 
 app.whenReady().then(() => {
+  installLocalApiBridge();
   createWindow();
   app.on("activate", () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

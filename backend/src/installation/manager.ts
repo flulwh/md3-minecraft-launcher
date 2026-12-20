@@ -41,6 +41,26 @@ export interface InstallationSnapshot {
   updatedAt: number;
 }
 
+/** Machine-readable reason a pause/resume/cancel request did not apply. */
+export type InstallControlFailureReason =
+  | "NO_SESSION"
+  | "NOT_PAUSED"
+  | "CANCELLING"
+  | "INVALID_STATE";
+
+/** Outcome of a pause/resume/cancel request against an install session. */
+export interface InstallControlResult {
+  /** True when the session is now (or already was) in the requested control state. */
+  applied: boolean;
+  /** True when the request was a no-op because the requested state was already in effect. */
+  idempotent?: boolean;
+  /** Session phase when the request was handled (absent when no session exists). */
+  phase?: InstallPhase;
+  /** Failure reason when `applied` is false. */
+  reason?: InstallControlFailureReason;
+  message?: string;
+}
+
 interface Session {
   instanceId: string;
   phase: InstallPhase;
@@ -53,6 +73,8 @@ interface Session {
   stage?: string;
   /** heartbeat used to keep the UI "alive" during phases with no byte progress */
   heartbeat?: ReturnType<typeof setInterval>;
+  /** True while a resume request has started run() but no phase transition happened yet. */
+  resuming?: boolean;
   /** True for the very first run; resume preserves pending/completedBytes. */
   firstRun: boolean;
   /** Whether the loader build already completed in this session (prevents rebuild on resume). */
@@ -246,10 +268,48 @@ export class InstallationManager {
     });
   }
 
-  /** Requests a pause. Takes effect at the next safe boundary. */
-  pause(instanceId: string): void {
+  /**
+   * Requests a pause. Takes effect at the next safe boundary; an active download
+   * is suspended immediately so .part data is preserved.
+   *
+   * Returns `applied: false` when there is no live session or the session cannot
+   * be paused, so callers never report a fake success. Pausing an already-paused
+   * (or already pause-requested) session is an idempotent success.
+   */
+  pause(instanceId: string): InstallControlResult {
     const s = this.sessions.get(instanceId);
-    if (!s) return;
+    if (!s) {
+      return {
+        applied: false,
+        reason: "NO_SESSION",
+        message: `Instance '${instanceId}' has no live install session`,
+      };
+    }
+    if (TERMINAL_PHASES.has(s.phase)) {
+      return {
+        applied: false,
+        phase: s.phase,
+        reason: "INVALID_STATE",
+        message: `Install for instance '${instanceId}' has already finished (${s.phase})`,
+      };
+    }
+    if (s.control === "cancel" || s.phase === "CANCELLING") {
+      return {
+        applied: false,
+        phase: s.phase,
+        reason: "CANCELLING",
+        message: `Install for instance '${instanceId}' is already being cancelled`,
+      };
+    }
+    if (s.phase === "FINALIZING") {
+      return {
+        applied: false,
+        phase: s.phase,
+        reason: "INVALID_STATE",
+        message: `Install for instance '${instanceId}' is finalizing and can no longer be paused`,
+      };
+    }
+    const idempotent = s.phase === "PAUSED" || s.control === "pause";
     s.control = "pause";
     // Suspend in-flight/queued work of this install so .part data is preserved.
     for (const t of this.downloadManager.list()) {
@@ -257,12 +317,44 @@ export class InstallationManager {
         this.downloadManager.pause(t.taskId);
       }
     }
+    return idempotent
+      ? { applied: true, idempotent: true, phase: s.phase }
+      : { applied: true, phase: s.phase };
   }
 
   /** Resumes a paused install from its saved .part data. */
-  resume(instanceId: string): void {
+  resume(instanceId: string): InstallControlResult {
     const s = this.sessions.get(instanceId);
-    if (!s || s.phase !== "PAUSED") return;
+    if (!s) {
+      return {
+        applied: false,
+        reason: "NO_SESSION",
+        message: `Instance '${instanceId}' has no live install session`,
+      };
+    }
+    if (s.control === "cancel" || s.phase === "CANCELLING") {
+      return {
+        applied: false,
+        phase: s.phase,
+        reason: "CANCELLING",
+        message: `Install for instance '${instanceId}' is being cancelled`,
+      };
+    }
+    if (s.resuming === true) {
+      return { applied: true, idempotent: true, phase: s.phase };
+    }
+    if (s.phase !== "PAUSED") {
+      return {
+        applied: false,
+        phase: s.phase,
+        reason: "NOT_PAUSED",
+        message: `Install for instance '${instanceId}' is not paused (current phase: ${s.phase})`,
+      };
+    }
+    // Mark the resume synchronously: run() only leaves PAUSED after an async
+    // instances.get() round-trip, so a second resume in that window must not
+    // start a second concurrent run loop.
+    s.resuming = true;
     s.control = "run";
     for (const t of this.downloadManager.list()) {
       if (s.pending.has(t.dest) && t.status === "paused") {
@@ -273,12 +365,33 @@ export class InstallationManager {
       this.logger.error({ instanceId, err }, "install resume crashed");
       this.fail(instanceId, s, err);
     });
+    return { applied: true, phase: s.phase };
   }
 
   /** Cancels the install. Already-downloaded cache is intentionally kept. */
-  cancel(instanceId: string): void {
+  cancel(instanceId: string): InstallControlResult {
     const s = this.sessions.get(instanceId);
-    if (!s) return;
+    if (!s) {
+      return {
+        applied: false,
+        reason: "NO_SESSION",
+        message: `Instance '${instanceId}' has no live install session`,
+      };
+    }
+    if (s.phase === "CANCELLED") {
+      return { applied: true, idempotent: true, phase: s.phase };
+    }
+    if (TERMINAL_PHASES.has(s.phase)) {
+      return {
+        applied: false,
+        phase: s.phase,
+        reason: "INVALID_STATE",
+        message: `Install for instance '${instanceId}' has already finished (${s.phase})`,
+      };
+    }
+    if (s.control === "cancel") {
+      return { applied: true, idempotent: true, phase: s.phase };
+    }
     s.control = "cancel";
     for (const t of this.downloadManager.list()) {
       if (s.pending.has(t.dest) && ["pending", "downloading", "paused"].includes(t.status)) {
@@ -287,12 +400,17 @@ export class InstallationManager {
     }
     // Reflect the request immediately even though the run loop may still be busy
     // in a long PREPARING/loader build; the race in run() will end it at CANCELLED.
-    if (!TERMINAL_PHASES.has(s.phase)) {
-      if (s.heartbeat) clearInterval(s.heartbeat);
-      delete s.heartbeat;
-      s.stage = "正在取消…";
-      this.publish(instanceId, s);
+    if (s.heartbeat) clearInterval(s.heartbeat);
+    delete s.heartbeat;
+    if (s.phase === "PAUSED" && s.resuming !== true) {
+      // A paused session has no active run loop to observe the control flag, so
+      // finish the cancellation right away instead of leaving it stuck PAUSED.
+      this.setPhase(instanceId, s, instanceId, "CANCELLED");
+      return { applied: true, phase: s.phase };
     }
+    s.stage = "正在取消…";
+    this.publish(instanceId, s);
+    return { applied: true, phase: s.phase };
   }
 
   // ---------------------------------------------------------------------------
@@ -303,6 +421,7 @@ export class InstallationManager {
     const instance = await this.instances.get(instanceId);
 
     this.setPhase(instanceId, s, instance.id, "ANALYZING");
+    s.resuming = false;
 
     // PREPARING: build the loader FIRST. A loader whose version metadata is not
     // local yet (e.g. a fresh Forge install) MUST be materialized before we can
@@ -520,7 +639,7 @@ export class InstallationManager {
       return false;
     }
     if (s.control === "pause") {
-      if (s.phase === "DOWNLOADING") {
+      if (s.phase === "DOWNLOADING" || s.phase === "INSTALLING") {
         this.setPhase(instanceId, s, instanceId, "PAUSED");
         return false;
       }

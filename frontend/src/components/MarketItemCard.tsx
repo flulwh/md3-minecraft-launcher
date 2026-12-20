@@ -12,7 +12,6 @@ const TYPE_LABELS: Record<string, string> = {
   modpack: "整合包",
   resourcepack: "资源包",
   shader: "光影",
-  world: "存档",
 };
 
 function typeLabel(type: string): string {

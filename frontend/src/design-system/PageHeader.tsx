@@ -12,6 +12,7 @@ export interface PageHeaderProps {
 export function PageHeader(props: PageHeaderProps) {
   return (
     <Box
+      class="fabric-page-header"
       sx={{
         display: "flex",
         alignItems: "flex-start",
@@ -21,11 +22,11 @@ export function PageHeader(props: PageHeaderProps) {
       }}
     >
       <Box sx={{ minWidth: 0 }}>
-        <Box component="h1" sx={{ m: 0, fontSize: { xs: 26, md: 30 }, lineHeight: 1.2, fontWeight: 750, letterSpacing: "-.04em", color: "text.primary" }}>
+        <Box class="fabric-page-title" component="h1" sx={{ m: 0, fontSize: { xs: 26, md: 30 }, lineHeight: 1.2, fontWeight: 750, letterSpacing: "-.04em", color: "text.primary" }}>
           {props.title}
         </Box>
         <Show when={props.description}>
-          <Box component="p" sx={{ m: 0, mt: 0.75, typography: "body2", color: "text.secondary" }}>
+          <Box class="fabric-page-description" component="p" sx={{ m: 0, mt: 0.75, typography: "body2", color: "text.secondary" }}>
             {props.description}
           </Box>
         </Show>
@@ -45,7 +46,7 @@ export interface SectionHeaderProps {
 
 export function SectionHeader(props: SectionHeaderProps) {
   return (
-    <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5 }}>
+    <Box class="fabric-section-header" sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5 }}>
       <Show when={props.icon}>{(icon) => <AppIcon name={icon()} size={18} />}</Show>
       <Box sx={{ typography: "subtitle2", color: "text.secondary" }}>{props.title}</Box>
       <Show when={props.trailing}>

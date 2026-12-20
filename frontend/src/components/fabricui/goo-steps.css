@@ -1,0 +1,59 @@
+/*
+ * Goo sliders — Value, Range, Steps, Liquid (goo-sliders.js; needs goo.js). The liquid parts sit
+ * in a layer under the page's #goo filter (an SVG filter: blur, then a hard
+ * alpha cut; Steps uses the tighter #goo-sm), so whatever touches flows
+ * together. Thin bars and numbers stay outside it, crisp.
+ */
+
+/* shared: the invisible, focusable stand-in for a knob, with its ring while held */
+.gx-handle:where(.fui-goo-steps, .fui-goo-steps *) {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border-radius: 50%;
+  outline: none;
+  will-change: transform;
+}
+.gx-handle:where(.fui-goo-steps, .fui-goo-steps *)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: var(--fabric-ring);
+  opacity: 0;
+  transform: scale(0.8);
+  transition: opacity 140ms ease-out, transform 200ms var(--fabric-ease-out);
+}
+.gx-handle:focus-visible:where(.fui-goo-steps, .fui-goo-steps *)::before, [data-active] > .gx-handle:focus:where(.fui-goo-steps, .fui-goo-steps *)::before { opacity: 1; transform: scale(1); }
+
+/* ---------- Steps ---------- */
+.gst:where(.fui-goo-steps, .fui-goo-steps *) { position: relative; height: 28px; cursor: pointer; touch-action: none; -webkit-tap-highlight-color: transparent; margin-bottom: 30px; }
+.gst__track:where(.fui-goo-steps, .fui-goo-steps *) { position: absolute; left: 0; right: 0; clip-path: inset(0 5px); border-radius: 0; top: 50%; height: 4px; margin-top: -2px; border-radius: 2px; background: var(--fabric-raised); }
+.gst__goo:where(.fui-goo-steps, .fui-goo-steps *) { position: absolute; left: -30px; right: -30px; top: -20px; bottom: -20px; filter: url(#fabric-goo-sm); pointer-events: none; }
+.gst__fill:where(.fui-goo-steps, .fui-goo-steps *) { position: absolute; left: 0; top: 50%; width: 1px; height: 4px; margin-top: -2px; background: var(--fabric-text); transform-origin: left; will-change: transform; }
+.gst__dot:where(.fui-goo-steps, .fui-goo-steps *) { position: absolute; left: 30px; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: var(--fabric-raised-hi); transition: background-color 160ms ease-out; }
+.gst__dot[data-on]:where(.fui-goo-steps, .fui-goo-steps *) { background: var(--fabric-text); }
+.gst__knob:where(.fui-goo-steps, .fui-goo-steps *) { position: absolute; left: 30px; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: var(--fabric-text); will-change: transform; }
+.gst__labels:where(.fui-goo-steps, .fui-goo-steps *) { position: absolute; left: 0; right: 0; top: 34px; height: 18px; }
+.gst__label:where(.fui-goo-steps, .fui-goo-steps *) {
+  all: unset;
+  position: absolute;
+  top: 0;
+  translate: -50% 0;
+  font-size: 12px;
+  color: var(--fabric-text-dim);
+  cursor: pointer;
+  transition: color 160ms ease-out;
+}
+.gst__label[data-on]:where(.fui-goo-steps, .fui-goo-steps *) { color: var(--fabric-text); }
+@media (hover: hover) and (pointer: fine) { .gst__label:hover:where(.fui-goo-steps, .fui-goo-steps *) { color: var(--fabric-text-mid); } }
+
+/* Before the engine takes over (the server-rendered first paint): the same
+   picture, placed with CSS from --x (0 – 1, along the steps), so nothing jumps on load. */
+.gst:not([data-ready]) .gst__fill:where(.fui-goo-steps, .fui-goo-steps *) { left: 5px; width: calc(var(--x) * (100% - 10px)); }
+.gst:not([data-ready]) .gst__dot:where(.fui-goo-steps, .fui-goo-steps *),
+.gst:not([data-ready]) .gst__knob:where(.fui-goo-steps, .fui-goo-steps *) { left: calc(35px + var(--x) * (100% - 70px)); }
+.gst:not([data-ready]) .gst__handle:where(.fui-goo-steps, .fui-goo-steps *) { left: calc(5px + var(--x) * (100% - 10px)); }

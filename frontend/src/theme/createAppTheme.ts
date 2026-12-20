@@ -1,136 +1,39 @@
-import { createTheme } from "@suid/material/styles";
-import createTransitions from "@suid/material/styles/createTransitions";
-import type { Theme, Palette } from "@suid/material/styles";
-import { FONT_STACK, MONO_STACK, MOTION, RADIUS } from "./tokens";
+import { FONT_STACK, MOTION, RADIUS } from "./tokens";
 
-export const pal = (theme: Theme): Palette => theme.palette;
+export type ThemeMode = "light" | "dark";
+export type FabricPalette = Record<string, any> & { mode: ThemeMode; primary: Record<string, string>; secondary: Record<string, string>; error: Record<string, string>; success: Record<string, string>; warning: Record<string, string>; info: Record<string, string>; background: Record<string, string>; text: Record<string, string>; };
+export type FabricTheme = { palette: FabricPalette; typography: Record<string, any>; shape: { borderRadius: number }; transitions: { duration: Record<string, number>; easing: Record<string, string> }; components: Record<string, any>; };
+export const pal = (theme: FabricTheme): FabricPalette => theme.palette;
 
-const typography = {
-  fontFamily: FONT_STACK,
-  h1: { fontSize: "2rem", fontWeight: 600, lineHeight: 1.2 },
-  h2: { fontSize: "1.75rem", fontWeight: 600, lineHeight: 1.25 },
-  h3: { fontSize: "1.5rem", fontWeight: 600, lineHeight: 1.3 },
-  h4: { fontSize: "1.375rem", fontWeight: 600, lineHeight: 1.3 },
-  h5: { fontSize: "1.25rem", fontWeight: 600, lineHeight: 1.35 },
-  h6: { fontSize: "1.125rem", fontWeight: 600, lineHeight: 1.4 },
-  subtitle1: { fontSize: "0.9375rem", lineHeight: 1.5 },
-  subtitle2: { fontSize: "0.875rem", fontWeight: 500, lineHeight: 1.45 },
-  body1: { fontSize: "0.9375rem", lineHeight: 1.55 },
-  body2: { fontSize: "0.875rem", lineHeight: 1.5 },
-  button: { textTransform: "none", fontWeight: 500 },
-  caption: { fontSize: "0.8125rem", lineHeight: 1.4 },
-  overline: { fontSize: "0.75rem", fontWeight: 500, letterSpacing: "0.08em" },
-};
+const typography = { fontFamily: FONT_STACK, h1: { fontSize: "2rem", fontWeight: 600, lineHeight: 1.2 }, h2: { fontSize: "1.75rem", fontWeight: 600, lineHeight: 1.25 }, h3: { fontSize: "1.5rem", fontWeight: 600, lineHeight: 1.3 }, body1: { fontSize: "0.9375rem", lineHeight: 1.55 }, body2: { fontSize: "0.875rem", lineHeight: 1.5 }, button: { textTransform: "none", fontWeight: 500 }, caption: { fontSize: "0.8125rem", lineHeight: 1.4 } };
 
-const lightPalette = {
-  mode: "light",
-  primary: { main: "#315b9a", contrastText: "#ffffff", container: "#dbe6f6", onContainer: "#172e50" },
-  secondary: { main: "#576273", contrastText: "#ffffff", container: "#e3e8ef", onContainer: "#202c3b" },
-  tertiary: { main: "#00696d", contrastText: "#ffffff", container: "#9cf1f5", onContainer: "#002021" },
-  error: { main: "#ba1a1a", contrastText: "#ffffff", container: "#ffdad6", onContainer: "#410002" },
-  success: { main: "#386a20", contrastText: "#ffffff", container: "#c6efa7", onContainer: "#072100" },
-  warning: { main: "#8b5900", contrastText: "#ffffff", container: "#ffddb3", onContainer: "#2b1700" },
-  info: { main: "#00696d", contrastText: "#ffffff" },
-  background: { default: "#f3f4f6", paper: "#ffffff" },
-  surfaceContainerLowest: "#ffffff",
-  surfaceContainerLow: "#f5f6f8",
-  surfaceContainer: "#eceef1",
-  surfaceContainerHigh: "#e4e7eb",
-  surfaceContainerHighest: "#e5e7eb",
-  outline: "#747c88",
-  outlineVariant: "#dce0e5",
-  divider: "#e2e5e9",
-  text: { primary: "#1b2028", secondary: "#555f6d", disabled: "rgba(26, 28, 22, 0.38)" },
-};
+const colors = {
+  light: {
+    primary: { main: "#1e1e1e", light: "#ffffff", dark: "#111111", contrastText: "#ffffff", container: "#f0f0f0", onContainer: "#1e1e1e" },
+    secondary: { main: "#737373", light: "#a3a3a3", dark: "#525252", contrastText: "#ffffff", container: "#e8e8e8", onContainer: "#1e1e1e" },
+    error: { main: "#e7000b", light: "#ff4d56", dark: "#b80008", contrastText: "#ffffff", container: "#ffe4e6", onContainer: "#7f1d1d" },
+    success: { main: "#16a34a", light: "#4ade80", dark: "#15803d", contrastText: "#ffffff", container: "#dcfce7", onContainer: "#052e16" },
+    warning: { main: "#b7791f", light: "#d69e2e", dark: "#8c5a0a", contrastText: "#ffffff", container: "#fef3c7", onContainer: "#78350f" },
+    info: { main: "#2563eb", light: "#60a5fa", dark: "#1d4ed8", contrastText: "#ffffff", container: "#dbeafe", onContainer: "#1e3a8a" },
+    action: { active: "#1e1e1e", hover: "rgba(30, 30, 30, 0.04)", selected: "rgba(30, 30, 30, 0.08)", focus: "rgba(30, 30, 30, 0.12)", disabled: "rgba(30, 30, 30, 0.38)", disabledBackground: "rgba(30, 30, 30, 0.12)" },
+  },
+  dark: {
+    primary: { main: "#e0e0e0", light: "#ffffff", dark: "#b3b3b3", contrastText: "#111111", container: "#2a2a2a", onContainer: "#e0e0e0" },
+    secondary: { main: "#8c8c8c", light: "#b8b8b8", dark: "#666666", contrastText: "#111111", container: "#343434", onContainer: "#e0e0e0" },
+    error: { main: "#ff7a7a", light: "#ffaaaa", dark: "#e65555", contrastText: "#2b0f0f", container: "#5a2525", onContainer: "#ffb0b0" },
+    success: { main: "#74d39b", light: "#a5e5be", dark: "#4aaf76", contrastText: "#0b2415", container: "#214d35", onContainer: "#a5e5be" },
+    warning: { main: "#f5b942", light: "#ffd47d", dark: "#b9821e", contrastText: "#2b2108", container: "#594414", onContainer: "#ffe5a8" },
+    info: { main: "#74b9ff", light: "#a8d2ff", dark: "#3b82d0", contrastText: "#10243a", container: "#1e3b5a", onContainer: "#b8dcff" },
+    action: { active: "#e0e0e0", hover: "rgba(224, 224, 224, 0.08)", selected: "rgba(224, 224, 224, 0.16)", focus: "rgba(224, 224, 224, 0.12)", disabled: "rgba(224, 224, 224, 0.38)", disabledBackground: "rgba(224, 224, 224, 0.12)" },
+  },
+} as const;
 
-const darkPalette = {
-  mode: "dark",
-  primary: { main: "#9bb9eb", contrastText: "#142643", container: "#283e60", onContainer: "#dbe6f6" },
-  secondary: { main: "#bfcbad", contrastText: "#2a331f", container: "#404a34", onContainer: "#e3e8ef" },
-  tertiary: { main: "#80d4d8", contrastText: "#003639", container: "#1f4f52", onContainer: "#9cf1f5" },
-  error: { main: "#ffb4ab", contrastText: "#690005", container: "#93000a", onContainer: "#ffdad6" },
-  success: { main: "#96d47f", contrastText: "#0d3900", container: "#1f4907", onContainer: "#c6efa7" },
-  warning: { main: "#ffb951", contrastText: "#4b2800", container: "#5f4200", onContainer: "#ffddb3" },
-  info: { main: "#80d4d8", contrastText: "#003639" },
-  background: { default: "#13171d", paper: "#1b2028" },
-  surfaceContainerLowest: "#101319",
-  surfaceContainerLow: "#1b2028",
-  surfaceContainer: "#20252d",
-  surfaceContainerHigh: "#292f38",
-  surfaceContainerHighest: "#343b45",
-  outline: "#919aa6",
-  outlineVariant: "#555f6d",
-  divider: "#555f6d",
-  text: { primary: "#e5e7eb", secondary: "#b7c0cc", disabled: "rgba(226, 227, 216, 0.35)" },
-};
-
-
-function buildTheme(palette: Record<string, unknown>): Theme {
-  const p = palette as { outlineVariant?: string; surfaceContainerHigh?: string };
-  const outlineVariant = p.outlineVariant ?? "#ddd";
-  const surfaceHigh = p.surfaceContainerHigh ?? "var(--mui-palette-background-paper)";
-  return createTheme({
-    palette: palette as never,
-    typography: typography as never,
-    shape: { borderRadius: RADIUS.md },
-    transitions: () => createTransitions({
-      duration: { short: MOTION.short, standard: MOTION.std, complex: MOTION.long } as never,
-      easing: { easeInOut: MOTION.easing, easeOut: MOTION.decel } as never,
-    }),
-    components: {
-      MuiButton: {
-        styleOverrides: {
-          root: { borderRadius: RADIUS.sm, boxShadow: "none", textTransform: "none", fontWeight: 500 },
-          sizeLarge: { height: 48, fontSize: "0.9375rem", paddingInline: 28 },
-          sizeSmall: { paddingInline: 14 },
-        },
-      },
-      MuiButtonBase: { defaultProps: { disableRipple: true } },
-      MuiIconButton: { defaultProps: { size: "small" } },
-      MuiPaper: {
-        defaultProps: { elevation: 0 },
-        styleOverrides: { rounded: { borderRadius: RADIUS.md } },
-      },
-      MuiCard: {
-        styleOverrides: {
-          root: {
-            backgroundImage: "none", boxShadow: "none",
-            border: `1px solid ${outlineVariant}`,
-            borderRadius: RADIUS.md,
-          },
-        },
-      },
-      MuiDialog: {
-        styleOverrides: {
-          paper: { backgroundImage: "none", borderRadius: RADIUS.xl, backgroundColor: surfaceHigh },
-        },
-      },
-      MuiMenu: {
-        styleOverrides: {
-          paper: {
-            backgroundImage: "none", borderRadius: RADIUS.lg,
-            backgroundColor: surfaceHigh, minWidth: 180,
-          },
-        },
-      },
-      MuiOutlinedInput: { styleOverrides: { root: { borderRadius: RADIUS.sm } } },
-      MuiLinearProgress: {
-        styleOverrides: {
-          root: { borderRadius: RADIUS.full, height: 6 },
-          bar: { borderRadius: RADIUS.full },
-        },
-      },
-      MuiChip: {
-        styleOverrides: {
-          root: { borderRadius: RADIUS.sm },
-          sizeSmall: { height: 22 },
-        },
-      },
-    } as never,
-  });
+function buildTheme(mode: ThemeMode): FabricTheme {
+  const palette = { ...colors[mode], mode, background: { default: "var(--fabric-page)", paper: "var(--fabric-surface)" }, surfaceContainerLowest: "var(--fabric-page)", surfaceContainerLow: "var(--fabric-panel)", surfaceContainer: "var(--fabric-raised)", surfaceContainerHigh: "var(--fabric-raised-hi)", surfaceContainerHighest: "var(--fabric-raised-press)", outline: "var(--fabric-line-hi)", outlineVariant: "var(--fabric-line)", divider: "var(--fabric-line)", text: { primary: "var(--fabric-text)", secondary: "var(--fabric-text-mid)", disabled: "var(--fabric-text-dim)" } } as FabricPalette;
+  return { palette, typography, shape: { borderRadius: RADIUS.md }, transitions: { duration: { short: MOTION.short, standard: MOTION.std, complex: MOTION.long }, easing: { easeInOut: MOTION.easing, easeOut: MOTION.decel } }, components: {} };
 }
 
-export const lightTheme = buildTheme(lightPalette);
-export const darkTheme = buildTheme(darkPalette);
-export const createAppTheme = (mode: "light" | "dark" = "light"): Theme => (mode === "dark" ? darkTheme : lightTheme);
+export const lightTheme = buildTheme("light");
+export const darkTheme = buildTheme("dark");
+export const createAppTheme = (mode: ThemeMode = "light"): FabricTheme => mode === "dark" ? darkTheme : lightTheme;
 export const theme = lightTheme;

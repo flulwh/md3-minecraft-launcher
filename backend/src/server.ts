@@ -1,6 +1,7 @@
 import { loadConfig, ensureDirectories } from "./config/env.js";
 import { AppContainer } from "./container.js";
 import { buildApp } from "./app.js";
+import { loadOrCreateApiToken } from "./services/api-token.js";
 
 async function main(): Promise<void> {
   const config = loadConfig();
@@ -8,6 +9,21 @@ async function main(): Promise<void> {
 
   const container = new AppContainer(config);
   await container.db.connect();
+
+  // Ensure the local API token exists before serving requests. Only the token
+  // file location/source is logged — never the token value itself.
+  try {
+    const apiToken = loadOrCreateApiToken(config);
+    container.logger.info(
+      { source: apiToken.source, file: apiToken.filePath, created: apiToken.created },
+      apiToken.source === "env"
+        ? "Local API token loaded from LAUNCHER_API_TOKEN environment variable"
+        : `Local API token ${apiToken.created ? "generated" : "loaded"} at ${apiToken.filePath}`,
+    );
+  } catch (err) {
+    container.logger.error({ err }, "failed to prepare local API token file");
+    process.exit(1);
+  }
 
   // Repair instance rows stuck in a transient install status by a previous
   // process exit. Install sessions live in memory only, so these rows would

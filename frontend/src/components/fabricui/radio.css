@@ -1,0 +1,153 @@
+/*
+ * Radio group — native radio inputs (so arrow keys, labels and forms just
+ * work), drawn three ways. Shared by the Radio group page.
+ *
+ * The dot (.radio): the round checkbox's sibling. Choosing it, white spreads
+ * from the centre of the circle (never from outside), then a dark dot pops in
+ * the middle. The old choice draws back to its centre.
+ *
+ *   <label class="radio-row">
+ *     <span class="radio"><input class="radio__input" type="radio" name="ship" /><span class="radio__ring"><span class="radio__ink"></span></span><span class="radio__dot"></span></span>
+ *     …
+ *   </label>
+ *
+ * Cards (.radio-cards) have one highlight that slides to the chosen card,
+ * the library's gooey way (goo-slide.js). For a segmented look, use Tabs.
+ */
+
+/* ---------- The dot ---------- */
+.radio:where(.fui-radio, .fui-radio *) { position: relative; flex: none; width: 18px; height: 18px; }
+.radio__input:where(.fui-radio, .fui-radio *) {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.radio__ring:where(.fui-radio, .fui-radio *) {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;                 /* the white never leaves the circle */
+  border-radius: 50%;
+  box-shadow: var(--fabric-check-round-edge);   /* the empty ring: 1.5px line in dark, 1px border in light */
+  transition: box-shadow 150ms ease-out;
+}
+.radio__ink:where(.fui-radio, .fui-radio *) {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 20px;                      /* a touch over the circle: covers its ring to the edge */
+  height: 20px;
+  margin: -10px 0 0 -10px;
+  border-radius: 50%;
+  background: var(--fabric-text);
+  transform: scale(0);
+  transition: transform 220ms var(--fabric-ease-in);
+}
+.radio__dot:where(.fui-radio, .fui-radio *) {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 50%;
+  background: var(--fabric-page);
+  transform: scale(0);
+  pointer-events: none;
+  transition: transform 120ms ease-in;
+}
+.radio__input:checked ~ .radio__ring:where(.fui-radio, .fui-radio *) { box-shadow: inset 0 0 0 1.5px var(--fabric-text); }
+.radio__input:checked ~ .radio__ring .radio__ink:where(.fui-radio, .fui-radio *) { transform: scale(1); transition: transform 380ms var(--fabric-ease-out-cubic); }
+.radio__input:checked ~ .radio__dot:where(.fui-radio, .fui-radio *) { transform: scale(1); transition: transform 320ms cubic-bezier(0.3, 1.5, 0.5, 1) 140ms; }
+.radio__input:focus-visible ~ .radio__ring:where(.fui-radio, .fui-radio *) { box-shadow: var(--fabric-check-round-edge), 0 0 0 2px var(--fabric-page), 0 0 0 3.5px var(--fabric-focus-color); }
+.radio__input:checked:focus-visible ~ .radio__ring:where(.fui-radio, .fui-radio *) { box-shadow: inset 0 0 0 1.5px var(--fabric-text), 0 0 0 2px var(--fabric-page), 0 0 0 3.5px var(--fabric-focus-color); }
+.radio__input:disabled:where(.fui-radio, .fui-radio *) { cursor: not-allowed; }
+
+/* ---------- List ---------- */
+.radio-list:where(.fui-radio, .fui-radio *) { display: flex; flex-direction: column; }
+.radio-row:where(.fui-radio, .fui-radio *) {
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.radio-row + .radio-row:where(.fui-radio, .fui-radio *) { border-top: 1px solid var(--fabric-hairline); }
+.radio-row__text:where(.fui-radio, .fui-radio *) { flex: 1; min-width: 0; }
+.radio-row__name:where(.fui-radio, .fui-radio *) { display: block; font-size: 14px; line-height: 18px; color: var(--fabric-text-mid); transition: color 160ms ease-out; }
+.radio-row__hint:where(.fui-radio, .fui-radio *) { display: block; margin-top: 2px; font-size: 12.5px; line-height: 16px; color: var(--fabric-text-dim); transition: color 160ms ease-out; }
+.radio-row__meta:where(.fui-radio, .fui-radio *) { font-size: 13px; color: var(--fabric-text-dim); font-variant-numeric: tabular-nums; transition: color 160ms ease-out; }
+.radio-row:has(:checked) .radio-row__name:where(.fui-radio, .fui-radio *),
+.radio-row:has(:checked) .radio-row__meta:where(.fui-radio, .fui-radio *) { color: var(--fabric-text); }
+.radio-row:has(:disabled):where(.fui-radio, .fui-radio *) { cursor: not-allowed; }
+.radio-row:has(:disabled) .radio__ring:where(.fui-radio, .fui-radio *) { opacity: 0.4; }
+.radio-row:has(:disabled) .radio-row__name:where(.fui-radio, .fui-radio *) { color: var(--fabric-text-dim); }
+.radio-row:has(:disabled) .radio-row__hint:where(.fui-radio, .fui-radio *), .radio-row:has(:disabled) .radio-row__meta:where(.fui-radio, .fui-radio *) { color: var(--fabric-text-faint); }
+
+/* ---------- Cards: one highlight slides to the chosen card ---------- */
+.radio-cards:where(.fui-radio, .fui-radio *) { position: relative; display: flex; flex-direction: column; gap: 8px; }
+.radio-card:where(.fui-radio, .fui-radio *) {
+  position: relative;
+  z-index: 1;
+  padding: 14px 16px 14px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: var(--fabric-radius);
+  box-shadow: var(--fabric-edge);
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 150ms var(--fabric-ease-out);
+}
+.radio-card .radio-row__name:where(.fui-radio, .fui-radio *) { font-weight: 500; }
+.radio-card:has(:checked) .radio-row__name:where(.fui-radio, .fui-radio *),
+.radio-card:has(:checked) .radio-row__meta:where(.fui-radio, .fui-radio *) { color: var(--fabric-text); }
+
+/* the sliding highlight under the cards */
+.radio-slide:where(.fui-radio, .fui-radio *) {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  pointer-events: none;     /* moved by goo-slide.js */
+}
+.radio-cards > .radio-slide:where(.fui-radio, .fui-radio *) {
+  border-radius: var(--fabric-radius);
+  background: var(--fabric-selected);
+  box-shadow: var(--fabric-slide-edge);
+}
+/* Layers: the highlight slides between each card's border and its content, so it covers the
+   borders it passes over (none show through it) and the words stay on top. The border has a
+   layer of its own under the highlight; the content sits above it. It stretches and settles
+   on its springs but never thins across (--fabric-slide-squash: 0), so no border peeks out at
+   its sides, and cards don't shrink when pressed (that would fold their content under it). */
+.radio-cards:where(.fui-radio, .fui-radio *) { isolation: isolate; }
+.radio-card:where(.fui-radio, .fui-radio *) { z-index: auto; box-shadow: none; }
+.radio-card:where(.fui-radio, .fui-radio *)::before { content: ""; position: absolute; inset: 0; z-index: 0; border-radius: inherit; box-shadow: var(--fabric-edge); pointer-events: none; }
+.radio-card > *:where(.fui-radio, .fui-radio *) { position: relative; z-index: 2; }
+.radio-cards > .radio-slide:where(.fui-radio, .fui-radio *) { z-index: 1; --fabric-slide-squash: 0; }
+.radio-card:active:where(.fui-radio, .fui-radio *) { transform: none; }
+/* on the black, the chosen card's words and its radio turn over */
+/* light: the chosen card is black (--fabric-selected), so what's on it turns over */
+[data-theme="light"] .radio-card:has(:checked) .radio-row__name:where(.fui-radio, .fui-radio *),
+[data-theme="light"] .radio-card:has(:checked) .radio-row__meta:where(.fui-radio, .fui-radio *) { color: var(--fabric-on-selected); }
+[data-theme="light"] .radio-card:has(:checked) .radio-row__hint:where(.fui-radio, .fui-radio *) { color: rgb(255 255 255 / 0.6); }
+[data-theme="light"] .radio-card:has(:checked) .radio__ink:where(.fui-radio, .fui-radio *) { background: var(--fabric-page); }
+[data-theme="light"] .radio-card:has(:checked) .radio__dot:where(.fui-radio, .fui-radio *) { background: var(--fabric-text); }
+[data-theme="light"] .radio-card:has(:checked) .radio__ring:where(.fui-radio, .fui-radio *) { box-shadow: none; }
+
+@media (hover: hover) and (pointer: fine) {
+  .radio-row:not(:has(:disabled)):hover .radio__ring:where(.fui-radio, .fui-radio *),
+  .radio-card:hover .radio__ring:where(.fui-radio, .fui-radio *) { box-shadow: var(--fabric-check-round-hover); }
+  .radio-row:not(:has(:checked)):not(:has(:disabled)):hover .radio-row__name:where(.fui-radio, .fui-radio *),
+  .radio-card:not(:has(:checked)):hover .radio-row__name:where(.fui-radio, .fui-radio *) { color: var(--fabric-text); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .radio__ring:where(.fui-radio, .fui-radio *), .radio__ink:where(.fui-radio, .fui-radio *), .radio__dot:where(.fui-radio, .fui-radio *), .radio-row__name:where(.fui-radio, .fui-radio *), .radio-row__meta:where(.fui-radio, .fui-radio *), .radio-row__hint:where(.fui-radio, .fui-radio *), .radio-card:where(.fui-radio, .fui-radio *) { transition-duration: 0ms !important; transition-delay: 0ms !important; }
+}

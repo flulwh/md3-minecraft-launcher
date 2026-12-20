@@ -1,0 +1,99 @@
+/*
+ * sheet.css — Sheet (sheet.js). Moved out of sheet.html.
+ */
+/*
+ * Sheet. A side panel, inset from the frame's edge. It's pulled in from
+ * the right like a length of fabric (cloth-drop.js slide(): the leading
+ * edge leads, the rest follows a beat behind, a wave runs back across it
+ * as it lands) and pushed back out plainly on close.
+ */
+
+
+/* ---------- Backdrop ---------- */
+.sheet-backdrop:where(.fui-sheet, .fui-sheet *) {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: var(--fabric-scrim);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 200ms ease-out, visibility 0s linear 200ms;
+}
+.sheet-backdrop[data-state="open"]:where(.fui-sheet, .fui-sheet *) {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 240ms ease-out, visibility 0s;
+}
+
+/* ---------- Sheet ---------- */
+.sheet:where(.fui-sheet, .fui-sheet *) {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 21;
+  width: 340px;
+  display: flex;          /* the body fills the height (measured with height:auto) */
+  flex-direction: column;
+  pointer-events: none;   /* closed, it sits invisibly over the frame: let clicks through */
+}
+.sheet[data-visible]:where(.fui-sheet, .fui-sheet *) { pointer-events: auto; }
+.sheet:focus:where(.fui-sheet, .fui-sheet *) { outline: none; }
+.sheet__body:where(.fui-sheet, .fui-sheet *) {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  min-height: 0;
+  background: var(--fabric-card);
+  border-radius: var(--fabric-radius);
+  box-shadow: var(--fabric-edge);
+  overflow: hidden;
+  visibility: hidden;
+}
+.sheet[data-visible] .sheet__body:where(.fui-sheet, .fui-sheet *) { visibility: visible; }
+.sheet[data-cloth] .sheet__body:where(.fui-sheet, .fui-sheet *) { opacity: 0; }
+.sheet__cloth:where(.fui-sheet, .fui-sheet *) { top: 0; clip-path: none; }
+.sheet__inner:where(.fui-sheet, .fui-sheet *) {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  will-change: transform, opacity;
+}
+
+.sheet__head:where(.fui-sheet, .fui-sheet *) { position: relative; padding: 18px 18px 0; }
+.sheet__title:where(.fui-sheet, .fui-sheet *) { margin: 0; font-size: 15px; font-weight: 500; line-height: 20px; color: var(--fabric-text); }
+.sheet__desc:where(.fui-sheet, .fui-sheet *) { margin: 4px 0 0; font-size: 13px; line-height: 1.5; color: var(--fabric-text-mid); }
+.sheet__close:where(.fui-sheet, .fui-sheet *) {
+  all: unset;
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 28px; height: 28px;
+  display: grid; place-items: center;
+  border-radius: calc(28px * var(--fabric-roundness));
+  color: var(--fabric-icon);
+  cursor: pointer;
+  transition: background-color 150ms ease-out, color 150ms ease-out;
+}
+.sheet__close .icon:where(.fui-sheet, .fui-sheet *) { color: inherit; }
+.sheet__close:focus-visible:where(.fui-sheet, .fui-sheet *) { box-shadow: var(--fabric-ring); }
+
+.sheet__form:where(.fui-sheet, .fui-sheet *) { flex: 1; min-height: 0; padding: 22px 18px 0; display: flex; flex-direction: column; gap: 16px; }
+
+.sheet__foot:where(.fui-sheet, .fui-sheet *) { display: flex; justify-content: flex-end; gap: 8px; padding: 16px 18px 18px; }
+
+/* ---------- Caption ---------- */
+.sheet-log:where(.fui-sheet, .fui-sheet *) {
+  position: absolute;
+  left: 0; right: 0; bottom: 28px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--fabric-text-dim);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sheet__close:hover:where(.fui-sheet, .fui-sheet *) { background: var(--fabric-raised); color: var(--fabric-text); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet__close:where(.fui-sheet, .fui-sheet *), .sheet-backdrop:where(.fui-sheet, .fui-sheet *), .sheet-backdrop[data-state="open"]:where(.fui-sheet, .fui-sheet *) { transition-duration: 0ms !important; }
+}

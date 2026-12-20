@@ -1,0 +1,100 @@
+/*
+ * popover.css — Popover (popover.js). Moved out of popover.html.
+ */
+/*
+ * Popover. A little task in a panel: here, sharing a file. The Share
+ * button sits in the file's bar, and the panel hangs from behind that bar
+ * like the Select's (cloth-drop.js, overlay, tucked 15px behind it): it
+ * drops as cloth and collapses plainly. Non-modal: Escape, a click outside
+ * or tabbing away closes it.
+ */
+
+.pop:where(.fui-popover, .fui-popover *) { position: relative; width: 320px; height: 52px; } /* keeps the bar's height; the panel overlays below */
+
+/* ---------- File bar ---------- */
+.pop__bar:where(.fui-popover, .fui-popover *) {
+  position: relative;
+  z-index: 3;             /* over the panel's tucked top edge */
+  height: 52px;
+  padding: 0 9px 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--fabric-surface);
+  border-radius: var(--fabric-radius);
+  box-shadow: var(--fabric-edge);
+}
+.file__icon:where(.fui-popover, .fui-popover *) {
+  width: 30px; height: 30px;
+  display: grid; place-items: center;
+  border-radius: 9px;
+  background: var(--fabric-raised);
+  color: var(--fabric-text-mid);
+}
+.file__icon .icon:where(.fui-popover, .fui-popover *) { color: inherit; }
+.file__text:where(.fui-popover, .fui-popover *) { flex: 1; min-width: 0; }
+.file__name:where(.fui-popover, .fui-popover *) { font-size: 13.5px; line-height: 18px; color: var(--fabric-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.file__meta:where(.fui-popover, .fui-popover *) { font-size: 12px; line-height: 16px; color: var(--fabric-text-dim); }
+
+
+/* ---------- Panel ---------- */
+.pop__panel:where(.fui-popover, .fui-popover *) { position: absolute; inset: 0 0 auto 0; z-index: 10; }
+/* closed, the (invisible) panel still sits below the bar: let clicks through */
+.pop__panel:where(.fui-popover, .fui-popover *) { pointer-events: none; }
+.pop__bar:where(.fui-popover, .fui-popover *), .pop[data-visible] .pop__panel:where(.fui-popover, .fui-popover *) { pointer-events: auto; }
+.pop__body:where(.fui-popover, .fui-popover *) {
+  position: relative;
+  z-index: 1;
+  margin-top: calc(-1 * var(--fabric-tuck));   /* tucked up behind the bar */
+  padding-top: var(--fabric-tuck);
+  background: var(--fabric-panel);
+  border-radius: 0 0 var(--fabric-radius) var(--fabric-radius);
+  box-shadow: var(--fabric-panel-edge);   /* light: the 1px border; dark: none */
+  overflow: hidden;
+  visibility: hidden;
+}
+.pop[data-visible] .pop__body:where(.fui-popover, .fui-popover *) { visibility: visible; }
+.pop[data-cloth] .pop__body:where(.fui-popover, .fui-popover *) { opacity: 0; }
+.pop__cloth:where(.fui-popover, .fui-popover *) { top: 37px; } /* 52px bar − 15px tuck */
+.pop__inner:where(.fui-popover, .fui-popover *) { padding: 14px; will-change: transform, opacity; }
+
+.pop__title:where(.fui-popover, .fui-popover *) { margin: 0; font-size: 14px; font-weight: 500; line-height: 20px; color: var(--fabric-text); }
+.pop__desc:where(.fui-popover, .fui-popover *) { margin: 2px 0 0; font-size: 12.5px; line-height: 18px; color: var(--fabric-text-dim); }
+
+.link:where(.fui-popover, .fui-popover *) {
+  margin-top: 12px;
+  height: 36px;
+  padding: 0 4px 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--fabric-surface);
+  border-radius: calc(36px * var(--fabric-roundness));
+  box-shadow: var(--fabric-edge);
+}
+.link__url:where(.fui-popover, .fui-popover *) { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; color: var(--fabric-text-mid); }
+
+.sep:where(.fui-popover, .fui-popover *) { height: 1px; margin: 14px -14px; background: var(--fabric-hairline); }
+
+.people:where(.fui-popover, .fui-popover *) { display: flex; flex-direction: column; gap: 10px; }
+.person:where(.fui-popover, .fui-popover *) { display: flex; align-items: center; gap: 10px; }
+.person__avatar:where(.fui-popover, .fui-popover *) {
+  width: 26px; height: 26px;
+  display: grid; place-items: center;
+  border-radius: 50%;
+  background: var(--fabric-raised);
+  color: var(--fabric-text-mid);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+.person__name:where(.fui-popover, .fui-popover *) { flex: 1; font-size: 13px; color: var(--fabric-text); }
+.person__name span:where(.fui-popover, .fui-popover *) { color: var(--fabric-text-dim); }
+.person__role:where(.fui-popover, .fui-popover *) { font-size: 12.5px; color: var(--fabric-text-dim); }
+
+.setting:where(.fui-popover, .fui-popover *) { display: flex; align-items: center; gap: 12px; }
+.setting__name:where(.fui-popover, .fui-popover *) { flex: 1; font-size: 13px; color: var(--fabric-text); }
+/* light: on the off-grey panel the avatars are white chips with the 1px border, and the
+   description and roles read a step darker (the dimmest grey fades on the off-grey panel) */
+[data-theme="light"] .person__avatar:where(.fui-popover, .fui-popover *) { background: var(--fabric-surface); box-shadow: var(--fabric-edge); }
+[data-theme="light"] .pop__desc:where(.fui-popover, .fui-popover *),
+[data-theme="light"] .person__role:where(.fui-popover, .fui-popover *) { color: var(--fabric-text-mid); }

@@ -1,0 +1,221 @@
+/*
+ * Calendar — the date / range picker that drops open like fabric. Shared by
+ * the Calendar (range) and Date picker (single date) pages; calendar.js.
+ */
+
+/* ---------- Dropdown shell ---------- */
+.cal:where(.fui-calendar, .fui-calendar *) {
+  position: relative;
+  width: 299px;
+  height: 38px; /* the slot keeps its closed height; the panel overlays below */
+}
+.cal__panel:where(.fui-calendar, .fui-calendar *) {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 10;
+}
+/* Drop shadow lives on its own layer so the veil's clip-path doesn't cut it */
+.cal__shadow:where(.fui-calendar, .fui-calendar *) {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--fabric-radius);
+  box-shadow: var(--fabric-shadow);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---------- Trigger ---------- */
+.cal__trigger:where(.fui-calendar, .fui-calendar *) {
+  all: unset;
+  box-sizing: border-box;
+  width: 100%;
+  height: 38px;
+  padding: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--fabric-surface);
+  border-radius: var(--fabric-radius);
+  box-shadow: var(--fabric-edge);
+  cursor: pointer;
+  font: inherit;
+  color: var(--fabric-text);
+  -webkit-tap-highlight-color: transparent;
+  position: relative;
+  z-index: 3;
+}
+.cal__trigger:focus-visible:where(.fui-calendar, .fui-calendar *) { box-shadow: var(--fabric-edge), var(--fabric-ring); }
+.cal__label:where(.fui-calendar, .fui-calendar *) { display: flex; align-items: center; gap: 6px; line-height: 18px; min-width: 0; }
+.cal__label [data-label]:where(.fui-calendar, .fui-calendar *) { white-space: nowrap; }
+.cal__label .muted:where(.fui-calendar, .fui-calendar *) { color: var(--fabric-text-dim); }
+.cal__chevron:where(.fui-calendar, .fui-calendar *) { transition: transform 550ms var(--fabric-ease-chevron), color 150ms ease-out; }
+.cal[data-open] .cal__chevron:where(.fui-calendar, .fui-calendar *) { color: var(--fabric-text); }
+.cal[data-open] .cal__chevron:where(.fui-calendar, .fui-calendar *) { transform: rotate(180deg); }
+
+/*
+ * ---------- Body ----------
+ * JS animates the body's height; its content is pinned to the bottom edge
+ * so it slides out from under the trigger. Body starts 15px up, behind the
+ * trigger, so the panel colour shows under the trigger's rounded bottom
+ * corners (as in the Figma frame).
+ */
+.cal__body:where(.fui-calendar, .fui-calendar *) {
+  position: relative;
+  z-index: 1;
+  margin-top: -15px;
+  padding-top: 15px;
+  background: var(--fabric-panel);
+  border-radius: 0 0 var(--fabric-radius) var(--fabric-radius);
+  box-shadow: var(--fabric-panel-edge);
+  overflow: hidden;
+  visibility: hidden;
+}
+.cal[data-visible] .cal__body:where(.fui-calendar, .fui-calendar *) { visibility: visible; }
+/* closed, the (invisible) panel still sits below the trigger: let clicks through */
+.cal__panel:where(.fui-calendar, .fui-calendar *) { pointer-events: none; }
+.cal__trigger:where(.fui-calendar, .fui-calendar *), .cal[data-visible] .cal__panel:where(.fui-calendar, .fui-calendar *) { pointer-events: auto; }
+
+/* Cloth stage (tokens.css .cloth) at the body's top edge: 38px trigger − 15px tuck */
+.cal__cloth:where(.fui-calendar, .fui-calendar *) { top: 23px; }
+.cal[data-cloth] .cal__body:where(.fui-calendar, .fui-calendar *) { opacity: 0; }
+.cal__inner:where(.fui-calendar, .fui-calendar *) { padding: 10px; will-change: transform, opacity; }
+
+/* ---------- Month nav ---------- */
+.cal__nav:where(.fui-calendar, .fui-calendar *) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+  margin: 2px 0 10px;
+}
+.cal__month:where(.fui-calendar, .fui-calendar *) { font-weight: 500; line-height: 18px; letter-spacing: -0.005em; }
+/* Ghost buttons: no box until hovered, so the month title leads */
+.cal__step:where(.fui-calendar, .fui-calendar *) {
+  all: unset;
+  width: 28px; height: 28px;
+  display: grid; place-items: center;
+  border-radius: var(--fabric-radius-sm);
+  color: var(--fabric-icon);
+  cursor: pointer;
+  transition: background-color 150ms ease-out, color 150ms ease-out, transform 150ms var(--fabric-ease-out);
+}
+.cal__step .icon:where(.fui-calendar, .fui-calendar *) { color: inherit; }
+.cal__step:focus-visible:where(.fui-calendar, .fui-calendar *) { box-shadow: var(--fabric-ring); }
+.cal__step:active:where(.fui-calendar, .fui-calendar *) { transform: scale(0.92); }
+
+/* ---------- Grid ---------- */
+.cal__weekdays:where(.fui-calendar, .fui-calendar *), .cal__grid:where(.fui-calendar, .fui-calendar *) {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+}
+.cal__weekdays:where(.fui-calendar, .fui-calendar *) { height: 20px; margin-bottom: 4px; }
+.cal__weekdays span:where(.fui-calendar, .fui-calendar *) {
+  display: grid; place-items: center;
+  font-size: 12px; color: var(--fabric-text-dim);
+  letter-spacing: 0.02em;
+}
+.cal__grid:where(.fui-calendar, .fui-calendar *) { row-gap: 2px; } /* no column gap, so the range band runs unbroken */
+
+/*
+ * Each day has two layers:
+ *  .day        full cell width, carries the range band
+ *  .day__face  inset 1px each side, carries tile / hover / selected
+ */
+.day:where(.fui-calendar, .fui-calendar *) {
+  all: unset;
+  position: relative;
+  height: 36px;
+  padding: 0 1px;
+  display: grid;
+  cursor: pointer;
+  color: var(--fabric-text);
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  transition: background-color 120ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+.day__face:where(.fui-calendar, .fui-calendar *) {
+  position: relative;
+  display: grid; place-items: center;
+  border-radius: var(--fabric-cell-radius);
+  transition: background-color 120ms ease-out, color 120ms ease-out, transform 150ms var(--fabric-ease-out);
+}
+.day:active .day__face:where(.fui-calendar, .fui-calendar *) { transform: scale(0.94); }
+.day:focus-visible:where(.fui-calendar, .fui-calendar *) { outline: none; }
+.day:focus-visible .day__face:where(.fui-calendar, .fui-calendar *) { box-shadow: var(--fabric-ring); }
+
+/* Days from neighbouring months: just quieter numbers, no tiles */
+.day[data-outside]:where(.fui-calendar, .fui-calendar *) { color: var(--fabric-text-faint); }
+
+/* Today: a small dot under the number */
+.day[data-today] .day__face:where(.fui-calendar, .fui-calendar *)::after {
+  content: "";
+  position: absolute;
+  bottom: 5px; left: 50%;
+  width: 3px; height: 3px;
+  margin-left: -1.5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.55;
+}
+
+/* ---- Range band ---- */
+.day[data-in-range]:where(.fui-calendar, .fui-calendar *) { background: var(--fabric-raised); color: var(--fabric-text-mid); }
+.day[data-range-start]:where(.fui-calendar, .fui-calendar *) { background: linear-gradient(to right, transparent 50%, var(--fabric-raised) 50%); }
+.day[data-range-end]:where(.fui-calendar, .fui-calendar *)   { background: linear-gradient(to left,  transparent 50%, var(--fabric-raised) 50%); }
+.day[data-in-range][data-outside]:where(.fui-calendar, .fui-calendar *) { color: var(--fabric-text-dim); }
+/* Round the band where it wraps to a new row */
+.day[data-in-range]:nth-child(7n + 1):where(.fui-calendar, .fui-calendar *) { border-radius: var(--fabric-cell-radius) 0 0 var(--fabric-cell-radius); }
+.day[data-in-range]:nth-child(7n):where(.fui-calendar, .fui-calendar *)     { border-radius: 0 var(--fabric-cell-radius) var(--fabric-cell-radius) 0; }
+/* A start on Saturday or an end on Sunday has nothing to connect to on that row */
+.day[data-range-start]:nth-child(7n):where(.fui-calendar, .fui-calendar *),
+.day[data-range-end]:nth-child(7n + 1):where(.fui-calendar, .fui-calendar *) { background: none !important; }
+
+/* Preview while hovering for the end date: same shape, quieter */
+.day[data-preview][data-in-range]:where(.fui-calendar, .fui-calendar *) { background: var(--fabric-preview); }
+.day[data-preview][data-range-start]:where(.fui-calendar, .fui-calendar *) { background: linear-gradient(to right, transparent 50%, var(--fabric-preview) 50%); }
+.day[data-preview][data-range-end]:where(.fui-calendar, .fui-calendar *)   { background: linear-gradient(to left,  transparent 50%, var(--fabric-preview) 50%); }
+.day[data-preview][data-range-end] .day__face:where(.fui-calendar, .fui-calendar *) { background: var(--fabric-raised-hi); color: var(--fabric-text); }
+
+.day[aria-selected="true"] .day__face:where(.fui-calendar, .fui-calendar *) {
+  background: var(--fabric-text);
+  color: var(--fabric-page);
+  font-weight: 500;
+  box-shadow: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .cal__trigger:hover .cal__chevron:where(.fui-calendar, .fui-calendar *) { color: var(--fabric-text); }
+  .cal__step:hover:where(.fui-calendar, .fui-calendar *) { background: var(--fabric-raised); color: var(--fabric-text); }
+  .day:not([aria-selected="true"]):hover .day__face:where(.fui-calendar, .fui-calendar *) { background: var(--fabric-raised); color: var(--fabric-text); }
+  .day[data-in-range]:not([aria-selected="true"]):hover .day__face:where(.fui-calendar, .fui-calendar *) { background: var(--fabric-raised-hi); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cal__chevron:where(.fui-calendar, .fui-calendar *), .day:where(.fui-calendar, .fui-calendar *), .day__face:where(.fui-calendar, .fui-calendar *), .cal__step:where(.fui-calendar, .fui-calendar *) { transition-duration: 0ms !important; }
+}
+
+/* ---------- Presets (date picker) ---------- */
+.cal__presets:where(.fui-calendar, .fui-calendar *) { display: flex; gap: 6px; margin: 2px 0 10px; }
+.cal__preset:where(.fui-calendar, .fui-calendar *) {
+  all: unset;
+  flex: 1;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: calc(28px * var(--fabric-roundness));
+  background: var(--fabric-surface);
+  box-shadow: var(--fabric-edge);
+  font-size: 12.5px;
+  color: var(--fabric-text-mid);
+  cursor: pointer;
+  transition: background-color 150ms ease-out, color 150ms ease-out, transform 150ms var(--fabric-ease-out);
+}
+.cal__preset:active:where(.fui-calendar, .fui-calendar *) { transform: scale(0.96); }
+.cal__preset:focus-visible:where(.fui-calendar, .fui-calendar *) { box-shadow: var(--fabric-edge), var(--fabric-ring); }
+.cal__preset[aria-pressed="true"]:where(.fui-calendar, .fui-calendar *) { background: var(--fabric-selected); color: var(--fabric-on-selected); }
+@media (hover: hover) and (pointer: fine) {
+  .cal__preset:hover:where(.fui-calendar, .fui-calendar *) { background: var(--fabric-raised); color: var(--fabric-text); }
+}

@@ -1,0 +1,101 @@
+/*
+ * Goo Slider
+ * Everything moves on springs: the knob glides to the pointer; press it and
+ * a drop of goo pulls up out of the knob, pinches off and floats above with
+ * the value; let go and it drips back in. The drop trails the knob a beat
+ * behind, so it swings when you drag fast. The goo filter covers the knob and
+ * the drop only; the number sits on top, crisp.
+ */
+.fui-gs {
+  position: relative;
+  height: 28px;            /* the hit area; the track is drawn in its middle */
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.fui-gs__track, .fui-gs__fill {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  height: 6px;
+  margin-top: -3px;
+  border-radius: 3px;
+}
+.fui-gs__track { right: 0; background: var(--fabric-raised-hi); }
+.fui-gs__fill { width: 0; background: var(--fabric-text); }
+
+/* the goo layer: tall enough for the drop to float above */
+.fui-gs__goo {
+  position: absolute;
+  left: -30px;
+  right: -30px;
+  bottom: -16px;
+  height: 110px;
+  filter: url(#fabric-goo);
+  pointer-events: none;
+}
+.fui-gs__knob, .fui-gs__drop {
+  position: absolute;
+  left: 30px;              /* = the layer's overhang: x = 0 is the track's start */
+  border-radius: 50%;
+  background: var(--fabric-text);
+  will-change: transform;
+}
+.fui-gs__knob { width: 20px; height: 20px; bottom: 20px; margin-left: -10px; }   /* centred on the track line */
+.fui-gs__drop { width: 34px; height: 34px; bottom: 13px; margin-left: -17px; }
+
+.fui-gs__num {
+  position: absolute;
+  left: 0;
+  bottom: -3px;            /* same centre as the drop, on the track line */
+  width: 34px;
+  height: 34px;
+  margin-left: -17px;
+  display: grid;
+  place-items: center;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--fabric-page);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+/* the focusable, invisible stand-in for the knob (keyboard and screen readers) */
+.fui-gs__handle {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border-radius: 50%;
+  outline: none;
+  will-change: transform;
+}
+/* a ring around the knob while it's held (pressed, sliding, or keyed) */
+.fui-gs__handle::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: var(--fabric-ring);
+  opacity: 0;
+  transform: scale(0.8);
+  transition: opacity 140ms ease-out, transform 200ms var(--fabric-ease-out);
+}
+.fui-gs[data-active] .fui-gs__handle::before { opacity: 1; transform: scale(1); transition-duration: 160ms, 240ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fui-gs__drop, .fui-gs__num { display: none; }
+}
+
+/* Before the engine takes over (the server-rendered first paint): the same
+   picture, placed with CSS from --p, so nothing jumps or flashes on load. */
+.fui-gs:not([data-ready]) .fui-gs__fill { width: calc(var(--p) * 100%); }
+.fui-gs:not([data-ready]) .fui-gs__knob,
+.fui-gs:not([data-ready]) .fui-gs__drop { left: calc(30px + var(--p) * (100% - 60px)); }
+.fui-gs:not([data-ready]) .fui-gs__drop { transform: scale(0.45); }
+.fui-gs:not([data-ready]) .fui-gs__num { opacity: 0; }
+.fui-gs:not([data-ready]) .fui-gs__handle { left: calc(var(--p) * 100%); }

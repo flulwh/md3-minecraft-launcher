@@ -192,10 +192,12 @@ function Quote-PsLiteral {
 
 function Start-ConsoleWindow {
     param([string]$Title, [string]$WorkDir, [string]$CommandText)
+    # Keep service logs out of the user's desktop. The launcher window remains
+    # responsible for startup status; backend/frontend run as hidden children.
     $payload = '$Host.UI.RawUI.WindowTitle = ' + (Quote-PsLiteral $Title) + '; ' + $CommandText
     $encoded = [Convert]::ToBase64String([System.Text.Encoding]::Unicode.GetBytes($payload))
-    $argList = @("-NoExit", "-NoProfile", "-EncodedCommand", $encoded)
-    return (Start-Process -FilePath $script:ShellPath -ArgumentList $argList -WorkingDirectory $WorkDir -PassThru)
+    $argList = @("-NoProfile", "-EncodedCommand", $encoded)
+    return (Start-Process -FilePath $script:ShellPath -ArgumentList $argList -WorkingDirectory $WorkDir -WindowStyle Hidden -PassThru)
 }
 
 function Invoke-Pnpm {

@@ -1,0 +1,54 @@
+/*
+ * Skeleton — placeholders while something loads.
+ *
+ * The library's dither does the shimmer: a band of 1-bit Bayer dots glints
+ * across the grey shapes (skeleton.js), in page space, so one band passes
+ * over every shape on the page together. When the content arrives it fades
+ * in over the placeholders, which fade out.
+ *
+ *   <div class="loadable" data-loading>
+ *     <div class="loadable__skeleton" aria-hidden="true">
+ *       <span class="skeleton skeleton--circle" style="--w:40px"></span>
+ *       <span class="skeleton skeleton--line" style="--w:60%"></span>
+ *     </div>
+ *     <div class="loadable__content">…the real thing…</div>
+ *   </div>
+ *
+ * Shapes: --line (text, 10px tall), --circle (avatars), --block (anything
+ * else; set --h). Width with --w. Corners follow the roundness rule.
+ */
+.skeleton:where(.fui-skeleton, .fui-skeleton *) {
+  --w: 100%;
+  --h: 10px;
+  position: relative;
+  display: block;
+  flex: none;
+  width: var(--w);
+  height: var(--h);
+  overflow: hidden;
+  border-radius: calc(var(--h) * var(--fabric-roundness));
+  background: var(--fabric-raised);
+}
+.skeleton--line:where(.fui-skeleton, .fui-skeleton *) { --h: 10px; }
+.skeleton--circle:where(.fui-skeleton, .fui-skeleton *) { --h: var(--w); border-radius: 50%; }
+.skeleton--block:where(.fui-skeleton, .fui-skeleton *) { border-radius: calc(min(var(--h), 40px) * var(--fabric-roundness)); }
+.skeleton > canvas:where(.fui-skeleton, .fui-skeleton *) { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+/* ---------- Loading → loaded ---------- */
+.loadable:where(.fui-skeleton, .fui-skeleton *) { display: grid; }
+.loadable > *:where(.fui-skeleton, .fui-skeleton *) { grid-area: 1 / 1; }
+.loadable__skeleton:where(.fui-skeleton, .fui-skeleton *) { transition: opacity 220ms ease-out; }
+.loadable__content:where(.fui-skeleton, .fui-skeleton *) { transition: opacity 320ms ease-out 80ms, transform 320ms var(--fabric-ease-out) 80ms; }
+.loadable[data-loading] .loadable__content:where(.fui-skeleton, .fui-skeleton *) { opacity: 0; transform: translateY(3px); visibility: hidden; transition: none; }
+.loadable:not([data-loading]) .loadable__skeleton:where(.fui-skeleton, .fui-skeleton *) { opacity: 0; pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .loadable__skeleton:where(.fui-skeleton, .fui-skeleton *), .loadable__content:where(.fui-skeleton, .fui-skeleton *) { transition-duration: 0ms !important; transition-delay: 0ms !important; }
+}
+
+/* ---------- Fabric: the card ripples as cloth while it loads (<Loadable fabric>) ----------
+   From the Skeleton page's .sk-fabric styles, plus the cloth stage's own (styles/fabric.css). */
+.loadable-fabric:where(.fui-skeleton, .fui-skeleton *) { position: relative; display: grid; }
+.loadable-fabric[data-cloth] > .loadable:where(.fui-skeleton, .fui-skeleton *) { opacity: 0; }
+.loadable-fabric > .cloth:where(.fui-skeleton, .fui-skeleton *) { position: absolute; left: 0; top: 0; z-index: 2; display: none; pointer-events: none; clip-path: none; }
+.loadable-fabric > .cloth canvas:where(.fui-skeleton, .fui-skeleton *) { position: absolute; pointer-events: none; }

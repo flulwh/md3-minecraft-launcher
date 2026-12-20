@@ -1,10 +1,7 @@
 /** Uniform content taxonomy across all market providers. */
-export type MarketContentType =
-  | "mod"
-  | "modpack"
-  | "resourcepack"
-  | "shader"
-  | "world";
+export const MARKET_CONTENT_TYPES = ["mod", "modpack", "resourcepack", "shader"] as const;
+
+export type MarketContentType = (typeof MARKET_CONTENT_TYPES)[number];
 
 export type MarketProviderId = "modrinth" | "curseforge";
 

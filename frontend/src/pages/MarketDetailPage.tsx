@@ -36,7 +36,6 @@ const TYPE_LABELS: Record<string, string> = {
   modpack: "整合包",
   resourcepack: "资源包",
   shader: "光影",
-  world: "存档",
 };
 
 function VersionRow(props: {
@@ -216,7 +215,7 @@ export function MarketDetailPage() {
   };
 
   return (
-    <Box component="section" sx={{ p: { xs: 2.5, md: 4 }, maxWidth: 1280, mx: "auto" }}>
+    <Box class="fabric-page fabric-page--market-detail" component="section" sx={{ p: { xs: 2.5, md: 4 }, maxWidth: 1280, mx: "auto" }}>
       <Button
         size="small"
         startIcon={<AppIcon name="arrow_back" size={18} />}
@@ -302,7 +301,7 @@ export function MarketDetailPage() {
                 </Paper>
               </Show>
 
-              {["modpack", "world"].includes(current().type) && (
+              {current().type === "modpack" && (
                 <Paper variant="outlined" sx={{ mt: 2, p: 2, bgcolor: "warning.container" }}>
                   <Typography variant="body2">
                     该类型（{TYPE_LABELS[current().type] ?? current().type}）暂不支持直接安装到单个实例。
@@ -375,7 +374,7 @@ export function MarketDetailPage() {
                           installing={installMutation.isPending && pending()?.id === v.id}
                           installed={installedFiles().has(v.fileUrl)}
                           updating={projectInstalled() && !installedFiles().has(v.fileUrl)}
-                          disabled={Boolean(item() && (["modpack", "world"].includes(item()!.type) || (adapterInstance() && !supportsInstance(v, item()!.type, adapterInstance()!))))}
+                          disabled={Boolean(item() && (item()!.type === "modpack" || (adapterInstance() && !supportsInstance(v, item()!.type, adapterInstance()!))))}
                           onInstall={onInstallClick}
                         />
                       </Box>

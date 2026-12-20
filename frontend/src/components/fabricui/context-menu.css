@@ -1,0 +1,116 @@
+/*
+ * Context menu — actions for whatever you right-clicked (or long-pressed, or
+ * pressed Shift+F10 / the Menu key on). Shared by every page that has one;
+ * context-menu.js builds and drives it.
+ *
+ * It drops from the pointer as cloth (cloth-drop.js, hung from its own top
+ * edge) and leaves with a quick, quiet fade. The submenu opens at once,
+ * flipping to the left when there's no room on the right.
+ *
+ * The menu is a shade lighter than the cards it opens over (raised), so it
+ * reads as on top without a border or shadow.
+ */
+.cm:where(.fui-context-menu, .fui-context-menu *) {
+  --w: 236px;
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 60;
+  width: var(--w);
+  pointer-events: none;
+  transform-origin: var(--ox, 0) var(--oy, 0);
+}
+.cm[data-open]:where(.fui-context-menu, .fui-context-menu *) { pointer-events: auto; }
+.cm[data-closing]:where(.fui-context-menu, .fui-context-menu *) {
+  opacity: 0;
+  transform: scale(0.98);
+  transition: opacity 120ms ease-in, transform 120ms ease-in;
+}
+.cm__cloth:where(.fui-context-menu, .fui-context-menu *) { top: 0; }
+
+.cm__body:where(.fui-context-menu, .fui-context-menu *) {
+  position: relative;
+  z-index: 1;
+  background: var(--fabric-raised);
+  border-radius: var(--fabric-radius);
+  box-shadow: var(--fabric-edge);
+  overflow: hidden;
+  visibility: hidden;
+}
+.cm[data-visible] .cm__body:where(.fui-context-menu, .fui-context-menu *) { visibility: visible; }
+.cm[data-cloth] .cm__body:where(.fui-context-menu, .fui-context-menu *) { opacity: 0; }
+.cm__inner:where(.fui-context-menu, .fui-context-menu *) { padding: 5px; }
+.cm__menu:where(.fui-context-menu, .fui-context-menu *) { outline: none; }
+
+/* ---------- Items ---------- */
+.cm__item:where(.fui-context-menu, .fui-context-menu *) {
+  height: 32px;
+  padding: 0 9px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: var(--fabric-cell-radius);
+  color: var(--fabric-text-mid);
+  font-size: 13px;
+  line-height: 18px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 110ms ease-out, color 110ms ease-out;
+}
+.cm__item .icon:where(.fui-context-menu, .fui-context-menu *) { width: 16px; height: 16px; color: inherit; opacity: 0.85; }
+.cm__label:where(.fui-context-menu, .fui-context-menu *) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cm__kbd:where(.fui-context-menu, .fui-context-menu *) { font-size: 12px; color: var(--fabric-text-dim); letter-spacing: 0.04em; font-variant-numeric: tabular-nums; }
+.cm__tick:where(.fui-context-menu, .fui-context-menu *) { color: var(--fabric-text); }
+.cm__tick path:where(.fui-context-menu, .fui-context-menu *) { stroke-width: 2; }
+.cm__item[data-active]:where(.fui-context-menu, .fui-context-menu *),
+.cm__item[aria-expanded="true"]:where(.fui-context-menu, .fui-context-menu *) { background: var(--fabric-raised-hi); color: var(--fabric-text); }
+.cm__item:active:where(.fui-context-menu, .fui-context-menu *) { background: var(--fabric-raised-press); }
+.cm__item[data-danger]:where(.fui-context-menu, .fui-context-menu *) { color: var(--fabric-danger); }
+.cm__item[data-danger][data-active]:where(.fui-context-menu, .fui-context-menu *) { background: rgb(var(--fabric-danger-rgb) / 0.12); color: var(--fabric-danger); }
+.cm__item[aria-disabled="true"]:where(.fui-context-menu, .fui-context-menu *) { color: var(--fabric-text-faint); cursor: default; }
+.cm__item[aria-disabled="true"] .cm__kbd:where(.fui-context-menu, .fui-context-menu *) { color: var(--fabric-text-faint); }
+.cm__item[aria-disabled="true"]:active:where(.fui-context-menu, .fui-context-menu *) { background: none; }
+.cm__sep:where(.fui-context-menu, .fui-context-menu *) { height: 1px; margin: 5px 4px; background: var(--fabric-hairline); }
+.cm__group:where(.fui-context-menu, .fui-context-menu *) { padding: 6px 9px 4px; font-size: 11.5px; line-height: 14px; color: var(--fabric-text-dim); }
+
+/* ---------- Submenu: quick and quiet, it opens and closes constantly ---------- */
+.cm__sub:where(.fui-context-menu, .fui-context-menu *) {
+  position: absolute;
+  left: calc(100% + 4px);
+  top: 0;
+  width: 196px;
+  z-index: 2;
+  padding: 5px;
+  background: var(--fabric-raised);
+  border-radius: var(--fabric-radius);
+  box-shadow: var(--fabric-edge);
+  transform-origin: 0 21px;
+  opacity: 0;
+  transform: translateX(-4px) scale(0.97);
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 100ms ease-out, transform 100ms ease-out, visibility 0s linear 100ms;
+}
+.cm[data-flip] .cm__sub:where(.fui-context-menu, .fui-context-menu *) { left: auto; right: calc(100% + 4px); transform-origin: 100% 21px; transform: translateX(4px) scale(0.97); }
+.cm__sub[data-state="open"]:where(.fui-context-menu, .fui-context-menu *) {
+  opacity: 1;
+  transform: none !important;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 120ms ease-out, transform 160ms var(--fabric-ease-out), visibility 0s;
+}
+
+/* what the menu is for stays marked while it's open */
+[data-context]:where(.fui-context-menu, .fui-context-menu *) { box-shadow: var(--fabric-zone-focus); }
+
+@media (prefers-reduced-motion: reduce) {
+  .cm[data-closing]:where(.fui-context-menu, .fui-context-menu *), .cm__item:where(.fui-context-menu, .fui-context-menu *) { transition-duration: 0ms !important; }
+  .cm__sub:where(.fui-context-menu, .fui-context-menu *), .cm__sub[data-state="open"]:where(.fui-context-menu, .fui-context-menu *) { transform: none; transition-duration: 0ms; }
+}
+
+/* light: the menu is the off-grey panel (like Dropdown and Select), the hovered row a step deeper */
+[data-theme="light"] .cm__body:where(.fui-context-menu, .fui-context-menu *),
+[data-theme="light"] .cm__sub:where(.fui-context-menu, .fui-context-menu *) { background: var(--fabric-panel); }
+[data-theme="light"] .cm__item[data-active]:where(.fui-context-menu, .fui-context-menu *),
+[data-theme="light"] .cm__item[aria-expanded="true"]:where(.fui-context-menu, .fui-context-menu *) { background: var(--fabric-raised); }

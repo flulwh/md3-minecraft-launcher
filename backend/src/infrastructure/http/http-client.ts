@@ -10,16 +10,81 @@ export interface HttpResult<T = unknown> {
 
 const USER_AGENT = "NodeLauncher/0.1.0 (+https://github.com/node-launcher)";
 const MAX_REDIRECTS = 5;
-/** Cap on JSON response bodies (content-length pre-check) to bound memory. */
-const MAX_JSON_BYTES = 50 * 1024 * 1024;
+/**
+ * Hard cap on buffered JSON response bodies. Enforced both with an early
+ * content-length check and while streaming the body, so missing/forged
+ * content-length or chunked transfer encoding cannot bypass it.
+ */
+export const MAX_JSON_BYTES = 50 * 1024 * 1024;
 
 type ResponseData = Awaited<ReturnType<typeof request>>;
 
+/** Raised when a JSON response body exceeds the byte cap. Deterministic: never retried. */
+export class ResponseTooLargeError extends Error {
+  constructor(
+    readonly url: string,
+    readonly limitBytes: number,
+    readonly observedBytes: number,
+  ) {
+    super(`JSON response too large (${observedBytes} bytes, limit ${limitBytes}) for ${url}`);
+    this.name = "ResponseTooLargeError";
+  }
+}
+
+/** Parses a content-length header; returns null when missing or malformed. */
+function parseContentLength(value: string | string[] | undefined): number | null {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (raw === undefined) return null;
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) return null;
+  const parsed = Number(trimmed);
+  return Number.isSafeInteger(parsed) ? parsed : null;
+}
+
+/**
+ * Consumes a response body while enforcing a hard byte cap. Exceeding the cap
+ * destroys the body (aborting the underlying request/socket) and throws
+ * ResponseTooLargeError without buffering more than the cap in memory.
+ */
+async function readLimitedBody(
+  body: ResponseData["body"],
+  url: string,
+  maxBytes: number,
+): Promise<string> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  try {
+    for await (const chunk of body) {
+      const buf = Buffer.isBuffer(chunk)
+        ? chunk
+        : typeof chunk === "string"
+          ? Buffer.from(chunk)
+          : Buffer.from(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+      total += buf.length;
+      if (total > maxBytes) {
+        body.destroy();
+        throw new ResponseTooLargeError(url, maxBytes, total);
+      }
+      chunks.push(buf);
+    }
+  } catch (err) {
+    body.destroy();
+    throw err;
+  }
+  const buffer = chunks.length === 1 ? chunks[0]! : Buffer.concat(chunks, total);
+  // Strip a UTF-8 BOM, matching undici body.json()/body.text() decoding.
+  const start =
+    buffer.length > 2 && buffer[0] === 0xef && buffer[1] === 0xbb && buffer[2] === 0xbf ? 3 : 0;
+  return buffer.toString("utf8", start);
+}
+
 export class HttpClient {
   private readonly timeoutMs: number;
+  private readonly maxJsonBytes: number;
 
-  constructor(private readonly config: AppConfig) {
+  constructor(private readonly config: AppConfig, options?: { maxJsonBytes?: number }) {
     this.timeoutMs = config.env.HTTP_TIMEOUT_MS;
+    this.maxJsonBytes = options?.maxJsonBytes ?? MAX_JSON_BYTES;
   }
 
   /** GET with manual redirect following (undici v7 removed maxRedirections). */
@@ -49,6 +114,20 @@ export class HttpClient {
     return res;
   }
 
+  /**
+   * Reads a JSON/text response body under the byte cap. Rejects early when
+   * content-length already exceeds the cap; otherwise streams chunks and aborts
+   * the connection as soon as the accumulated size exceeds the cap.
+   */
+  private async readLimitedText(res: ResponseData, url: string): Promise<string> {
+    const contentLength = parseContentLength(res.headers["content-length"]);
+    if (contentLength !== null && contentLength > this.maxJsonBytes) {
+      res.body.destroy();
+      throw new ResponseTooLargeError(url, this.maxJsonBytes, contentLength);
+    }
+    return readLimitedBody(res.body, url, this.maxJsonBytes);
+  }
+
   async getJson<T>(url: string, opts?: { timeoutMs?: number; retries?: number; headers?: Record<string, string> }): Promise<T> {
     const retries = opts?.retries ?? 2;
     let lastError: unknown;
@@ -60,14 +139,6 @@ export class HttpClient {
           accept: "application/json",
           ...opts?.headers,
         });
-
-        // Pre-check content-length so an anomalously large response body is
-        // rejected before we buffer it all into memory.
-        const contentLength = res.headers["content-length"];
-        if (typeof contentLength === "string" && Number(contentLength) > MAX_JSON_BYTES) {
-          await res.body.dump();
-          throw new Error(`JSON response too large (${contentLength} bytes) for ${url}`);
-        }
 
         // 429 rate-limiting: honour Retry-After when present, otherwise back off.
         if (res.statusCode === 429 && attempt < retries) {
@@ -88,8 +159,12 @@ export class HttpClient {
           await res.body.dump();
           throw new Error(`HTTP ${res.statusCode} for ${url}`);
         }
-        return (await res.body.json()) as T;
+        const text = await this.readLimitedText(res, url);
+        return JSON.parse(text) as T;
       } catch (err) {
+        // Oversized bodies are deterministic: retrying only amplifies the
+        // download/load, so rethrow instead of entering the backoff loop.
+        if (err instanceof ResponseTooLargeError) throw err;
         lastError = err;
         if (attempt < retries) {
           await new Promise((r) => setTimeout(r, retryDelayMs ?? 300 * 2 ** attempt));
@@ -139,7 +214,7 @@ export class HttpClient {
       headersTimeout: this.timeoutMs,
       bodyTimeout: this.timeoutMs,
     });
-    const text = await res.body.text();
+    const text = await this.readLimitedText(res, url);
     let parsed: unknown = undefined;
     try {
       parsed = text.length > 0 ? JSON.parse(text) : undefined;
@@ -160,7 +235,7 @@ export class HttpClient {
       headersTimeout: this.timeoutMs,
       bodyTimeout: this.timeoutMs,
     });
-    const text = await res.body.text();
+    const text = await this.readLimitedText(res, url);
     let parsed: unknown = undefined;
     try {
       parsed = text.length > 0 ? JSON.parse(text) : undefined;

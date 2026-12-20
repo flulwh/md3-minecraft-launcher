@@ -1,0 +1,50 @@
+/*
+ * Tooltip — one shared tooltip per page for everything marked [data-tip]
+ * (tooltip.js). It's the library's restraint piece: no cloth, no goo.
+ *  - the first one waits 500ms (no flashing while the pointer passes over)
+ *  - once one is showing, its neighbours appear at once with no animation,
+ *    and that stays true for 300ms after it hides
+ *  - it grows out of its trigger: 150ms, from 97% and 3px toward the trigger
+ *  - it leaves in 100ms, a plain fade; keyboard focus shows it at once
+ */
+.tip:where(.fui-tooltip, .fui-tooltip *) {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 30;
+  height: 28px;
+  padding: 0 9px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--fabric-raised);
+  border-radius: calc(28px * var(--fabric-roundness));
+  box-shadow: var(--fabric-edge);
+  color: var(--fabric-text);
+  font-size: 12.5px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(var(--from, 3px)) scale(0.97);
+  transform-origin: var(--origin, 50% 100%);
+  transition: opacity 100ms ease-out, transform 100ms ease-out;
+}
+.tip[data-side="bottom"]:where(.fui-tooltip, .fui-tooltip *) { --from: -3px; --origin: 50% 0%; }
+.tip[data-state="open"]:where(.fui-tooltip, .fui-tooltip *) {
+  opacity: 1;
+  transform: none;
+  transition: opacity 150ms var(--fabric-ease-out), transform 150ms var(--fabric-ease-out);
+}
+/* moving between neighbours while warm: no animation at all */
+.tip[data-instant]:where(.fui-tooltip, .fui-tooltip *) { transition: none; }
+.tip .keys:where(.fui-tooltip, .fui-tooltip *) { display: flex; gap: 2px; color: var(--fabric-text-dim); }
+.tip .keys kbd:where(.fui-tooltip, .fui-tooltip *) { font: inherit; font-size: 12px; }
+.tip .ok:where(.fui-tooltip, .fui-tooltip *) { width: 14px; height: 14px; margin-left: -2px; color: var(--fabric-text); }
+@media (prefers-reduced-motion: reduce) {
+  .tip:where(.fui-tooltip, .fui-tooltip *), .tip[data-state="open"]:where(.fui-tooltip, .fui-tooltip *) { transform: none; transition: opacity 100ms ease-out; }
+}
+
+/* light: a tooltip is black with white text (it sits over anything, so it carries its own contrast) */
+[data-theme="light"] .tip:where(.fui-tooltip, .fui-tooltip *) { background: var(--fabric-text); color: var(--fabric-page); box-shadow: none; }
+[data-theme="light"] .tip .keys:where(.fui-tooltip, .fui-tooltip *) { color: rgb(255 255 255 / 0.55); }
+[data-theme="light"] .tip .ok:where(.fui-tooltip, .fui-tooltip *) { color: var(--fabric-page); }

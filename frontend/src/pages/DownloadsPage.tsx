@@ -13,27 +13,35 @@ import { AppIcon } from "../design-system/AppIcon";
 import { PageHeader } from "../design-system/PageHeader";
 import { StateView } from "../design-system/StateView";
 import { DownloadTaskRow, type DownloadControlAction } from "../components/DownloadTaskRow";
+import {
+  computeScrollAnchorDelta,
+  computeVirtualRange,
+  createRowLayout,
+  type HeightUpdate,
+  type RowLayout,
+} from "../components/downloadListLayout";
 import { installStore } from "../stores/installStore";
 import { useDownloadControl, useDownloads, useInstances } from "../hooks/queries";
 import { fmtBytes, fmtSpeed } from "../lib/format";
 import { INSTALL_LIVE_PHASES, INSTALL_PHASE_LABEL, installPhaseColor } from "../lib/installPhase";
 import type { InstallationSnapshot, InstanceDto } from "../api/types";
 
-type StatusFilter = "all" | "downloading" | "paused" | "completed" | "failed";
+type StatusFilter = "all" | "downloading" | "paused" | "completed" | "failed" | "cancelled";
 
-const FILTERS: Array<{ key: StatusFilter; label: string }> = [
-  { key: "all", label: "全部" },
-  { key: "downloading", label: "进行中" },
-  { key: "paused", label: "已暂停" },
-  { key: "completed", label: "已完成" },
-  { key: "failed", label: "失败" },
+const FILTERS: Array<{ key: StatusFilter; label: string; hint: string }> = [
+  { key: "all", label: "全部", hint: "包含进行中与历史任务" },
+  { key: "downloading", label: "进行中", hint: "仅显示正在下载或排队的任务" },
+  { key: "paused", label: "已暂停", hint: "仅显示已暂停的任务" },
+  { key: "completed", label: "已完成", hint: "仅显示已完成的历史任务" },
+  { key: "failed", label: "失败", hint: "仅显示失败的历史任务" },
+  { key: "cancelled", label: "已取消", hint: "仅显示已取消的历史任务" },
 ];
 
-// Fixed-height rows make windowing cheap: only the rows intersecting the
-// scroll viewport (plus a small overscan) exist in the DOM. A large asset
-// install can produce thousands of tasks, and mounting all of them at once
-// stalls rendering and makes scrolling janky.
-const DOWNLOAD_ROW_HEIGHT = 64;
+// Only the rows intersecting the scroll viewport (plus a small overscan) exist
+// in the DOM. A large asset install can produce thousands of tasks, and
+// mounting all of them at once stalls rendering and makes scrolling janky.
+// Rows are auto-sized (wrapping filenames, narrow windows), so the layout is
+// driven by measured heights rather than a fixed row height.
 const OVERSCAN_ROWS = 6;
 const FALLBACK_VIEWPORT_HEIGHT = 600;
 
@@ -44,10 +52,26 @@ export function DownloadsPage() {
   const installs = installStore((s) => s.active);
   const control = useDownloadControl();
   const [query, setQuery] = createSignal("");
-  const [statusFilter, setStatusFilter] = createSignal<StatusFilter>("downloading");
+  // Default to every task so finished history is visible on first open; the
+  // compact status filters remain one click away for narrowing the list.
+  const [statusFilter, setStatusFilter] = createSignal<StatusFilter>("all");
   let listRef: HTMLDivElement | undefined;
   const [scrollTop, setScrollTop] = createSignal(0);
   const [viewportHeight, setViewportHeight] = createSignal(FALLBACK_VIEWPORT_HEIGHT);
+
+  // Measured row heights keyed by task id. A plain Map avoids copying the whole
+  // cache on every resize; layoutVersion() notifies the layout memo instead.
+  const measuredHeights = new Map<string, number>();
+  const pendingHeightChanges = new Set<string>();
+  const [layoutVersion, setLayoutVersion] = createSignal(0);
+  const recordHeight = (taskId: string, height: number): void => {
+    if (!Number.isFinite(height) || height <= 0) return;
+    const previous = measuredHeights.get(taskId);
+    if (previous !== undefined && Math.abs(previous - height) < 0.5) return;
+    measuredHeights.set(taskId, height);
+    pendingHeightChanges.add(taskId);
+    setLayoutVersion((version) => version + 1);
+  };
 
   const onControl = (taskId: string, action: DownloadControlAction): void => {
     control.mutate({ taskId, action });
@@ -76,6 +100,43 @@ export function DownloadsPage() {
     return list;
   });
 
+  // Drop cached heights for tasks that left the list so the map cannot grow
+  // without bound over a long session.
+  createEffect(() => {
+    const present = new Set(tasks().map((task) => task.taskId));
+    for (const taskId of [...measuredHeights.keys()]) {
+      if (!present.has(taskId)) measuredHeights.delete(taskId);
+    }
+  });
+
+  const layout = createMemo<RowLayout>(() => {
+    layoutVersion();
+    return createRowLayout(filtered().map((task) => task.taskId), measuredHeights);
+  });
+
+  // Keep the row at the top of the viewport anchored when rows above it grow
+  // or shrink (wrapped filenames, narrow window, streamed error text).
+  let previousLayout: RowLayout | undefined;
+  createEffect(() => {
+    const next = layout();
+    const previous = previousLayout;
+    previousLayout = next;
+    if (pendingHeightChanges.size === 0) return;
+    const updates: HeightUpdate[] = [];
+    for (const taskId of pendingHeightChanges) {
+      const height = measuredHeights.get(taskId);
+      if (height !== undefined) updates.push({ taskId, height });
+    }
+    pendingHeightChanges.clear();
+    const el = listRef;
+    if (!previous || !el) return;
+    const delta = computeScrollAnchorDelta(previous, updates, el.scrollTop);
+    if (delta === 0) return;
+    const nextScrollTop = Math.max(0, el.scrollTop + delta);
+    el.scrollTop = nextScrollTop;
+    setScrollTop(nextScrollTop);
+  });
+
   // Measure the scroll viewport so the window adapts to resized windows.
   createEffect(() => {
     void filtered().length;
@@ -101,16 +162,19 @@ export function DownloadsPage() {
     setScrollTop(0);
   });
 
-  const totalRows = () => filtered().length;
-  const maxScrollTop = () => Math.max(0, totalRows() * DOWNLOAD_ROW_HEIGHT - viewportHeight());
-  const windowScrollTop = () => Math.min(scrollTop(), maxScrollTop());
-  const startIndex = () => Math.max(0, Math.floor(windowScrollTop() / DOWNLOAD_ROW_HEIGHT) - OVERSCAN_ROWS);
-  const visibleCount = () => Math.ceil(viewportHeight() / DOWNLOAD_ROW_HEIGHT) + OVERSCAN_ROWS * 2;
-  const endIndex = () => Math.min(totalRows(), startIndex() + visibleCount());
-  const visibleTasks = createMemo(() => filtered().slice(startIndex(), endIndex()));
+  const virtual = createMemo(() => {
+    const currentLayout = layout();
+    const maxScrollTop = Math.max(0, currentLayout.totalHeight - viewportHeight());
+    const clampedScrollTop = Math.min(scrollTop(), maxScrollTop);
+    return computeVirtualRange(currentLayout, clampedScrollTop, viewportHeight(), OVERSCAN_ROWS);
+  });
+  const visibleTasks = createMemo(() => {
+    const range = virtual();
+    return filtered().slice(range.startIndex, range.endIndex);
+  });
 
   return (
-    <Box sx={{ p: 3, maxWidth: 1000, mx: "auto" }}>
+    <Box class="fabric-page fabric-page--downloads" sx={{ p: 3, maxWidth: 1000, mx: "auto" }}>
       <PageHeader title="下载" description="游戏文件、组件库与资源的实时下载任务" />
 
       <Box component="dl" aria-label="下载概况" sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(4, minmax(0, 1fr))" }, m: 0, mb: 3, borderTop: 1, borderBottom: 1, borderColor: "divider" }}>
@@ -126,7 +190,7 @@ export function DownloadsPage() {
         <Box role="group" aria-label="按状态筛选" sx={{ display: "flex", gap: .5, flexWrap: "wrap" }}>
           <For each={FILTERS}>
             {(f) => (
-              <Button size="small" aria-pressed={statusFilter() === f.key} onClick={() => setStatusFilter(f.key)}
+              <Button size="small" aria-pressed={statusFilter() === f.key} title={f.hint} onClick={() => setStatusFilter(f.key)}
                 sx={{ color: statusFilter() === f.key ? "primary.main" : "text.secondary", borderRadius: "4px", fontWeight: statusFilter() === f.key ? 700 : 500, bgcolor: statusFilter() === f.key ? "action.selected" : "transparent" }}>
                 {f.label}
               </Button>
@@ -169,13 +233,13 @@ export function DownloadsPage() {
           tasks().length === 0
             ? "启动实例或修复游戏时，文件下载任务会实时显示在这里"
             : statusFilter() === "downloading"
-              ? "所有下载任务都已完成，历史记录仍保留在「已完成」中，不会丢失"
+              ? "已结束的任务仍保留在「全部」「已完成」等筛选中，不会丢失"
               : undefined
         }
         emptyAction={
           statusFilter() === "downloading" && tasks().length > 0 ? (
-            <Button variant="contained" onClick={() => setStatusFilter("completed")}>
-              查看已完成下载
+            <Button variant="contained" onClick={() => setStatusFilter("all")}>
+              查看全部任务
             </Button>
           ) : undefined
         }
@@ -191,18 +255,18 @@ export function DownloadsPage() {
             overscrollBehavior: "contain",
           }}
         >
-          <Show when={startIndex() > 0}>
-            <Box aria-hidden sx={{ height: startIndex() * DOWNLOAD_ROW_HEIGHT }} />
+          <Show when={virtual().topSpacerHeight > 0}>
+            <Box aria-hidden style={{ height: `${virtual().topSpacerHeight}px` }} />
           </Show>
           <For each={visibleTasks()}>
             {(task) => (
-              <Box role="listitem" sx={{ height: DOWNLOAD_ROW_HEIGHT, overflow: "hidden" }}>
-                <DownloadTaskRow task={task} onControl={onControl} />
+              <Box role="listitem" sx={{ minWidth: 0 }}>
+                <DownloadTaskRow task={task} onControl={onControl} onHeight={recordHeight} />
               </Box>
             )}
           </For>
-          <Show when={endIndex() < totalRows()}>
-            <Box aria-hidden sx={{ height: (totalRows() - endIndex()) * DOWNLOAD_ROW_HEIGHT }} />
+          <Show when={virtual().bottomSpacerHeight > 0}>
+            <Box aria-hidden style={{ height: `${virtual().bottomSpacerHeight}px` }} />
           </Show>
         </Paper>
       </StateView>

@@ -1,0 +1,111 @@
+/*
+ * Badge — a small label. Shared by every page that tags, counts or marks
+ * status. No effects: badges are small and everywhere, so they only use
+ * plain, clean motion (springs, fades).
+ *
+ *   <span class="badge">Draft</span>                          neutral
+ *   <span class="badge badge--solid">New</span>               white
+ *   <span class="badge badge--success badge--dot">Live</span> with a status dot
+ *   <span class="badge badge--danger"><svg class="icon">…</svg>Failed</span>
+ *   <span class="badge badge--outline">Beta</span>
+ *
+ * Sizes: (default) 22px, --sm 18px. Corners follow the roundness rule.
+ * Count: .badge-count on an icon button (it springs in and out, its number
+ * rolls). Tag: .badge with a remove button inside (.badge__remove).
+ */
+.badge:where(.fui-badge, .fui-badge *) {
+  --h: 22px;
+  box-sizing: border-box;
+  height: var(--h);
+  padding: 0 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: calc(var(--h) * var(--fabric-roundness));
+  background: var(--fabric-raised);
+  color: var(--fabric-text-mid);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.badge--sm:where(.fui-badge, .fui-badge *) { --h: 18px; padding: 0 6px; gap: 4px; font-size: 11px; }
+.badge .icon:where(.fui-badge, .fui-badge *) { width: 12px; height: 12px; color: inherit; }
+
+.badge--solid:where(.fui-badge, .fui-badge *) { background: var(--fabric-text); color: var(--fabric-page); }
+.badge--success:where(.fui-badge, .fui-badge *) { background: color-mix(in srgb, var(--fabric-success) 14%, transparent); color: var(--fabric-success); }
+.badge--danger:where(.fui-badge, .fui-badge *) { background: color-mix(in srgb, var(--fabric-danger) 14%, transparent); color: var(--fabric-danger); }
+.badge--outline:where(.fui-badge, .fui-badge *) { background: transparent; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14); color: var(--fabric-text-mid); }
+
+/* a status dot, in the badge's own colour */
+.badge--dot:where(.fui-badge, .fui-badge *)::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+/* something in progress: the dot breathes */
+.badge--busy:where(.fui-badge, .fui-badge *)::before { animation: fui-badge-breathe 1.6s ease-in-out infinite; }
+@keyframes fui-badge-breathe { 50% { opacity: 0.3; } }
+
+/* ---------- Count: a number on an icon button ---------- */
+.badge-anchor:where(.fui-badge, .fui-badge *) { position: relative; display: inline-grid; }
+.badge-count:where(.fui-badge, .fui-badge *) {
+  --h: 18px;
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  min-width: var(--h);
+  height: var(--h);
+  padding: 0 5px;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: calc(var(--h) * var(--fabric-roundness));
+  background: var(--fabric-text);
+  color: var(--fabric-page);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 2px var(--fabric-page);        /* cut out of the button */
+  pointer-events: none;
+  transform: scale(1);
+  transition: transform 380ms var(--fabric-ease-pop), opacity 160ms ease-out;
+}
+.badge-count[data-empty]:where(.fui-badge, .fui-badge *) { transform: scale(0); opacity: 0; transition: transform 200ms var(--fabric-ease-in), opacity 160ms ease-in 40ms; }
+/* the number rolls: the old one rises out, the new one rises in */
+.badge-count > span:where(.fui-badge, .fui-badge *) { grid-area: 1 / 1; transition: transform 260ms var(--fabric-ease-out), opacity 200ms ease-out; }
+.badge-count > span[data-leave]:where(.fui-badge, .fui-badge *) { transform: translateY(-110%); opacity: 0; }
+.badge-count > span[data-enter]:where(.fui-badge, .fui-badge *) { transform: translateY(110%); opacity: 0; transition: none; }
+
+/* ---------- Tag: removable ---------- */
+.badge__remove:where(.fui-badge, .fui-badge *) {
+  all: unset;
+  width: 14px;
+  height: 14px;
+  margin-right: -3px;
+  display: grid;
+  place-items: center;
+  border-radius: calc(14px * var(--fabric-roundness));
+  color: var(--fabric-text-dim);
+  cursor: pointer;
+  transition: background-color 150ms ease-out, color 150ms ease-out;
+}
+.badge__remove .icon:where(.fui-badge, .fui-badge *) { width: 10px; height: 10px; }
+.badge__remove:focus-visible:where(.fui-badge, .fui-badge *) { outline: var(--fabric-focus); outline-offset: 1px; }
+
+@media (hover: hover) and (pointer: fine) {
+  .badge__remove:hover:where(.fui-badge, .fui-badge *) { background: rgb(var(--fabric-text-rgb) / 0.08); color: var(--fabric-text); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .badge--busy:where(.fui-badge, .fui-badge *)::before { animation: none; }
+  .badge-count:where(.fui-badge, .fui-badge *), .badge-count > span:where(.fui-badge, .fui-badge *) { transition-duration: 0ms !important; }
+}
+
+/* light: an outline badge has the standard 1px border */
+[data-theme="light"] .badge--outline:where(.fui-badge, .fui-badge *) { box-shadow: var(--fabric-edge); }

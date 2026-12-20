@@ -3,7 +3,7 @@ import { IconButton } from "../ui";
 import { LinearProgress } from "../ui";
 import { Tooltip } from "../ui";
 import { Typography } from "../ui";
-import { Show, mergeProps } from "solid-js";
+import { Show, onCleanup, onMount } from "solid-js";
 import type { DownloadTaskSnapshot } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
 import { basename, fmtBytes, fmtEta, fmtSpeed } from "../lib/format";
@@ -48,6 +48,8 @@ interface DownloadTaskRowProps {
   task: DownloadTaskSnapshot;
   /** Shared control callback: one mutation lives on the page, not in every row. */
   onControl: (taskId: string, action: DownloadControlAction) => void;
+  /** Reports the row's rendered height so the virtual list can track variable row heights. */
+  onHeight?: (taskId: string, height: number) => void;
 }
 
 export function DownloadTaskRow(props: DownloadTaskRowProps) {
@@ -64,24 +66,64 @@ export function DownloadTaskRow(props: DownloadTaskRowProps) {
   const indeterminate = () =>
     (t().status === "pending" || t().status === "downloading") && t().totalBytes === null;
 
+  // Rows grow when a long filename/error wraps or the window narrows, so the
+  // list measures the real rendered height instead of assuming a fixed one.
+  let rowRef: HTMLDivElement | undefined;
+  let measuredTaskId: string | undefined;
+  let lastReportedHeight = 0;
+  const reportHeight = (raw: number): void => {
+    if (!Number.isFinite(raw) || raw <= 0) return;
+    const taskId = t().taskId;
+    if (measuredTaskId !== taskId) {
+      measuredTaskId = taskId;
+      lastReportedHeight = 0;
+    }
+    if (Math.abs(raw - lastReportedHeight) < 0.5) return;
+    lastReportedHeight = raw;
+    props.onHeight?.(taskId, raw);
+  };
+
+  onMount(() => {
+    const el = rowRef;
+    if (!el) return;
+    reportHeight(el.getBoundingClientRect().height);
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      const borderBox = entry.borderBoxSize?.[0];
+      reportHeight(borderBox ? borderBox.blockSize : entry.contentRect.height);
+    });
+    observer.observe(el);
+    onCleanup(() => observer.disconnect());
+  });
+
   return (
     <Box
+      ref={(el: HTMLDivElement) => {
+        rowRef = el;
+      }}
+      data-download-row=""
+      data-download-task-id={t().taskId}
       sx={{
         display: "grid",
-        gridTemplateColumns: "auto minmax(0,1fr) auto",
+        gridTemplateColumns: { xs: "auto minmax(0,1fr)", sm: "auto minmax(0,1fr) auto" },
         gap: { xs: 1, md: 2 },
         alignItems: "center",
         py: 1.25,
         px: 2,
         borderBottom: 1,
         borderColor: "divider",
+        minWidth: 0,
+        boxSizing: "border-box",
       }}
     >
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1.25 }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, minWidth: 0 }}>
         <Box
           sx={{
             width: 34,
             height: 34,
+            flexShrink: 0,
             borderRadius: 2,
             bgcolor: "secondary.container",
             color: "secondary.onContainer",
@@ -92,12 +134,23 @@ export function DownloadTaskRow(props: DownloadTaskRowProps) {
         >
           <AppIcon name={meta().icon} size={18} />
         </Box>
-        <Box sx={{ minWidth: 0 }}>
+        <Box sx={{ minWidth: 0, flex: 1 }}>
           <Typography variant="body2" noWrap sx={{ fontWeight: 500 }}>
             {meta().label}
           </Typography>
           <Tooltip title={t().dest}>
-            <Typography variant="caption" sx={{ color: "text.secondary", display: "block" }} noWrap>
+            <Typography
+              variant="caption"
+              sx={{
+                color: "text.secondary",
+                display: "block",
+                lineHeight: 1.35,
+                whiteSpace: "normal",
+                overflowWrap: "anywhere",
+                wordBreak: "break-word",
+                minWidth: 0,
+              }}
+            >
               {basename(t().dest)}
               {t().error ? ` · ${t().error}` : ""}
             </Typography>
@@ -112,21 +165,21 @@ export function DownloadTaskRow(props: DownloadTaskRowProps) {
           color={t().status === "failed" ? "error" : t().status === "paused" ? "warning" : "primary"}
           sx={{ mb: 0.5 }}
         />
-        <Box sx={{ display: "flex", justifyContent: "space-between", typography: "caption", color: "text.secondary" }}>
-          <span>
+        <Box sx={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", columnGap: 1, rowGap: 0.25, typography: "caption", color: "text.secondary", minWidth: 0 }}>
+          <span style={{ "white-space": "nowrap" }}>
             {fmtBytes(t().receivedBytes)}
             {t().totalBytes !== null ? ` / ${fmtBytes(t().totalBytes)}` : ""}
           </span>
           <Show when={t().status === "downloading"}>
-            <span>
+            <span style={{ "white-space": "nowrap" }}>
               {fmtSpeed(t().speedBps)} · 剩余 {fmtEta(t().etaSec)}
             </span>
           </Show>
         </Box>
       </Box>
 
-      <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-        <Typography variant="caption" sx={{ width: 52, textAlign: "right", color: STATUS_COLOR[t().status] ?? "text.secondary", fontWeight: 600 }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, justifyContent: "flex-end", minWidth: 0, gridColumn: { xs: "1 / -1", sm: "auto" } }}>
+        <Typography variant="caption" sx={{ width: 52, textAlign: "right", whiteSpace: "nowrap", color: STATUS_COLOR[t().status] ?? "text.secondary", fontWeight: 600 }}>
           {STATUS_LABEL[t().status] ?? t().status}
         </Typography>
         <Show when={t().status === "downloading"}>

@@ -1,0 +1,103 @@
+/*
+ * Checkbox — shared by every page with a checkbox (checkbox.html, tables…).
+ * The ink spreads from the centre inside the box, the tick draws itself in.
+ * Indeterminate (input.indeterminate = true): a dash, for "some of these".
+ *
+ *   <span class="gc"><input class="gc__input" type="checkbox" /><span class="gc__box"><span class="gc__ink"></span></span>
+ *     <svg class="gc__tick" viewBox="0 0 24 24" aria-hidden="true"><path pathLength="1" d="M5 14L8.5 17.5L19 6.5" /></svg><span class="gc__dash"></span></span>
+ *
+ * --round: a round one, for pills.  --sm: 18px, for dense lists and tables.
+ */
+.gc.gc--round:where(.fui-checkbox, .fui-checkbox *) { width: 18px; height: 18px; }   /* (two classes: beats the square box's 22px) */
+.gc--round .gc__box:where(.fui-checkbox, .fui-checkbox *) { border-radius: 50%; background: var(--fabric-check-round); box-shadow: var(--fabric-check-round-edge); }
+/* a touch larger than the circle, so the fill covers the ring to its very edge */
+.gc--round .gc__ink:where(.fui-checkbox, .fui-checkbox *) { width: 20px; height: 20px; margin: -10px 0 0 -10px; }
+.gc--round .gc__input:checked ~ .gc__box:where(.fui-checkbox, .fui-checkbox *) { box-shadow: inset 0 0 0 1.5px var(--fabric-text); }
+.gc--round .gc__tick:where(.fui-checkbox, .fui-checkbox *) { left: 3px; top: 3px; width: 12px; height: 12px; stroke-width: 2.8; }
+
+/* ---------- Checkbox ---------- */
+.gc:where(.fui-checkbox, .fui-checkbox *) { position: relative; display: inline-block; flex: none; width: 22px; height: 22px; vertical-align: middle; }
+.gc__input:where(.fui-checkbox, .fui-checkbox *) {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.gc__box:where(.fui-checkbox, .fui-checkbox *) {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;              /* the ink never leaves the box */
+  border-radius: 7px;
+  background: var(--fabric-surface);
+  box-shadow: var(--fabric-check-edge);
+  transition: box-shadow 150ms ease-out, transform 260ms cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.gc__ink:where(.fui-checkbox, .fui-checkbox *) {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 32px;                   /* the box's diagonal: at full size it covers the corners */
+  height: 32px;
+  margin: -16px 0 0 -16px;
+  border-radius: 50%;
+  background: var(--fabric-text);
+  transform: scale(0);
+  /* unchecking: draws back to the centre, quickly */
+  transition: transform 220ms var(--fabric-ease-in);
+}
+.gc__input:checked ~ .gc__box .gc__ink:where(.fui-checkbox, .fui-checkbox *) {
+  transform: scale(1);
+  /* checking: spreads out fast, eases to the corners */
+  transition: transform 380ms var(--fabric-ease-out-cubic);
+}
+.gc__tick:where(.fui-checkbox, .fui-checkbox *) {
+  position: absolute;
+  left: 3px;
+  top: 3px;
+  z-index: 2;
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--fabric-page);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  pointer-events: none;
+  transition: stroke-dashoffset 110ms ease-in;
+}
+.gc__input:checked ~ .gc__tick:where(.fui-checkbox, .fui-checkbox *) { stroke-dashoffset: 0; transition: stroke-dashoffset 260ms var(--fabric-ease-out) 150ms; }
+/* press: the box gives a little */
+.gc__input:focus-visible ~ .gc__box:where(.fui-checkbox, .fui-checkbox *) { box-shadow: var(--fabric-check-edge), 0 0 0 2px var(--fabric-page), 0 0 0 3.5px var(--fabric-focus-color); }
+
+/* some, not all: a dash on the ink */
+.gc__dash:where(.fui-checkbox, .fui-checkbox *) {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  width: 10px;
+  height: 2px;
+  margin: -1px 0 0 -5px;
+  border-radius: 1px;
+  background: var(--fabric-page);
+  transform: scaleX(0);
+  pointer-events: none;
+  transition: transform 110ms ease-in;
+}
+.gc__input:indeterminate ~ .gc__box .gc__ink:where(.fui-checkbox, .fui-checkbox *) { transform: scale(1); transition: transform 380ms var(--fabric-ease-out-cubic); }
+.gc__input:indeterminate ~ .gc__dash:where(.fui-checkbox, .fui-checkbox *) { transform: scaleX(1); transition: transform 220ms var(--fabric-ease-out) 120ms; }
+.gc__input:indeterminate ~ .gc__tick:where(.fui-checkbox, .fui-checkbox *) { stroke-dashoffset: 1; transition: none; }
+
+.gc.gc--sm:where(.fui-checkbox, .fui-checkbox *) { width: 18px; height: 18px; }
+.gc--sm .gc__box:where(.fui-checkbox, .fui-checkbox *) { border-radius: calc(18px * var(--fabric-roundness)); }
+.gc--sm .gc__ink:where(.fui-checkbox, .fui-checkbox *) { width: 26px; height: 26px; margin: -13px 0 0 -13px; }
+.gc--sm .gc__tick:where(.fui-checkbox, .fui-checkbox *) { left: 2px; top: 2px; width: 14px; height: 14px; stroke-width: 2.6; }
+.gc--sm .gc__dash:where(.fui-checkbox, .fui-checkbox *) { width: 8px; margin-left: -4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .gc__box:where(.fui-checkbox, .fui-checkbox *), .gc__ink:where(.fui-checkbox, .fui-checkbox *), .gc__tick:where(.fui-checkbox, .fui-checkbox *), .gc__dash:where(.fui-checkbox, .fui-checkbox *) { transition-duration: 0ms !important; transition-delay: 0ms !important; }
+}

@@ -94,7 +94,9 @@ export class ImportManager {
     let manifest: Md3Manifest;
     try {
       if (!packEntry || packEntry.header.size > 4 * 1024 * 1024) throw new Error("invalid manifest");
-      manifest = JSON.parse(packEntry.getData().toString("utf8")) as Md3Manifest;
+      const packData = packEntry.getData();
+      if (packData.length > 4 * 1024 * 1024) throw new Error("manifest too large");
+      manifest = JSON.parse(packData.toString("utf8")) as Md3Manifest;
     } catch {
       throw new ValidationError("实例包内 pack.json 损坏");
     }
@@ -126,7 +128,7 @@ export class ImportManager {
         }
         fileCount += 1;
         fs.mkdirSync(path.dirname(safe), { recursive: true });
-        fs.writeFileSync(safe, entry.getData());
+        fs.writeFileSync(safe, this.readEntryData(entry, budget));
       }
     } catch (err) {
       await this.markImportFailure(matched.id, err);
@@ -146,7 +148,9 @@ export class ImportManager {
     let raw: unknown;
     try {
       if (!indexEntry || indexEntry.header.size > 4 * 1024 * 1024) throw new Error("invalid index");
-      raw = JSON.parse(indexEntry.getData().toString("utf8")) as unknown;
+      const indexData = indexEntry.getData();
+      if (indexData.length > 4 * 1024 * 1024) throw new Error("index too large");
+      raw = JSON.parse(indexData.toString("utf8")) as unknown;
     } catch {
       throw new ValidationError("mrpack 的 modrinth.index.json 损坏或过大");
     }
@@ -199,7 +203,7 @@ export class ImportManager {
         }
         fileCount += 1;
         fs.mkdirSync(path.dirname(safe), { recursive: true });
-        fs.writeFileSync(safe, entry.getData());
+        fs.writeFileSync(safe, this.readEntryData(entry, budget));
       }
     } catch (err) {
       await this.markImportFailure(matched.id, err);
@@ -219,6 +223,29 @@ export class ImportManager {
     const message = err instanceof Error ? err.message : String(err);
     try { await this.instances.setStatus(instanceId, "BROKEN", { lastError: `Import failed: ${message}` }); }
     catch (statusErr) { this.logger.error({ err: statusErr, instanceId }, "failed to record import failure"); }
+  }
+
+  /**
+   * Reads one file entry into memory with bounded checks. The header-declared
+   * size is re-checked before calling `getData()` (defence in depth against a
+   * forged central directory) and the actual buffer length is committed to the
+   * extraction budget afterwards, so a stream that inflates past its declared
+   * size or the per-file / aggregate limits is rejected before it is written.
+   */
+  private readEntryData(entry: AdmZip.IZipEntry, budget: ExtractBudget): Buffer {
+    const declared = entry.header?.size ?? 0;
+    if (!Number.isSafeInteger(declared) || declared < 0 || declared > budget.maxEntryBytes) {
+      throw new ValidationError(`压缩包条目大小声明无效或超过上限（${declared} 字节），已中止导入`);
+    }
+    let data: Buffer;
+    try {
+      data = entry.getData();
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      throw new ValidationError(`压缩包条目解压失败（${reason}），已中止导入`);
+    }
+    budget.commit(entry, data.length);
+    return data;
   }
 
   private async createFor(

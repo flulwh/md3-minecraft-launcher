@@ -41,6 +41,9 @@ importers:
       yauzl:
         specifier: ^3.2.0
         version: 3.4.0
+      yazl:
+        specifier: ^3.3.1
+        version: 3.3.1
       zod:
         specifier: ^3.24.1
         version: 3.25.76
@@ -75,9 +78,6 @@ importers:
       vitest:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@22.20.1)
-      yazl:
-        specifier: ^3.3.1
-        version: 3.3.1
 
 packages:
 

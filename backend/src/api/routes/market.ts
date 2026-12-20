@@ -5,9 +5,12 @@ import { ok } from "../respond.js";
 import { ValidationError } from "../../errors/index.js";
 import { parseBody } from "./health.js";
 import type { MarketProviderId } from "../../core/market/index.js";
-import type { MarketContentType } from "../../core/market/index.js";
+import { MARKET_CONTENT_TYPES } from "../../core/market/index.js";
 
 const providerSchema = z.enum(["modrinth", "curseforge"]).default("modrinth");
+
+/** Single source of truth for the market type query parameter. */
+const contentTypeSchema = z.enum(MARKET_CONTENT_TYPES);
 
 const installSchema = z.object({
   instanceId: z.string().min(1),
@@ -24,7 +27,7 @@ const uninstallSchema = z.object({
 
 const searchQuerySchema = z.object({
   q: z.string().min(1).max(200).default(""),
-  type: z.enum(["mod", "modpack", "resourcepack", "shader", "world"]).optional(),
+  type: contentTypeSchema.optional(),
   loader: z.string().max(50).optional(),
   mcVersion: z.string().max(20).optional(),
   categories: z.string().max(200).optional(),
@@ -62,7 +65,7 @@ export async function marketRoutes(app: FastifyInstance, c: AppContainer): Promi
       reply,
       await c.market.search("modrinth" as MarketProviderId, {
         query: q.q,
-        ...(q.type !== undefined ? { type: q.type as MarketContentType } : {}),
+        ...(q.type !== undefined ? { type: q.type } : {}),
         ...(q.loader ? { loader: q.loader } : {}),
         ...(q.mcVersion ? { mcVersion: q.mcVersion } : {}),
         ...(splitList(q.categories) ? { categories: splitList(q.categories)! } : {}),
@@ -76,7 +79,7 @@ export async function marketRoutes(app: FastifyInstance, c: AppContainer): Promi
   app.get("/api/v2/market/item/:id", async (req, reply) => {
     const params = parseBody(z.object({ id: z.string().min(1) }), req.params);
     const { provider, type } = parseBody(
-      z.object({ provider: providerSchema, type: z.enum(["mod", "modpack", "resourcepack", "shader", "world"]).optional() }),
+      z.object({ provider: providerSchema, type: contentTypeSchema.optional() }),
       {
         provider: (req.query as { provider?: string }).provider ?? "modrinth",
         type: (req.query as { type?: string }).type,
@@ -84,7 +87,7 @@ export async function marketRoutes(app: FastifyInstance, c: AppContainer): Promi
     );
     return ok(
       reply,
-      await c.market.project(provider as MarketProviderId, params.id, type as MarketContentType | undefined),
+      await c.market.project(provider as MarketProviderId, params.id, type),
     );
   });
 

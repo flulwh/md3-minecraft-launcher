@@ -11,6 +11,13 @@ const EnvSchema = z.object({
     .default("info"),
   DATABASE_URL: z.string().default("file:../data/launcher.db"),
   LAUNCHER_SECRET: z.string().optional(),
+  /**
+   * Local API authentication token. When set it overrides the persisted
+   * `<dataDir>/.api-token` file (no token file is read or created).
+   */
+  LAUNCHER_API_TOKEN: z.string().optional(),
+  /** Optional override for the token file path (absolute or relative to the backend root). */
+  LAUNCHER_API_TOKEN_FILE: z.string().optional(),
   /** Yggdrasil (authlib-injector) auth server base URL, e.g. LittleSkin. */
   YGG_BASE_URL: z.string().default("https://littleskin.cn/api/yggdrasil"),
   DATA_DIR: z.string().default("./data"),
@@ -33,12 +40,15 @@ const EnvSchema = z.object({
   MIRROR: z.enum(["auto", "official", "bmclapi"]).default("auto"),
   /**
    * Comma-separated allow-list of CORS origins for the local REST API.
-   * "null" is sent by file:// (packaged Electron renderer) pages. Anything
-   * not listed here is blocked — the server never reflects arbitrary origins.
+   * Anything not listed here is blocked — the server never reflects arbitrary
+   * origins, and "null" (file:// / sandboxed pages) is intentionally NOT
+   * allowed by default. The packaged Electron shell reaches the API through
+   * its own main-process bridge instead. Requests without an Origin header
+   * (curl, scripts) are still accepted.
    */
   CORS_ORIGINS: z
     .string()
-    .default("http://127.0.0.1:5173,http://localhost:5173,null"),
+    .default("http://127.0.0.1:5173,http://localhost:5173"),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

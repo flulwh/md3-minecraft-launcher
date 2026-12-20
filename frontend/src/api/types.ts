@@ -556,7 +556,7 @@ export interface InstallationPlan {
 
 export type MarketProviderId = "modrinth" | "curseforge";
 
-export type MarketContentType = "mod" | "modpack" | "resourcepack" | "shader" | "world";
+export type MarketContentType = "mod" | "modpack" | "resourcepack" | "shader";
 
 export type MarketSortIndex = "relevance" | "downloads" | "updated";
 

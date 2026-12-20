@@ -1,0 +1,50 @@
+/*
+ * Button — sizes sm (28px), md (34px, the default), lg (38px); looks primary,
+ * ghost, soft, danger. Corners follow Fabric Kit's roundness rule (40% of the
+ * height), so every size is the same shape. Squeezes a little when pressed;
+ * a ring shows for keyboard focus.
+ */
+.fui-btn {
+  all: unset;
+  box-sizing: border-box;
+  flex: none;
+  --h: 34px;
+  height: var(--h);
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: calc(var(--h) * var(--fabric-roundness));
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 150ms ease-out, color 150ms ease-out, transform 150ms var(--fabric-ease-out);
+}
+.fui-btn svg { width: 14px; height: 14px; flex: none; color: inherit; }   /* an icon takes the button's colour (the original's .btn .icon) */
+.fui-btn:active { transform: scale(0.97); }
+.fui-btn:focus-visible { outline: var(--fabric-focus); outline-offset: 2px; }
+.fui-btn:disabled { opacity: 0.4; cursor: not-allowed; pointer-events: none; }
+
+.fui-btn--lg { --h: 38px; padding: 0 16px; font-size: 14px; }
+.fui-btn--sm { --h: 28px; padding: 0 10px; font-size: 12.5px; }
+.fui-btn--sm:active { transform: scale(0.96); }
+
+.fui-btn--primary { background: var(--fabric-text); color: var(--fabric-page); }
+.fui-btn--ghost { background: var(--fabric-surface); box-shadow: var(--fabric-edge); color: var(--fabric-text-mid); font-weight: 400; }
+.fui-btn--soft { background: var(--fabric-raised); color: var(--fabric-text); font-weight: 400; }
+.fui-btn--danger { background: rgb(var(--fabric-danger-rgb) / 0.14); color: var(--fabric-danger); }
+
+@media (hover: hover) and (pointer: fine) {
+  .fui-btn--primary:hover { background: var(--fabric-primary-hover); }
+  .fui-btn--ghost:hover { color: var(--fabric-text); }
+  .fui-btn--soft:hover { background: var(--fabric-raised-hi); }
+  .fui-btn--danger:hover { background: rgb(var(--fabric-danger-rgb) / 0.2); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fui-btn { transition-duration: 0ms; }
+}

@@ -1,0 +1,6 @@
+.fui-input.input { flex-shrink: 0; min-width: 0; }
+.fabric-input-full-width { width: 100%; }
+.fui-input .input__el { width: 100%; box-sizing: border-box; }
+.fui-input.fabric-input-multiline-root { height: auto; padding: 9px 12px; align-items: flex-start; }
+.fui-input .input__el.fabric-input-multiline { height: auto; line-height: 1.5; resize: vertical; white-space: pre-wrap; overflow-wrap: break-word; }
+.fui-input-adornment { display: inline-flex; align-items: center; flex: none; color: var(--fabric-text-dim); }

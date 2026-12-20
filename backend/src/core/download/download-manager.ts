@@ -53,11 +53,9 @@ export class DownloadManager {
 
   constructor(
     private readonly config: AppConfig,
-    http: HttpClient,
+    private readonly http: HttpClient,
     private readonly logger: Logger,
-  ) {
-    void http;
-  }
+  ) {}
 
   /**
    * Enqueues a download. Deduplicates by destination path while a task for the
@@ -85,7 +83,7 @@ export class DownloadManager {
     const id = restore?.taskId ?? crypto.randomUUID();
     if (this.tasks.has(id)) throw new Error(`Download task id already exists: ${id}`);
     const task = new DownloadTask(id, request, {
-      http: new HttpClient(this.config),
+      http: this.http,
       config: this.config,
       logger: this.logger.child({ module: "download-task", taskId: id }),
     });

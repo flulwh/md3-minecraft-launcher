@@ -1,5 +1,5 @@
 import { Box, ListItemButton, Tooltip, Typography } from "../ui";
-import { A, useLocation } from "@solidjs/router";
+import { useLocation, useNavigate } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, For, Show, type JSX } from "solid-js";
 import { AppIcon } from "../design-system/AppIcon";
 import { FluMark } from "../design-system/brand/FluMark";
@@ -26,6 +26,7 @@ function isActivePath(pathname: string, to: string): boolean {
 export function Sidebar(): JSX.Element {
   const motion = useMotionPreferences();
   const location = useLocation();
+  const navigate = useNavigate();
   const expanded = uiStore((s) => s.sidebarExpanded);
   const toggle = uiStore((s) => s.toggleSidebar);
   const accounts = useAccounts();
@@ -48,12 +49,12 @@ export function Sidebar(): JSX.Element {
   });
 
   return (
-    <Box component="nav" aria-label="主导航" sx={{
+    <Box class="fabric-sidebar" component="nav" aria-label="主导航" sx={{
       width: expanded() ? SIDEBAR_WIDTH_EXPANDED : SIDEBAR_WIDTH_RAIL, flexShrink: 0,
       bgcolor: "background.paper", color: "text.primary", display: "flex", flexDirection: "column",
       transition: motion.reduce ? "none" : "width 220ms ease", overflow: "hidden", borderRight: "1px solid", borderColor: "divider",
     }}>
-      <Box sx={{ px: expanded() ? 2.5 : 1, pt: 3, pb: 3, display: "flex", gap: 1.5, alignItems: "center", justifyContent: expanded() ? "flex-start" : "center" }}>
+      <Box class="fabric-sidebar__brand" sx={{ px: expanded() ? 2.5 : 1, pt: 3, pb: 3, display: "flex", gap: 1.5, alignItems: "center", justifyContent: expanded() ? "flex-start" : "center" }}>
         <FluMark size={34} />
         <Show when={expanded()}>
           <Box sx={{ minWidth: 0 }}>
@@ -65,7 +66,7 @@ export function Sidebar(): JSX.Element {
       <Show when={expanded()}>
         <Typography sx={{ px: 3, mb: 1, fontSize: 11, color: "text.secondary" }}>导航</Typography>
       </Show>
-      <Box ref={(el: HTMLDivElement) => { navList = el; }} sx={{ px: 1.25, display: "grid", gap: .25, position: "relative" }}>
+      <Box class="fabric-sidebar__nav" ref={(el: HTMLDivElement) => { navList = el; }} sx={{ px: 1.25, display: "grid", gap: .25, position: "relative" }}>
         <Show when={indicatorTop() !== null}>
           <span
             aria-hidden="true"
@@ -87,13 +88,11 @@ export function Sidebar(): JSX.Element {
           {(item, index) => (
             <Tooltip title={expanded() ? "" : item.label} placement="right">
               <ListItemButton
-                component={A}
-                href={item.to}
-                end={item.to === "/"}
-                activeClass="active"
-                inactiveClass=""
+                component="button"
                 aria-label={item.label}
                 data-nav-item=""
+                class={isActivePath(location.pathname, item.to) ? "active" : undefined}
+                onClick={() => navigate(item.to)}
                 sx={{
                   minHeight: 40, px: expanded() ? 1.5 : 0, justifyContent: expanded() ? "flex-start" : "center",
                   borderRadius: "5px", color: "text.secondary", gap: 1.5,
@@ -114,7 +113,7 @@ export function Sidebar(): JSX.Element {
       <Box sx={{ flex: 1 }} />
       <Box sx={{ borderTop: "1px solid", borderColor: "divider", p: 1.25, display: "flex", alignItems: "center", gap: .25 }}>
         <Tooltip title={current() ? `当前账户：${current()!.username}` : "添加账户"} placement="right">
-          <ListItemButton component={A} href="/accounts" activeClass="active" inactiveClass="" sx={{ flex: 1, minWidth: 0, borderRadius: 2, p: .9, justifyContent: expanded() ? "flex-start" : "center", gap: 1.2, color: "text.primary" }}>
+          <ListItemButton component="button" onClick={() => navigate("/accounts")} sx={{ flex: 1, minWidth: 0, borderRadius: 2, p: .9, justifyContent: expanded() ? "flex-start" : "center", gap: 1.2, color: "text.primary" }}>
             <Box sx={{ width: 32, height: 32, bgcolor: "surfaceContainer", color: "text.primary", display: "grid", placeItems: "center", borderRadius: "5px", fontWeight: 700, fontSize: 12, flexShrink: 0 }}>{current() ? current()!.username.slice(0, 2).toUpperCase() : <AppIcon name="person" size={18} />}</Box>
             <Show when={expanded()}>
               <Box sx={{ minWidth: 0 }}>

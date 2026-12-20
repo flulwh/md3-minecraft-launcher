@@ -170,15 +170,16 @@ export class InstanceService {
         "INSTALL_IN_PROGRESS",
         "Instance is busy with an install. Cancel the install first.",
         409,
+        { instanceId: id },
       );
     }
     if (this.processes) {
-      const running = this.processes.list().some((p) => p.instanceId === id);
-      if (running) {
+      if (this.processes.isActive(id)) {
         throw new AppError(
           "LAUNCH_FAILED",
           "Instance is currently running. Stop the game first.",
           409,
+          { instanceId: id },
         );
       }
     }

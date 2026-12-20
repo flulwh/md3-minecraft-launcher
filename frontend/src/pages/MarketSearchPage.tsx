@@ -28,7 +28,6 @@ const TYPE_FILTERS: { value: MarketContentType | "all"; label: string }[] = [
   { value: "modpack", label: "整合包" },
   { value: "resourcepack", label: "资源包" },
   { value: "shader", label: "光影" },
-  { value: "world", label: "存档" },
 ];
 
 function FilterLabel(props: { children: JSX.Element }) {
@@ -108,7 +107,7 @@ export function MarketSearchPage() {
   const q = () => (typeof sp.q === "string" ? sp.q : "") ?? "";
   const type = (): MarketContentType | undefined => {
     const t = typeof sp.type === "string" ? sp.type : undefined;
-    return t === "mod" || t === "modpack" || t === "resourcepack" || t === "shader" || t === "world"
+    return t === "mod" || t === "modpack" || t === "resourcepack" || t === "shader"
       ? t
       : undefined;
   };
@@ -147,7 +146,7 @@ export function MarketSearchPage() {
   }));
 
   return (
-    <Box component="section" sx={{ p: { xs: 2.5, md: 4 }, maxWidth: 1280, mx: "auto" }}>
+    <Box class="fabric-page fabric-page--market-search" component="section" sx={{ p: { xs: 2.5, md: 4 }, maxWidth: 1280, mx: "auto" }}>
       <PageHeader title="搜索结果" description={q() ? `“${q()}” 的搜索结果` : undefined} />
 
       <form

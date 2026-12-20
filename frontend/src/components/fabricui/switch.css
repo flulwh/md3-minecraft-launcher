@@ -1,0 +1,67 @@
+/*
+ * Switch — shared by every page that has one (Switch, Tabs, Popover).
+ *
+ * On is the text colour (like every primary control), off is the raised grey. The knob:
+ *  - stretches toward where it's going while you press (leaning into the move)
+ *  - slides over on a soft spring with a hair of overshoot
+ *  - can be dragged, following the pointer 1:1, and settles by where you let go
+ *
+ * Markup:
+ *   <button class="switch" type="button" role="switch" aria-checked="false"
+ *           aria-labelledby="…"><span class="switch__knob"></span></button>
+ * Put data-switch-row on a row to make clicking its text toggle the switch.
+ * switch.js wires up every .switch on the page.
+ */
+.switch:where(.fui-switch, .fui-switch *) {
+  --w: 40px; --h: 24px; --pad: 3px; --knob: 18px; --stretch: 5px;
+  --travel: calc(var(--w) - var(--knob) - var(--pad) * 2);
+  all: unset;
+  flex: none;
+  position: relative;
+  width: var(--w);
+  height: var(--h);
+  border-radius: calc(var(--h) / 2);
+  background: var(--fabric-raised-hi);
+  cursor: pointer;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 200ms ease-out;
+}
+.switch__knob:where(.fui-switch, .fui-switch *) {
+  position: absolute;
+  top: var(--pad);
+  left: var(--pad);
+  width: var(--knob);
+  height: var(--knob);
+  border-radius: calc(var(--knob) / 2);
+  background: var(--fabric-knob);
+  box-shadow: var(--fabric-knob-shadow);
+  transform: translateX(0);
+  /* a soft spring: quick, with a hair of overshoot */
+  transition:
+    transform 300ms var(--fabric-ease-settle),
+    width 200ms var(--fabric-ease-out),
+    background-color 200ms ease-out;
+}
+.switch[aria-checked="true"]:where(.fui-switch, .fui-switch *) { background: var(--fabric-text); }
+.switch[aria-checked="true"] .switch__knob:where(.fui-switch, .fui-switch *) { transform: translateX(var(--travel)); background: var(--fabric-page); }
+
+/* pressing: the knob stretches toward where it's about to go */
+.switch[data-pressed] .switch__knob:where(.fui-switch, .fui-switch *) { width: calc(var(--knob) + var(--stretch)); }
+.switch[data-pressed][aria-checked="true"] .switch__knob:where(.fui-switch, .fui-switch *) { transform: translateX(calc(var(--travel) - var(--stretch))); }
+/* dragging: it follows the pointer exactly */
+.switch[data-dragging] .switch__knob:where(.fui-switch, .fui-switch *) { transition: width 200ms var(--fabric-ease-out), background-color 200ms ease-out; }
+
+.switch:focus-visible:where(.fui-switch, .fui-switch *) { box-shadow: 0 0 0 2px var(--fabric-panel), 0 0 0 3.5px var(--fabric-focus-color); }
+/* a row that holds a switch: clicking its text toggles it too */
+[data-switch-row]:where(.fui-switch, .fui-switch *) { cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; }
+[data-switch-row]:has(.switch:disabled):where(.fui-switch, .fui-switch *) { cursor: not-allowed; }
+.switch:disabled:where(.fui-switch, .fui-switch *) { cursor: not-allowed; opacity: 0.4; }
+
+@media (hover: hover) and (pointer: fine) {
+  .switch:not([aria-checked="true"]):not(:disabled):hover:where(.fui-switch, .fui-switch *),
+  [data-switch-row]:hover .switch:not([aria-checked="true"]):not(:disabled):where(.fui-switch, .fui-switch *) { background: var(--fabric-raised-press); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .switch:where(.fui-switch, .fui-switch *), .switch__knob:where(.fui-switch, .fui-switch *) { transition-duration: 0ms !important; }
+}

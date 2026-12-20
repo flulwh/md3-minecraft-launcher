@@ -271,22 +271,21 @@ export function AppShell(props: { children?: JSX.Element }): JSX.Element {
   const dismissToast = toastStore((s) => s.dismiss);
 
   return (
-    <Box sx={{ height: "100dvh", display: "flex", flexDirection: "column", overflow: "hidden" }}>
+    <Box class="fabric-app-shell" sx={{ height: "100dvh", display: "flex", flexDirection: "column", overflow: "hidden" }}>
       <Box component="a" href="#main-content" onClick={(event: MouseEvent) => { event.preventDefault(); mainEl?.focus(); }}
         sx={{ position: "fixed", top: 8, left: 8, zIndex: 2000, px: 2, py: 1, bgcolor: "background.paper", color: "text.primary", border: "2px solid", borderColor: "primary.main", borderRadius: 1, transform: "translateY(-150%)", "&:focus-visible": { transform: "translateY(0)" } }}>
         跳转到主要内容
       </Box>
       <TitleBar />
-      <Box sx={{ flex: 1, display: "flex", minHeight: 0 }}>
+      <Box class="fabric-shell-body" sx={{ flex: 1, display: "flex", minHeight: 0 }}>
         <Sidebar />
-        <Box component="main" id="main-content" ref={(el: HTMLElement) => { mainEl = el; }} tabIndex={-1} sx={{ flex: 1, minWidth: 0, overflowY: "auto", scrollPadding: 2, outline: "none" }}>
-          <Show when={location.pathname} keyed>
-            {(pathname) => (
-              <MotionPage>
-                {props.children}
-              </MotionPage>
-            )}
-          </Show>
+        <Box class="fabric-main" component="main" id="main-content" ref={(el: HTMLElement) => { mainEl = el; }} tabIndex={-1} sx={{ flex: 1, minWidth: 0, overflowY: "auto", scrollPadding: 2, outline: "none" }}>
+          {/* Keep the motion/style host mounted while the router swaps the
+              page outlet. Keyed remounts dispose runtime injected styles and
+              cancel CSS/Web Animations during every sidebar navigation. */}
+          <MotionPage>
+            {props.children}
+          </MotionPage>
         </Box>
       </Box>
       <StatusBar />

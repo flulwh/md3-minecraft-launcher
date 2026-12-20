@@ -395,6 +395,24 @@ export class MinecraftProcessManager {
     return false;
   }
 
+  /**
+   * True while a process for the instance is still alive (starting, running or
+   * stopping). Exited processes are retained in `sessions` for a short window
+   * only so UIs can read their terminal state; they must not block destructive
+   * file operations such as deleting the instance.
+   */
+  isActive(instanceId: string): boolean {
+    for (const proc of this.sessions.values()) {
+      if (
+        proc.instanceId === instanceId &&
+        ["starting", "running", "stopping"].includes(proc.status)
+      ) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   shutdownAll(): void {
     for (const id of [...this.sessions.keys()]) {
       try {

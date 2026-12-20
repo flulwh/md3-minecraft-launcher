@@ -57,7 +57,7 @@ export function HomePage() {
   const totalSpeed = createMemo(() => activeTasks().reduce((sum, task) => sum + task.speedBps, 0));
 
   return (
-    <Box sx={{ p: { xs: 2.5, md: 4, xl: 5 }, maxWidth: 1320, mx: "auto" }}>
+    <Box class="fabric-home" sx={{ p: { xs: 2.5, md: 4, xl: 5 }, maxWidth: 1320, mx: "auto" }}>
       <Box sx={{ position: "relative", overflow: "hidden", display: "flex", alignItems: "end", justifyContent: "space-between", gap: 2, mb: 3, minHeight: { xs: 180, md: 220 }, p: { xs: 2.5, md: 3.5 }, borderRadius: "8px", backgroundColor: "#e8ece5", backgroundImage: `linear-gradient(90deg, rgba(249,251,246,.98) 0%, rgba(249,251,246,.9) 26%, rgba(249,251,246,.25) 65%, transparent 100%), url("${import.meta.env.BASE_URL}images/flu-world.jpg")`, backgroundSize: "cover", backgroundPosition: "center 57%", border: "1px solid #dce3d9" }}>
         <Box sx={{ position: "relative", color: "#172219" }}>
           <Typography aria-hidden="true" sx={{ fontSize: 10, fontWeight: 700, letterSpacing: ".14em", color: "#526754", mb: 1.3 }}>FLU / MINECRAFT JAVA</Typography>
@@ -71,7 +71,7 @@ export function HomePage() {
       </Box>
 
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 1fr) 250px" }, gap: { xs: 2, lg: 3 } }}>
-        <Card component="section" aria-label="当前实例" sx={{ borderRadius: "6px", overflow: "hidden", boxShadow: "none", display: "flex", flexDirection: "column" }}>
+        <Card class="fabric-home-card fabric-home-card--current" component="section" aria-label="当前实例" sx={{ borderRadius: "6px", overflow: "hidden", boxShadow: "none", display: "flex", flexDirection: "column" }}>
           <Box sx={{ minWidth: 0, display: "flex", flexDirection: "column", flex: 1 }}>
           <Box sx={{ px: 2.5, py: 1.5, display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid", borderColor: "divider" }}>
             <Typography sx={{ fontSize: 12, fontWeight: 650, color: "text.secondary" }}>当前实例</Typography>
@@ -139,7 +139,7 @@ export function HomePage() {
           </Box>
         </Card>
 
-        <Box component="section" aria-label="快捷操作" sx={{ px: { xs: 0, lg: 1.5 }, pt: 1, display: "flex", flexDirection: "column", gap: 1 }}>
+        <Box class="fabric-quick-actions" component="section" aria-label="快捷操作" sx={{ px: { xs: 0, lg: 1.5 }, pt: 1, display: "flex", flexDirection: "column", gap: 1 }}>
           <Typography sx={{ fontSize: 12, color: "text.secondary", fontWeight: 700, mb: .5, px: 1 }}>快捷操作</Typography>
           <QuickLink icon="view_in_ar" title="管理实例" detail="版本、加载器与配置" to="/instances" />
           <QuickLink icon="explore" title="内容市场" detail="Mod、资源包与光影" to="/marketplace" />

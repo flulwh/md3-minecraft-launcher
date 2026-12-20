@@ -1,0 +1,166 @@
+/*
+ * Hold to delete — a list whose rows are deleted by holding their trash
+ * button; a cloth is drawn over the row as you hold (holddelete.js).
+ *
+ *   <div class="hd-card">                       positioned; holds the cloth canvas
+ *     <ul class="hd-list">
+ *       <li class="hd-row">
+ *         <div class="hd-item"> icon, name, meta, <button class="hd-hold">… </div>
+ *         <div class="hd-gone"> Deleted …  <button class="hd-undo">Undo</button> </div>
+ */
+.hd-card:where(.fui-hold-to-delete, .fui-hold-to-delete *) {
+  position: relative;
+  width: 400px;
+  padding: 6px;
+  background: var(--fabric-surface);
+  border-radius: var(--fabric-radius);
+  box-shadow: var(--fabric-edge);
+  overflow: hidden;
+}
+.hd-canvas:where(.fui-hold-to-delete, .fui-hold-to-delete *) { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+.hd-list:where(.fui-hold-to-delete, .fui-hold-to-delete *) { list-style: none; margin: 0; padding: 0; }
+/* every row deleted: a quiet note while the list refills */
+.hd-empty:where(.fui-hold-to-delete, .fui-hold-to-delete *) { display: none; height: 56px; place-items: center; font-size: 13px; color: var(--fabric-text-dim); }
+.hd-card[data-empty] .hd-empty:where(.fui-hold-to-delete, .fui-hold-to-delete *) { display: grid; animation: fui-hd-in 260ms ease-out; }
+@keyframes fui-hd-in { from { opacity: 0; } }
+
+.hd-row:where(.fui-hold-to-delete, .fui-hold-to-delete *) {
+  --hold: 0;
+  position: relative;
+  height: 56px;
+  overflow: hidden;
+  transition: height 320ms var(--fabric-ease-out), opacity 200ms ease-out;
+}
+.hd-row[data-closing]:where(.fui-hold-to-delete, .fui-hold-to-delete *) { opacity: 0; }
+
+.hd-item:where(.fui-hold-to-delete, .fui-hold-to-delete *), .hd-gone:where(.fui-hold-to-delete, .fui-hold-to-delete *) {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 8px 0 12px;
+  border-radius: 12px;
+}
+.hd-item:where(.fui-hold-to-delete, .fui-hold-to-delete *) { transition: opacity 360ms ease-out, transform 420ms var(--fabric-ease-out), filter 360ms ease-out; }
+@media (hover: hover) and (pointer: fine) {
+  .hd-row:not([data-gone]) .hd-item:hover:where(.fui-hold-to-delete, .fui-hold-to-delete *) { background: rgb(var(--fabric-text-rgb) / 0.025); }
+}
+/* gathered up inside the cloth */
+.hd-row[data-taking] .hd-item:where(.fui-hold-to-delete, .fui-hold-to-delete *) {
+  opacity: 0; transform: scale(0.96); filter: blur(2px);
+  /* quick, so it's gone before the gathering cloth uncovers it */
+  transition: opacity 180ms ease-out, transform 420ms var(--fabric-ease-out), filter 180ms ease-out;
+}
+.hd-row[data-gone] .hd-item:where(.fui-hold-to-delete, .fui-hold-to-delete *) { opacity: 0; visibility: hidden; transition: none; }
+.hd-row[data-back] .hd-item:where(.fui-hold-to-delete, .fui-hold-to-delete *) { animation: fui-hd-back 360ms var(--fabric-ease-out); }
+@keyframes fui-hd-back { from { opacity: 0; transform: translateY(4px) scale(0.98); } }
+
+.hd-icon:where(.fui-hold-to-delete, .fui-hold-to-delete *) {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: calc(34px * var(--fabric-roundness));
+  background: var(--fabric-raised);
+  box-shadow: var(--fabric-edge);
+}
+.hd-icon .icon:where(.fui-hold-to-delete, .fui-hold-to-delete *) { width: 17px; height: 17px; }
+.hd-text:where(.fui-hold-to-delete, .fui-hold-to-delete *) { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.hd-name:where(.fui-hold-to-delete, .fui-hold-to-delete *) { font-size: 13.5px; line-height: 18px; color: var(--fabric-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hd-meta:where(.fui-hold-to-delete, .fui-hold-to-delete *) { font-size: 12px; line-height: 16px; color: var(--fabric-text-dim); font-variant-numeric: tabular-nums; }
+
+/* the hold button: it warms toward red as the hold fills */
+.hd-hold:where(.fui-hold-to-delete, .fui-hold-to-delete *) {
+  all: unset;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: calc(34px * var(--fabric-roundness));
+  color: var(--fabric-icon);
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 150ms ease-out, color 150ms ease-out, transform 150ms var(--fabric-ease-out);
+}
+.hd-hold .icon:where(.fui-hold-to-delete, .fui-hold-to-delete *) { width: 17px; height: 17px; color: inherit; }
+.hd-hold:focus-visible:where(.fui-hold-to-delete, .fui-hold-to-delete *) { outline: var(--fabric-focus); outline-offset: 0; }
+.hd-hold[data-holding]:focus-visible:where(.fui-hold-to-delete, .fui-hold-to-delete *) { outline: none; }
+.hd-hold[data-holding]:where(.fui-hold-to-delete, .fui-hold-to-delete *) { background: rgb(var(--fabric-danger-rgb) / 0.12); color: var(--fabric-danger); transform: scale(0.94); }
+@media (hover: hover) and (pointer: fine) {
+  .hd-hold:hover:where(.fui-hold-to-delete, .fui-hold-to-delete *) { background: var(--fabric-raised); color: var(--fabric-text); }
+  .hd-hold[data-holding]:hover:where(.fui-hold-to-delete, .fui-hold-to-delete *) { background: rgb(var(--fabric-danger-rgb) / 0.12); color: var(--fabric-danger); }
+}
+
+/* where the row was: what went, and a way back */
+.hd-gone:where(.fui-hold-to-delete, .fui-hold-to-delete *) { visibility: hidden; opacity: 0; justify-content: space-between; font-size: 13px; color: var(--fabric-text-dim); }
+.hd-gone b:where(.fui-hold-to-delete, .fui-hold-to-delete *) { font-weight: 500; color: var(--fabric-text-mid); }
+.hd-row[data-gone] .hd-gone:where(.fui-hold-to-delete, .fui-hold-to-delete *) { visibility: visible; opacity: 1; transition: opacity 240ms ease-out 80ms; }
+.hd-undo:where(.fui-hold-to-delete, .fui-hold-to-delete *) {
+  all: unset;
+  height: 28px;
+  padding: 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: calc(28px * var(--fabric-roundness));
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--fabric-text);
+  background: var(--fabric-raised);
+  cursor: pointer;
+  transition: background-color 150ms ease-out, transform 150ms var(--fabric-ease-out);
+}
+.hd-undo .icon:where(.fui-hold-to-delete, .fui-hold-to-delete *) { width: 14px; height: 14px; color: inherit; }
+.hd-undo:active:where(.fui-hold-to-delete, .fui-hold-to-delete *) { transform: scale(0.97); }
+.hd-undo:focus-visible:where(.fui-hold-to-delete, .fui-hold-to-delete *) { outline: var(--fabric-focus); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .hd-undo:hover:where(.fui-hold-to-delete, .fui-hold-to-delete *) { background: var(--fabric-raised-hi); } }
+
+/* reduced motion: no cloth; the row tints as the hold fills */
+@media (prefers-reduced-motion: reduce) {
+  .hd-item:where(.fui-hold-to-delete, .fui-hold-to-delete *) { background: rgb(var(--fabric-danger-rgb) / calc(var(--hold) * 0.12)); transition: none; }
+}
+
+/*
+ * Hold button — "Hold to delete" that a red cloth is drawn across (holdbutton.js).
+ *   <button class="hb" type="button" data-label="Hold to delete" data-done="Deleted"></button>
+ * 44px tall; corners follow the roundness rule.
+ */
+.hb:where(.fui-hold-to-delete, .fui-hold-to-delete *) {
+  all: unset;
+  position: relative;
+  width: 196px;
+  height: 44px;
+  border-radius: calc(44px * var(--fabric-roundness));
+  background: rgb(var(--fabric-danger-rgb) / 0.1);
+  box-shadow: inset 0 0 0 1px rgb(var(--fabric-danger-rgb) / 0.16);
+  overflow: hidden;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 160ms var(--fabric-ease-out), background-color 150ms ease-out;
+}
+.hb:focus-visible:where(.fui-hold-to-delete, .fui-hold-to-delete *) { outline: var(--fabric-focus); outline-offset: 3px; }
+.hb[data-holding]:where(.fui-hold-to-delete, .fui-hold-to-delete *) { transform: scale(0.97); }
+.hb[data-done]:where(.fui-hold-to-delete, .fui-hold-to-delete *) { animation: fui-hb-pop 420ms var(--fabric-ease-out); }
+@keyframes fui-hb-pop { 0% { transform: scale(0.97); } 45% { transform: scale(1.04, 0.95); } 100% { transform: none; } }
+@media (hover: hover) and (pointer: fine) { .hb:hover:where(.fui-hold-to-delete, .fui-hold-to-delete *) { background: rgb(var(--fabric-danger-rgb) / 0.14); } }
+.hb__cloth:where(.fui-hold-to-delete, .fui-hold-to-delete *) { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+.hb__bar:where(.fui-hold-to-delete, .fui-hold-to-delete *) { position: absolute; inset: 0; background: var(--fabric-danger); transform: scaleX(0); transform-origin: left; pointer-events: none; }
+.hb__text:where(.fui-hold-to-delete, .fui-hold-to-delete *) {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--fabric-danger);
+  pointer-events: none;
+}
+.hb__text--on:where(.fui-hold-to-delete, .fui-hold-to-delete *) { color: var(--fabric-on-danger); clip-path: inset(0 100% 0 0); }
+.hb__live:where(.fui-hold-to-delete, .fui-hold-to-delete *) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

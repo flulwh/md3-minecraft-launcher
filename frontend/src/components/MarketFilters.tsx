@@ -48,7 +48,7 @@ const SORT_OPTIONS: { value: MarketSortIndex; label: string }[] = [
 /**
  * Derives the active market browsing context from the selected instance plus any
  * manual overrides. `type` gates whether the loader facet applies (mods/modpacks
- * carry a loader; resource/shader/world packs do not).
+ * carry a loader; resource/shader packs do not).
  */
 export function useMarketFilters(type?: MarketContentType | "all"): EffectiveMarketFilters {
   const st = marketStore();

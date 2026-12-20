@@ -1,0 +1,97 @@
+/*
+ * toast.css — Toast (toast.js). Moved out of toast.html.
+ */
+/*
+ * Toast. Cards drop in as cloth from the top of the stack (cloth-drop.js,
+ * in-flow, no trigger: tuck 0), newest on top, pushing the others down as
+ * they fall. Dismissed toasts collapse plainly and the stack closes up.
+ */
+
+/* ---------- Stack ---------- */
+.toasts:where(.fui-toast, .fui-toast *) {
+  position: absolute;
+  top: 76px;   /* below the page title */
+  left: 50%;
+  width: 360px;
+  margin: 0 0 0 -180px;
+  padding: 0;
+  list-style: none;
+  z-index: 5;
+}
+.toast:where(.fui-toast, .fui-toast *) { position: relative; }
+
+/* The body is a transparent wrapper; the card and the gap below it live
+   inside, so collapsing a toast also closes its gap */
+.toast__body:where(.fui-toast, .fui-toast *) {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  visibility: hidden;
+}
+.toast[data-visible] .toast__body:where(.fui-toast, .fui-toast *) { visibility: visible; }
+.toast[data-cloth] .toast__body:where(.fui-toast, .fui-toast *) { opacity: 0; }
+.toast__inner:where(.fui-toast, .fui-toast *) { padding-bottom: 8px; will-change: transform, opacity; }
+.toast__cloth:where(.fui-toast, .fui-toast *) { top: 0; }
+
+/* ---------- Card ---------- */
+.toast__card:where(.fui-toast, .fui-toast *) {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 10px 12px 12px;
+  background: var(--fabric-card);
+  border-radius: var(--fabric-radius);
+  box-shadow: var(--fabric-edge);
+}
+.toast__icon:where(.fui-toast, .fui-toast *) { margin-top: 1px; color: var(--fabric-icon); }
+.toast[data-kind="success"] .toast__icon:where(.fui-toast, .fui-toast *) { color: var(--fabric-text); }
+.toast__text:where(.fui-toast, .fui-toast *) { flex: 1; min-width: 0; padding-top: 1px; }
+.toast__title:where(.fui-toast, .fui-toast *) { color: var(--fabric-text); line-height: 18px; }
+.toast__desc:where(.fui-toast, .fui-toast *) { margin-top: 2px; font-size: 12.5px; line-height: 1.5; color: var(--fabric-text-mid); }
+.toast__action:where(.fui-toast, .fui-toast *) { align-self: center; }
+.toast__close:where(.fui-toast, .fui-toast *) {
+  all: unset;
+  flex: none;
+  width: 22px; height: 22px;
+  margin: -2px -2px 0 0;
+  display: grid; place-items: center;
+  border-radius: calc(22px * var(--fabric-roundness));
+  color: var(--fabric-icon);
+  cursor: pointer;
+  transition: background-color 150ms ease-out, color 150ms ease-out;
+}
+.toast__close .icon:where(.fui-toast, .fui-toast *) { color: inherit; }
+.toast__close:focus-visible:where(.fui-toast, .fui-toast *) { box-shadow: var(--fabric-ring); }
+
+/* ---------- Demo buttons ---------- */
+.demo:where(.fui-toast, .fui-toast *) { display: flex; gap: 8px; }
+
+/* ---------- Agent toasts ----------
+ * One toast follows one task from start to finish, changing in place.
+ * On the left, a weave: a small 1-bit dither patch (the cloth's dither)
+ * that shimmers like fabric while the agent works and fills as it goes;
+ * it settles into a tick (green) when done, a cross (red) when it fails,
+ * and breathes while it waits for you. */
+.toast__card--agent:where(.fui-toast, .fui-toast *) { align-items: center; gap: 12px; padding: 10px 10px 10px 10px; }
+.weave:where(.fui-toast, .fui-toast *) { flex: none; width: 32px; height: 32px; border-radius: calc(32px * var(--fabric-roundness)); background: var(--fabric-raised); }
+/* the cloth can't copy a canvas's drawing, so the dots fade in just after
+   the toast has landed instead of popping in at the hand-off */
+.weave:where(.fui-toast, .fui-toast *) { animation: fui-weave-in 260ms ease-out 620ms both; }
+@keyframes fui-weave-in { from { opacity: 0; } }
+.toast__card--agent .toast__text:where(.fui-toast, .fui-toast *) { padding-top: 0; }
+.toast__card--agent .toast__title:where(.fui-toast, .fui-toast *),
+.toast__card--agent .toast__desc:where(.fui-toast, .fui-toast *) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.toast__card--agent .toast__desc:where(.fui-toast, .fui-toast *) { margin-top: 1px; line-height: 17px; }
+/* text that changes slides out and the new text slides in */
+.swap:where(.fui-toast, .fui-toast *) { display: block; transition: opacity 150ms ease-out, transform 150ms ease-out; }
+.swap[data-out]:where(.fui-toast, .fui-toast *) { opacity: 0; transform: translateY(-3px); }
+.toast__actions:where(.fui-toast, .fui-toast *) { flex: none; display: flex; gap: 6px; align-items: center; }
+.toast__actions:empty:where(.fui-toast, .fui-toast *) { display: none; }
+.toast[data-state="failed"] .toast__title:where(.fui-toast, .fui-toast *) { color: var(--fabric-danger); }
+
+@media (hover: hover) and (pointer: fine) {
+  .toast__close:hover:where(.fui-toast, .fui-toast *) { background: var(--fabric-raised); color: var(--fabric-text); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .toast__close:where(.fui-toast, .fui-toast *), .swap:where(.fui-toast, .fui-toast *), .track:where(.fui-toast, .fui-toast *), .dot:where(.fui-toast, .fui-toast *)::before { transition-duration: 0ms !important; }
+}

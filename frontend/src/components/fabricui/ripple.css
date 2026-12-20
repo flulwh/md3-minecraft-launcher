@@ -1,0 +1,14 @@
+/*
+ * ripple.css — Ripple (ripple-engine.js). The ball is drawn on its canvas in the
+ * element's text colour; set `color` on it (or a parent) to tint it.
+ */
+.ripple:where(.fui-ripple, .fui-ripple *) {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+  color: var(--fabric-text);
+}
+.ripple > canvas:where(.fui-ripple, .fui-ripple *) { display: block; }
+
+/* light: a soft grey ink rather than black */
+[data-theme="light"] .ripple:where(.fui-ripple, .fui-ripple *) { color: #737373; }   /* a step under the moon's: its dots are sparser and smaller, so this reads the same */

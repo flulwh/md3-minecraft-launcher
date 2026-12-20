@@ -5,5 +5,3 @@ allowBuilds:
   "electron": true
   "esbuild": true
 
-patchedDependencies:
-  '@suid/system@0.14.0': patches/@suid__system@0.14.0.patch

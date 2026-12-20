@@ -20,6 +20,7 @@ import { fmtBytes, fmtRelative, loaderLabel } from "../lib/format";
 import { launchStore } from "../stores/launchStore";
 import { logStore } from "../stores/logStore";
 import { toast } from "../stores/toastStore";
+import { describeDeleteError } from "../lib/deleteErrors";
 
 export interface InstanceCardProps {
   instance: InstanceDto;
@@ -306,7 +307,9 @@ export function InstanceCard(props: InstanceCardProps) {
             onSuccess: () => {
               logStore.getState().remove(props.instance.id);
               setConfirmDelete(false);
+              toast.success(`已删除实例「${props.instance.name}」`);
             },
+            onError: (err) => toast.error(describeDeleteError(err)),
           })
         }
       />

@@ -1,0 +1,38 @@
+/*
+ * Goo sliders — Value, Range, Steps, Liquid (goo-sliders.js; needs goo.js). The liquid parts sit
+ * in a layer under the page's #goo filter (an SVG filter: blur, then a hard
+ * alpha cut; Steps uses the tighter #goo-sm), so whatever touches flows
+ * together. Thin bars and numbers stay outside it, crisp.
+ */
+
+/* ---------- Liquid ---------- */
+.gl:where(.fui-goo-liquid, .fui-goo-liquid *) {
+  position: relative;
+  height: 48px;
+  border-radius: calc(48px * var(--fabric-roundness));
+  background: var(--fabric-surface);
+  box-shadow: var(--fabric-edge);
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: none;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  isolation: isolate;
+}
+.gl:focus-visible:where(.fui-goo-liquid, .fui-goo-liquid *) { box-shadow: var(--fabric-edge), var(--fabric-ring); }
+.gl__goo:where(.fui-goo-liquid, .fui-goo-liquid *) { position: absolute; inset: -16px 0; filter: url(#fabric-goo); pointer-events: none; }
+.gl__body:where(.fui-goo-liquid, .fui-goo-liquid *) { position: absolute; left: -24px; top: 0; bottom: 0; width: 1px; background: var(--fabric-text); transform-origin: left; will-change: transform; }
+.gl__head:where(.fui-goo-liquid, .fui-goo-liquid *) { position: absolute; left: 0; top: 50%; width: 64px; height: 64px; margin-top: -32px; border-radius: 50%; background: var(--fabric-text); will-change: transform; }
+/* the icon and number invert over the liquid */
+.gl__icon:where(.fui-goo-liquid, .fui-goo-liquid *), .gl__num:where(.fui-goo-liquid, .fui-goo-liquid *) { position: absolute; top: 50%; translate: 0 -50%; color: #fff; mix-blend-mode: difference; pointer-events: none; }
+.gl__icon:where(.fui-goo-liquid, .fui-goo-liquid *) { left: 16px; width: 20px; height: 20px; }
+.gl__icon .icon:where(.fui-goo-liquid, .fui-goo-liquid *) { width: 20px; height: 20px; color: inherit; }
+.gl__num:where(.fui-goo-liquid, .fui-goo-liquid *) { right: 18px; font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.gl__wave:where(.fui-goo-liquid, .fui-goo-liquid *) { display: inline; transition: opacity 160ms ease-out; }
+.gl[data-muted] .gl__wave:where(.fui-goo-liquid, .fui-goo-liquid *) { opacity: 0; }
+
+/* Before the engine takes over (the server-rendered first paint): the same
+   picture, placed with CSS from --p (0 – 1), so nothing jumps on load. */
+.gl:not([data-ready]) .gl__body:where(.fui-goo-liquid, .fui-goo-liquid *) { width: calc(var(--p) * 100% + 24px); }
+.gl:not([data-ready]) .gl__head:where(.fui-goo-liquid, .fui-goo-liquid *) { left: calc(var(--p) * 100% - 64px); }
+.gl:not([data-ready])[aria-valuenow="0"] .gl__head:where(.fui-goo-liquid, .fui-goo-liquid *) { opacity: 0; }

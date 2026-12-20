@@ -1,0 +1,285 @@
+/*
+ * Input — shared by every page with a text field (Input, Sheet, Tabs).
+ *
+ * A field is a label, the box, and an optional hint or error:
+ *
+ *   <label class="field">
+ *     <span class="field__label">Email</span>
+ *     <input class="input" type="email" placeholder="you@studio.com" />
+ *     <span class="field__hint">We'll never share it.</span>
+ *   </label>
+ *
+ * The box is .input. On its own it is the <input> (or <textarea>). With an
+ * icon or a button inside, .input is a wrapper and the <input> inside it
+ * takes .input__el:
+ *
+ *   <div class="input"><svg class="icon">…</svg><input class="input__el" /></div>
+ *
+ * States: focus shows the ring; aria-invalid="true" turns it red (pair it
+ * with .field__error); disabled fades it. 36px tall, and its corners follow
+ * the library's roundness rule (40% of the height).
+ * A field that can shake (cloth-drop.js shake()) mirrors its focus as
+ * data-focus on the <input>, so the cloth draws the same ring as the page.
+ */
+.field:where(.fui-input, .fui-input *) { display: flex; flex-direction: column; gap: 7px; }
+.field__label:where(.fui-input, .fui-input *) { font-size: 12.5px; line-height: 16px; color: var(--fabric-text-mid); }
+.field__hint:where(.fui-input, .fui-input *) { font-size: 12px; line-height: 16px; color: var(--fabric-text-dim); }
+.field__error:where(.fui-input, .fui-input *) { font-size: 12px; line-height: 16px; color: var(--fabric-danger); }
+
+.input:where(.fui-input, .fui-input *) {
+  all: unset;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: var(--fabric-surface);
+  border-radius: calc(36px * var(--fabric-roundness));
+  box-shadow: var(--fabric-edge);
+  font-size: 13.5px;
+  color: var(--fabric-text);
+  caret-color: var(--fabric-text);
+  transition: box-shadow 150ms ease-out, opacity 150ms ease-out;
+}
+textarea.input:where(.fui-input, .fui-input *) { height: 88px; padding: 9px 12px; display: block; line-height: 1.5; resize: none; white-space: pre-wrap; overflow-wrap: break-word; }
+.input:where(.fui-input, .fui-input *)::placeholder, .input__el:where(.fui-input, .fui-input *)::placeholder { color: var(--fabric-text-dim); }
+
+/* the <input> inside a wrapper box */
+.input__el:where(.fui-input, .fui-input *) {
+  all: unset;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  font: inherit;
+  color: inherit;
+  caret-color: inherit;
+}
+.input > .icon:where(.fui-input, .fui-input *) { width: 16px; height: 16px; color: var(--fabric-text-dim); }
+.input > .btn:where(.fui-input, .fui-input *) { margin-right: -8px; }          /* a button tucked into the end of the box */
+.input > kbd:where(.fui-input, .fui-input *) { flex: none; font: inherit; font-size: 12px; color: var(--fabric-text-dim); }
+
+/* focus: the ring (the wrapper shows it when its <input> has focus) */
+.input:focus-visible:where(.fui-input, .fui-input *), .input:has(.input__el:focus-visible):where(.fui-input, .fui-input *),
+.input:has(.input__el[data-focus]):where(.fui-input, .fui-input *), .input[data-focus]:where(.fui-input, .fui-input *) { box-shadow: var(--fabric-edge), var(--fabric-ring); }
+/* error */
+.input[aria-invalid="true"]:where(.fui-input, .fui-input *), .input:has(.input__el[aria-invalid="true"]):where(.fui-input, .fui-input *) { box-shadow: inset 0 0 0 1px rgb(var(--fabric-danger-rgb) / 0.55); }
+.input[aria-invalid="true"]:focus-visible:where(.fui-input, .fui-input *),
+.input:has(.input__el[aria-invalid="true"]:focus-visible):where(.fui-input, .fui-input *),
+.input:has(.input__el[aria-invalid="true"][data-focus]):where(.fui-input, .fui-input *), .input[aria-invalid="true"][data-focus]:where(.fui-input, .fui-input *) { box-shadow: inset 0 0 0 1.5px rgb(var(--fabric-danger-rgb) / 0.75); } /* inside the box only: a shaking field's cloth draws it too */
+/* disabled */
+.input:disabled:where(.fui-input, .fui-input *), .input:has(.input__el:disabled):where(.fui-input, .fui-input *) { opacity: 0.4; cursor: not-allowed; }
+.input__el:disabled:where(.fui-input, .fui-input *) { cursor: not-allowed; }
+
+@media (prefers-reduced-motion: reduce) {
+  .input:where(.fui-input, .fui-input *) { transition-duration: 0ms; }
+}
+
+/*
+ * Password strength: four steps under the field that fill as the password
+ * gets stronger, a word for where it is, and a tip for what would help.
+ *
+ *   <div class="strength" data-score="0…4">
+ *     <div class="strength__bar"><i></i><i></i><i></i><i></i></div>
+ *     <div class="strength__text"><span class="strength__word">Good</span> <span class="strength__tip">…</span></div>
+ *   </div>
+ */
+.strength:where(.fui-input, .fui-input *) { display: flex; flex-direction: column; gap: 8px; }
+.strength__bar:where(.fui-input, .fui-input *) { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.strength__bar i:where(.fui-input, .fui-input *) {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--fabric-raised);
+  overflow: hidden;
+  position: relative;
+}
+/* each step fills from the left, one after another */
+.strength__bar i:where(.fui-input, .fui-input *)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--fabric-text);
+  transform: scaleX(0);
+  transform-origin: 0 50%;
+  transition: transform 260ms var(--fabric-ease-out), background-color 200ms ease-out;
+}
+.strength[data-score="1"] .strength__bar i:nth-child(-n+1):where(.fui-input, .fui-input *)::after,
+.strength[data-score="2"] .strength__bar i:nth-child(-n+2):where(.fui-input, .fui-input *)::after,
+.strength[data-score="3"] .strength__bar i:nth-child(-n+3):where(.fui-input, .fui-input *)::after,
+.strength[data-score="4"] .strength__bar i:nth-child(-n+4):where(.fui-input, .fui-input *)::after { transform: scaleX(1); }
+.strength__bar i:nth-child(2):where(.fui-input, .fui-input *)::after { transition-delay: 40ms; }
+.strength__bar i:nth-child(3):where(.fui-input, .fui-input *)::after { transition-delay: 80ms; }
+.strength__bar i:nth-child(4):where(.fui-input, .fui-input *)::after { transition-delay: 120ms; }
+.strength[data-score="1"] .strength__bar i:where(.fui-input, .fui-input *)::after { background: var(--fabric-danger); }
+.strength[data-score="2"] .strength__bar i:where(.fui-input, .fui-input *)::after { background: var(--fabric-text-mid); }
+.strength__text:where(.fui-input, .fui-input *) { font-size: 12px; line-height: 16px; color: var(--fabric-text-dim); }
+.strength__word:where(.fui-input, .fui-input *) { color: var(--fabric-text-mid); }
+.strength[data-score="1"] .strength__word:where(.fui-input, .fui-input *) { color: var(--fabric-danger); }
+.strength[data-score="4"] .strength__bar i:where(.fui-input, .fui-input *)::after { background: var(--fabric-success); }
+.strength[data-score="4"] .strength__word:where(.fui-input, .fui-input *) { color: var(--fabric-success); }
+
+/*
+ * OTP: one real <input> (so paste, autofill and the keyboard just work)
+ * laid invisibly over six cells that show the digits. The next cell to fill
+ * gets the ring and a blinking caret; digits pop in as they arrive.
+ * The active cell, digits and states (data-invalid, data-done) all live on
+ * the cells, so a shaking OTP's cloth draws exactly what the page shows.
+ *
+ *   <div class="otp">
+ *     <div class="otp__cells"><span class="otp__cell"></span> ×6</div>
+ *     <input class="otp__input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" />
+ *   </div>
+ */
+.otp:where(.fui-input, .fui-input *) { position: relative; width: max-content; }
+.otp__cells:where(.fui-input, .fui-input *) { display: flex; gap: 8px; }
+.otp__cell:where(.fui-input, .fui-input *) {
+  position: relative;
+  width: 42px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  background: var(--fabric-surface);
+  border-radius: calc(46px * var(--fabric-roundness));
+  box-shadow: var(--fabric-edge);
+  font-size: 18px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--fabric-text);
+  transition: box-shadow 150ms ease-out;
+}
+.otp__cell:nth-child(3):where(.fui-input, .fui-input *) { margin-right: 10px; }          /* 3 + 3, easier to read back */
+.otp__cell[data-active]:where(.fui-input, .fui-input *) { box-shadow: var(--fabric-edge), var(--fabric-ring); }
+.otp__cell[data-active]:empty:where(.fui-input, .fui-input *)::after {                   /* the caret */
+  content: "";
+  width: 1.5px;
+  height: 18px;
+  border-radius: 1px;
+  background: var(--fabric-text);
+  animation: fui-otp-caret 1s steps(1) infinite;
+}
+@keyframes fui-otp-caret { 50% { opacity: 0; } }
+.otp__cell > b:where(.fui-input, .fui-input *) { font-weight: inherit; animation: fui-otp-pop 220ms var(--fabric-ease-settle); }
+@keyframes fui-otp-pop { from { transform: scale(0.6); opacity: 0; } }
+.otp__cell[data-invalid]:where(.fui-input, .fui-input *) { box-shadow: inset 0 0 0 1.5px rgb(var(--fabric-danger-rgb) / 0.6); }
+/* light: every stroke is 1px (see the theme), errors included */
+[data-theme="light"] .input:has(.input__el[aria-invalid="true"][data-focus]):where(.fui-input, .fui-input *), [data-theme="light"] .input[aria-invalid="true"][data-focus]:where(.fui-input, .fui-input *) { box-shadow: inset 0 0 0 1px rgb(var(--fabric-danger-rgb) / 0.75); }
+[data-theme="light"] .otp__cell[data-invalid]:where(.fui-input, .fui-input *) { box-shadow: inset 0 0 0 1px rgb(var(--fabric-danger-rgb) / 0.6); }
+/*
+ * Verified: a green line draws itself round each box, starting at the top
+ * middle and going all the way round, box after box (--i is the box's
+ * place): each ring takes 300ms and the next starts 110ms later, so the
+ * green travels left to right. As a box's ring closes it gives a little
+ * hop, so the hops roll along with it; then the boxes keep a faint green tint.
+ */
+/* --d: when this box's turn comes. Defined on every box, so the ring has
+   its delay from the moment it's added. */
+.otp__cell:where(.fui-input, .fui-input *) { --d: calc(var(--i, 0) * 110ms); }
+.otp__cell[data-done]:where(.fui-input, .fui-input *) {
+  background: color-mix(in srgb, var(--fabric-success) 9%, var(--fabric-surface));
+  /* the hop lands as this box's ring closes */
+  animation: fui-otp-hop 520ms var(--fabric-ease-in-out-quick) calc(var(--d) + 230ms) both;
+  transition: background-color 360ms ease-out calc(var(--d) + 260ms);
+}
+@keyframes fui-otp-hop {
+  0% { transform: none; }
+  32% { transform: translateY(-6px) scale(1.04); }
+  62% { transform: translateY(1px) scale(0.99); }
+  100% { transform: none; }
+}
+.otp__ring:where(.fui-input, .fui-input *) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  fill: none;
+  stroke: var(--fabric-success);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: fui-otp-ring 300ms var(--fabric-ease-in-out) var(--d) both;
+}
+/* hidden until this box's turn (a zero-length line with round ends would
+   still show as a dot), then it appears right as it starts going round */
+@keyframes fui-otp-ring {
+  0% { stroke-dashoffset: 1; opacity: 0; }
+  1% { opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 1; }
+}
+.field__success:where(.fui-input, .fui-input *) { font-size: 12px; line-height: 16px; color: var(--fabric-success); }
+.otp__input:where(.fui-input, .fui-input *) {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  font-size: 16px;                 /* no zoom-on-focus on phones */
+  color: transparent;
+  caret-color: transparent;
+  cursor: text;
+  letter-spacing: 2em;
+}
+.otp__input:disabled:where(.fui-input, .fui-input *) { cursor: default; }
+@media (prefers-reduced-motion: reduce) {
+  .strength__bar i:where(.fui-input, .fui-input *)::after { transition-duration: 0ms; transition-delay: 0ms; }
+  .otp__cell > b:where(.fui-input, .fui-input *) { animation: none; }
+  .otp__cell[data-active]:empty:where(.fui-input, .fui-input *)::after { animation: none; }
+  .otp__cell[data-done]:where(.fui-input, .fui-input *), .otp__ring:where(.fui-input, .fui-input *) { animation: none; transition: none; stroke-dashoffset: 0; }
+}
+
+/*
+ * Textarea: the same box, taller. Two extras:
+ *   data-autogrow  starts one line tall and grows (smoothly) with what's
+ *                  typed, up to 160px, then scrolls. Needs the few lines in
+ *                  the page that set its height.
+ *   .field__count  a counter beside the hint: dim, brighter near the limit
+ *                  (data-near), red past it (data-over).
+ */
+textarea.input[data-autogrow]:where(.fui-input, .fui-input *) {
+  height: 36px;
+  min-height: 36px;
+  max-height: 160px;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  transition: box-shadow 150ms ease-out, height 180ms var(--fabric-ease-out);
+}
+textarea.input[data-autogrow]:where(.fui-input, .fui-input *)::-webkit-scrollbar { display: none; }
+.field__foot:where(.fui-input, .fui-input *) { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.field__count:where(.fui-input, .fui-input *) { flex: none; font-size: 12px; line-height: 16px; color: var(--fabric-text-dim); font-variant-numeric: tabular-nums; transition: color 150ms ease-out; }
+.field__count[data-near]:where(.fui-input, .fui-input *) { color: var(--fabric-text-mid); }
+.field__count[data-over]:where(.fui-input, .fui-input *) { color: var(--fabric-danger); }
+@media (prefers-reduced-motion: reduce) {
+  textarea.input[data-autogrow]:where(.fui-input, .fui-input *) { transition-duration: 0ms; }
+}
+
+/* Textarea's corner grip (textarea-grip.js): drag to resize. Not from the
+   original prototype — added in Fabric Kit. Its three dots are goo; the
+   engine pinches, stretches and wobbles them. */
+.textarea:where(.fui-input, .fui-input *) { position: relative; display: block; }
+.textarea > textarea.input:where(.fui-input, .fui-input *) { width: 100%; }
+.textarea__grip:where(.fui-input, .fui-input *) {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 20px;
+  height: 20px;
+  display: block;
+  cursor: ns-resize;
+  touch-action: none;
+  /* the dots are drawn solid (the goo filter drops see-through pixels) and
+     dimmed as a whole, after the filter */
+  color: var(--fabric-text);
+  opacity: 0.28;
+  transition: opacity 150ms ease-out;
+}
+.textarea__grip:where(.fui-input, .fui-input *) svg { display: block; overflow: visible; }
+.textarea__grip:where(.fui-input, .fui-input *):hover { opacity: 0.5; }
+.textarea__grip[data-held]:where(.fui-input, .fui-input *) { opacity: 0.9; }
+.textarea[data-disabled]:where(.fui-input, .fui-input *) .textarea__grip { display: none; }
