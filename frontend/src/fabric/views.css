@@ -139,6 +139,26 @@ html[data-theme="dark"] {
 .home-row:hover .home-row__chevron { transform: translateX(2px); color: var(--fabric-text-mid); }
 .home-row__lines { flex: 1; display: flex; flex-direction: column; gap: 7px; }
 
+/* ---- server status card (home) ---- */
+.home-servers { margin-top: 18px; overflow: hidden; }
+.home-servers__add { display: flex; align-items: flex-end; gap: 10px; padding: 0 22px 14px; }
+.home-servers__add .fk-field { flex: 1; min-width: 0; }
+.home-servers__error { padding: 0 22px 10px; margin: 0; font-size: 11px; color: var(--fabric-error); }
+.home-servers__list { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--fabric-line); }
+.home-servers__row { display: flex; align-items: center; gap: 12px; min-height: 54px; padding: 8px 22px; border-bottom: 1px solid var(--fabric-line); }
+.home-servers__row:last-child { border-bottom: 0; }
+.home-servers__main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.home-servers__addr { font-size: 12.5px; font-weight: 570; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.home-servers__muted { font-size: 10.5px; color: var(--fabric-text-faint); }
+.home-servers__state { font-size: 10.5px; color: var(--fabric-text-dim); }
+.home-servers__state.is-online { color: var(--fabric-success); }
+.home-servers__state.is-offline { color: var(--fabric-text-faint); }
+.home-servers__actions { flex: none; display: flex; gap: 6px; }
+@media (max-width: 720px) {
+  .home-servers__row { flex-wrap: wrap; padding: 10px 16px; }
+  .home-servers__add { padding: 0 16px 12px; flex-wrap: wrap; }
+}
+
 .home-side { display: flex; flex-direction: column; gap: 18px; }
 .home-transfer { padding: 18px 20px 19px; }
 .home-card-head { display: flex; align-items: center; gap: 11px; }

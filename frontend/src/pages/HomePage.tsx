@@ -9,6 +9,7 @@ import { AccountChip } from "../components/AccountChip";
 import { CreateInstanceDialog } from "../components/CreateInstanceDialog";
 import { InstanceCover } from "../components/InstanceCover";
 import { LaunchButton } from "../components/LaunchButton";
+import { ServerStatusCard } from "../components/ServerStatusCard";
 import { useAccounts, useDownloads, useHistorySessions, useInstances } from "../hooks/queries";
 import { fmtBytes, fmtRelative, fmtSpeed, loaderLabel } from "../lib/format";
 import { downloadStore } from "../stores/downloadStore";
@@ -242,6 +243,8 @@ export function HomePage(): JSX.Element {
           </div>
         </div>
       </section>
+
+      <ServerStatusCard />
 
       <div class="home-grid">
         <section class="fk-card home-recent" aria-labelledby="home-recent-title">

@@ -8,6 +8,7 @@ import type {
   SettingsPayload,
   UpdateCheckResult,
   PlaytimeStats,
+  ServerStatus,
 } from "./types";
 
 export interface LaunchOptionsInput {
@@ -44,6 +45,11 @@ export const launchApi = {
 
 export const playtimeApi = {
   get: (): Promise<PlaytimeStats> => http.get("/api/v1/launch/playtime"),
+};
+
+export const serverApi = {
+  status: (host: string, port = 25565): Promise<ServerStatus> =>
+    http.get(`/api/v1/servers/status?host=${encodeURIComponent(host)}&port=${port}`),
 };
 
 export const settingsApi = {

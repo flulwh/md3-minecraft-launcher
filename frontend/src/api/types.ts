@@ -17,6 +17,20 @@ export interface PlaytimeStats {
   instances: Array<{ instanceId: string; totalSeconds: number; sessions: number }>;
 }
 
+/** Result of GET /api/v1/servers/status — MC server SLS ping. */
+export interface ServerStatus {
+  host: string;
+  port: number;
+  online: boolean;
+  latencyMs: number | null;
+  motd: string | null;
+  favicon: string | null;
+  playersOnline: number | null;
+  playersMax: number | null;
+  versionName: string | null;
+  protocolVersion: number | null;
+}
+
 /** Directory-scoped instance content that can be listed/toggled/deleted. */
 export type ContentKind = "mod" | "resourcepack" | "shaderpack";
 
