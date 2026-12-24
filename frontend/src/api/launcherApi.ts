@@ -67,6 +67,16 @@ export const gameLogsApi = {
     http.rawText(`/api/v1/instances/${encodeURIComponent(instanceId)}/gamelogs/latest.log`),
 };
 
+export interface GameOptionEntry { key: string; value: string }
+export interface GameOptionsPayload { exists: boolean; entries: GameOptionEntry[] }
+
+export const gameOptionsApi = {
+  get: (instanceId: string): Promise<GameOptionsPayload> =>
+    http.get(`/api/v1/instances/${encodeURIComponent(instanceId)}/options`),
+  save: (instanceId: string, entries: GameOptionEntry[]): Promise<{ count: number }> =>
+    http.put(`/api/v1/instances/${encodeURIComponent(instanceId)}/options`, { entries }),
+};
+
 export const playtimeApi = {
   get: (): Promise<PlaytimeStats> => http.get("/api/v1/launch/playtime"),
 };

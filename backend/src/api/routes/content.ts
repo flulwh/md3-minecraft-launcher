@@ -99,6 +99,26 @@ export async function contentRoutes(app: FastifyInstance, c: AppContainer): Prom
       .header("cache-control", "no-store")
       .send(Readable.toWeb(fs.createReadStream(path)) as unknown as NodeJS.ReadableStream);
   });
+
+  const optionsSchema = z.object({
+    entries: z.array(z.object({
+      key: z.string().min(1).max(120),
+      value: z.string().max(4096),
+    })).max(5000),
+  });
+
+  /** GET /instances/:id/options — read Minecraft options.txt entries */
+  app.get("/api/v1/instances/:id/options", async (req, reply) => {
+    const { id } = parseBody(contentParamsSchema.omit({ kind: true }), req.params);
+    return ok(reply, await c.content.readGameOptions(id));
+  });
+
+  /** PUT /instances/:id/options — replace Minecraft options.txt entries */
+  app.put("/api/v1/instances/:id/options", async (req, reply) => {
+    const { id } = parseBody(contentParamsSchema.omit({ kind: true }), req.params);
+    const body = parseBody(optionsSchema, req.body);
+    return ok(reply, await c.content.writeGameOptions(id, body.entries));
+  });
 }
 
 function requireKind(segment: string): ContentKind {

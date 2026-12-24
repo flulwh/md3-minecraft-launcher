@@ -517,6 +517,9 @@ html[data-theme="dark"] {
 .set-row__control { flex: none; display: flex; align-items: center; justify-content: flex-end; padding-top: 1px; }
 .set-row[data-wide] { flex-direction: column; align-items: stretch; gap: 12px; }
 .set-row[data-wide] .set-row__control { flex: 1; }
+.options-list { flex-direction: column; align-items: stretch; gap: 6px; max-height: 420px; overflow-y: auto; padding-right: 4px; }
+.options-row { display: grid; grid-template-columns: minmax(120px, 240px) 1fr; align-items: center; gap: 10px; }
+.options-row__key { font-size: 12px; font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; color: var(--fabric-text-secondary, var(--fabric-text)); }
 .set-slider { width: 300px; max-width: 100%; }
 .set-slider__value { margin-bottom: 2px; text-align: right; font-size: 13px; font-weight: 660; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .set-slider__value small { font-size: 9.5px; font-weight: 500; color: var(--fabric-text-faint); letter-spacing: 0; }

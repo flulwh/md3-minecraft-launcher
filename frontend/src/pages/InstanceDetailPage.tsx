@@ -24,7 +24,7 @@ import {
   useUpdateInstance,
 } from "../hooks/queries";
 import { previewLaunch, resolveAccount, stopSession } from "../lib/actions";
-import { launchApi } from "../api/launcherApi";
+import { gameOptionsApi, launchApi } from "../api/launcherApi";
 import { fmtBytes, fmtDateTime, fmtRelative, loaderLabel } from "../lib/format";
 import { copyText, fmtDuration, playtimeStats, sessionDuration } from "../lib/toolkit";
 import { workspaceStore } from "../stores/workspaceStore";
@@ -623,6 +623,101 @@ interface SettingsFormProps {
   onDeleted: () => void;
 }
 
+function GameOptionsSection(props: { instanceId: string }) {
+  const [rows, setRows] = createSignal<Array<{ key: string; value: string }>>([]);
+  const [exists, setExists] = createSignal(true);
+  const [loading, setLoading] = createSignal(true);
+  const [saving, setSaving] = createSignal(false);
+  const [error, setError] = createSignal<string | null>(null);
+  const [dirty, setDirty] = createSignal(false);
+  const [filter, setFilter] = createSignal("");
+  const load = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const payload = await gameOptionsApi.get(props.instanceId);
+      setExists(payload.exists);
+      setRows(payload.entries);
+      setDirty(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "读取 options.txt 失败");
+    } finally {
+      setLoading(false);
+    }
+  };
+  createEffect(() => { void props.instanceId; void load(); });
+  const visible = createMemo(() => {
+    const q = filter().trim().toLowerCase();
+    if (!q) return rows();
+    return rows().filter((r) => r.key.toLowerCase().includes(q) || r.value.toLowerCase().includes(q));
+  });
+  const updateRow = (key: string, value: string) => {
+    setRows((list) => list.map((r) => (r.key === key ? { ...r, value } : r)));
+    setDirty(true);
+  };
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await gameOptionsApi.save(props.instanceId, rows());
+      setDirty(false);
+      setExists(true);
+      toast.success("游戏选项已保存");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "保存 options.txt 失败");
+      toast.error(err instanceof Error ? err.message : "保存失败");
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <section class="fk-card set-section" aria-label="游戏选项">
+      <header class="set-section__head">
+        <span class="set-section__icon"><AppIcon name="tune" size={17} /></span>
+        <div><h2>游戏选项（options.txt）</h2><p>调节游戏内选项；视频、语言与按键绑定。修改前请先关闭游戏。</p></div>
+      </header>
+      <div class="set-section__body">
+        <Show when={loading()} fallback={
+          <>
+            <Show when={error()}>
+              <div class="set-row" role="alert"><div class="set-row__text"><p>{error()}</p></div><Button size="sm" variant="ghost" onClick={() => void load()}>重试</Button></div>
+            </Show>
+            <Show when={!error()}>
+              <Show when={!exists()}>
+                <div class="set-row"><div class="set-row__text"><p>还没有 options.txt；首次进入游戏后会自动生成，也可以直接编辑并保存。</p></div></div>
+              </Show>
+              <div class="set-row" data-wide>
+                <div class="set-row__text"><h3>筛选选项</h3><p>按名称或值快速定位。</p></div>
+                <div class="set-row__control"><TextInput placeholder="例如 renderDistance 或 12" value={filter()} onInput={(e) => setFilter(e.currentTarget.value)} aria-label="筛选游戏选项" /></div>
+              </div>
+              <div class="set-row" data-wide>
+                <div class="set-row__text"><h3>选项列表</h3><p>共 {rows().length} 项</p></div>
+                <div class="set-row__control options-list">
+                  <For each={visible()}>
+                    {(row) => (
+                      <label class="options-row">
+                        <span class="options-row__key">{row.key}</span>
+                        <TextInput value={row.value} onInput={(e) => updateRow(row.key, e.currentTarget.value)} aria-label={row.key} />
+                      </label>
+                    )}
+                  </For>
+                  <Show when={visible().length === 0}><p class="confirm-muted">没有匹配的选项。</p></Show>
+                </div>
+              </div>
+              <div class="set-row"><div class="set-row__text"><p>{dirty() ? "有未保存的选项更改。" : "选项已是最新。"}</p></div>
+                <div class="set-row__control">
+                  <Button size="sm" variant="primary" disabled={!dirty() || saving()} loading={saving()} onClick={() => void save()}>保存游戏选项</Button>
+                </div>
+              </div>
+            </Show>
+          </>
+        }>
+          <div class="set-row"><Skeleton height={48} width="100%" /></div>
+        </Show>
+      </div>
+    </section>
+  );
+}
 function SettingsForm(props: SettingsFormProps) {
   const update = useUpdateInstance(() => props.inst.id);
   const java = useJavaRuntimes();
@@ -868,6 +963,8 @@ function SettingsForm(props: SettingsFormProps) {
           </div>
         </div>
       </section>
+
+      <GameOptionsSection instanceId={props.inst.id} />
 
       <Show when={dirty()}>
         <div class="settings-savebar" role="status">

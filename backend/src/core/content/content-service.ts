@@ -486,6 +486,47 @@ export class ContentManager {
     return resolved;
   }
 
+  /** Game options.txt for the instance (key=value lines). */
+  async readGameOptions(instanceId: string): Promise<{ exists: boolean; entries: Array<{ key: string; value: string }> }> {
+    await this.instances.require(instanceId);
+    const file = path.join(this.instances.gameDirectory(instanceId), "options.txt");
+    let raw: string;
+    try { raw = await fs.promises.readFile(file, "utf8"); }
+    catch { return { exists: false, entries: [] }; }
+    const entries: Array<{ key: string; value: string }> = [];
+    for (const line of raw.split(/\r?\n/)) {
+      if (!line || line.startsWith("#")) continue;
+      const idx = line.indexOf(":");
+      if (idx <= 0) continue;
+      entries.push({ key: line.slice(0, idx), value: line.slice(idx + 1) });
+    }
+    return { exists: true, entries };
+  }
+
+  /** Replace options.txt with validated key:value entries. */
+  async writeGameOptions(instanceId: string, entries: Array<{ key: string; value: string }>): Promise<{ count: number }> {
+    await this.instances.require(instanceId);
+    await this.instances.assertIdle(instanceId);
+    const clean: Array<{ key: string; value: string }> = [];
+    const seen = new Set<string>();
+    for (const entry of entries) {
+      if (!/^[A-Za-z0-9_.-]{1,120}$/.test(entry.key)) throw new ValidationError(`无效的选项名：${entry.key}`);
+      if (entry.value.includes("\n") || entry.value.includes("\r")) throw new ValidationError(`无效的选项值：${entry.key}`);
+      if (entry.value.length > 4096) throw new ValidationError(`选项值过长：${entry.key}`);
+      if (seen.has(entry.key)) throw new ValidationError(`重复的选项：${entry.key}`);
+      seen.add(entry.key);
+      clean.push(entry);
+    }
+    if (clean.length > 5000) throw new ValidationError("选项数量过多");
+    const dir = this.instances.gameDirectory(instanceId);
+    const file = path.join(dir, "options.txt");
+    const tmp = path.join(dir, `.options.${process.pid}.${Date.now()}.tmp`);
+    const body = clean.map((e) => `${e.key}:${e.value}`).join("\n") + (clean.length > 0 ? "\n" : "");
+    await fs.promises.writeFile(tmp, body, "utf8");
+    await fs.promises.rename(tmp, file);
+    return { count: clean.length };
+  }
+
   /** World saves in an instance that can receive a data pack. */
   async listWorlds(instanceId: string): Promise<WorldEntry[]> {
     await this.instances.require(instanceId);
