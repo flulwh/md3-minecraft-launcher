@@ -60,7 +60,8 @@ export class MarketService {
   }
 
   async home(id: MarketProviderId, options?: MarketHomeOptions): Promise<MarketHome> {
-    const key = cacheKey("home", id, [
+    const key = cacheKey("home-v2", id, [
+      options?.type ?? "*",
       options?.loader ?? "*",
       options?.mcVersion ?? "*",
       (options?.categories ?? []).join(","),

@@ -7,14 +7,16 @@ import {
   CategoryChips,
   LoaderChips,
   SortSelect,
+  VersionControls,
+  categoriesForType,
 } from "../components/MarketFilters";
 import { AppIcon } from "../design-system/AppIcon";
 import { useInstances, useMarketSearch } from "../hooks/queries";
 import { marketStore } from "../stores/marketStore";
-import { Badge, Button, ChipToggle, EmptyState, ErrorState, Kbd, PageHeader, Segmented, TextInput } from "../fabrickit";
+import { Badge, Button, EmptyState, ErrorState, Kbd, PageHeader, Segmented } from "../fabrickit";
 
 function loaderEnabled(type: MarketContentType | "all"): boolean {
-  return type === "all" || type === "mod" || type === "modpack";
+  return type === "mod" || type === "modpack";
 }
 
 const TYPE_FILTERS: { value: MarketContentType | "all"; label: string }[] = [
@@ -24,48 +26,6 @@ const TYPE_FILTERS: { value: MarketContentType | "all"; label: string }[] = [
   { value: "resourcepack", label: "资源包" },
   { value: "shader", label: "光影" },
 ];
-
-function VersionControls() {
-  const st = marketStore();
-  const [text, setText] = createSignal("");
-  const active = () => (st.clearVersion ? "all" : st.version ? "manual" : "auto");
-  const submit = (value: string): void => {
-    const next = value.trim();
-    if (!next) return;
-    st.setVersion(next);
-    st.setClearVersion(false);
-    setText("");
-  };
-  return (
-    <div class="market-filter-row">
-      <span class="market-filter-row__label">版本</span>
-      <div class="market-chips">
-        <ChipToggle active={active() === "auto"} onClick={() => { st.setClearVersion(false); st.setVersion(""); }}>随实例</ChipToggle>
-        <ChipToggle active={active() === "all"} onClick={() => { st.setClearVersion(true); st.setVersion(""); }}>全部版本</ChipToggle>
-        <Show when={active() === "manual" && st.version}>
-          <ChipToggle active onClick={() => { st.setVersion(""); st.setClearVersion(true); }} title="移除手动版本">
-            手动 · {st.version} <AppIcon name="close" size={11} />
-          </ChipToggle>
-        </Show>
-      </div>
-      <TextInput
-        class="market-version-input"
-        size="sm"
-        value={text()}
-        onInput={(event) => setText(event.currentTarget.value)}
-        onBlur={() => submit(text())}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            submit(text());
-            event.currentTarget.blur();
-          }
-        }}
-        placeholder={st.version || "输入版本，如 1.20.1"}
-        aria-label="手动指定游戏版本"
-      />
-    </div>
-  );
-}
 
 export function MarketSearchPage() {
   const [sp, setSp] = useSearchParams<{ q?: string; type?: string }>();
@@ -82,8 +42,8 @@ export function MarketSearchPage() {
   const instance = () => instancesQuery.data?.find((i) => i.id === st.instanceId);
   const filters = {
     get loader(): string | undefined {
-      if (st.loader !== "") return st.loader;
       if (!loaderEnabled(activeType())) return undefined;
+      if (st.loader !== "") return st.loader;
       const inst = instance();
       return inst && inst.loader !== "vanilla" ? inst.loader : undefined;
     },
@@ -92,7 +52,8 @@ export function MarketSearchPage() {
       return st.version || instance()?.minecraftVersion || undefined;
     },
     get categories(): string[] {
-      return st.categories;
+      const valid = new Set(categoriesForType(activeType()).map((category) => category.value));
+      return st.categories.filter((category) => valid.has(category));
     },
     get sort() {
       return st.sort;
@@ -107,6 +68,16 @@ export function MarketSearchPage() {
     index: filters.sort,
     limit: 24,
   }));
+
+  // A facet chosen on one type page must not silently survive on a type that
+  // does not define it, or the results become unexplainably empty.
+  createEffect(() => {
+    const valid = new Set(categoriesForType(activeType()).map((category) => category.value));
+    if (st.categories.some((category) => !valid.has(category))) {
+      st.setCategories(st.categories.filter((category) => valid.has(category)));
+    }
+    if (!loaderEnabled(activeType()) && st.loader !== "") st.setLoader("");
+  });
 
   const changeType = (next: MarketContentType | "all"): void => {
     setSp({ q: q() || undefined, type: next === "all" ? undefined : next });
@@ -182,7 +153,7 @@ export function MarketSearchPage() {
         <VersionControls />
         <div class="market-filter-row">
           <span class="market-filter-row__label">分类</span>
-          <CategoryChips />
+          <CategoryChips type={activeType()} />
         </div>
         <div class="market-filter-row">
           <span class="market-filter-row__label">排序</span>

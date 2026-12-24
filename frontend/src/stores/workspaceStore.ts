@@ -108,6 +108,7 @@ interface WorkspaceState {
   markInstanceViewed: (id: string) => void;
   setNote: (id: string, note: string) => void;
   toggleMarketFavorite: (item: MarketItemSummary) => void;
+  clearMarketFavorites: () => void;
   isMarketFavorite: (id: string) => boolean;
   addRecentSearch: (query: string) => void;
   clearRecentSearches: () => void;
@@ -215,6 +216,7 @@ export const workspaceStore = create<WorkspaceState>()(
               : [item, ...state.marketFavorites],
           };
         }),
+      clearMarketFavorites: () => set({ marketFavorites: [] }),
       isMarketFavorite: (id) => get().marketFavorites.some((item) => item.id === id),
       addRecentSearch: (query) =>
         set((state) => {

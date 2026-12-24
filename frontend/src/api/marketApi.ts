@@ -42,6 +42,8 @@ export interface MarketSearchParams {
 }
 
 export interface MarketHomeParams {
+  /** Omit to get a mixed feed across all four supported resource types. */
+  type?: MarketContentType;
   mcVersion?: string;
   loader?: string;
   categories?: string[];
@@ -62,7 +64,7 @@ function query(params: object): string {
 
 export const marketApi = {
   home: (params?: MarketHomeParams, provider: MarketProviderId = "modrinth"): Promise<MarketHome> =>
-    http.get(`/api/v2/market/home${query({ provider, mcVersion: params?.mcVersion, loader: params?.loader, categories: joinList(params?.categories) })}`),
+    http.get(`/api/v2/market/home${query({ provider, type: params?.type, mcVersion: params?.mcVersion, loader: params?.loader, categories: joinList(params?.categories) })}`),
   search: (params: MarketSearchParams): Promise<MarketItemSummary[]> =>
     http.get(`/api/v2/market/search${query(params)}`),
   item: (

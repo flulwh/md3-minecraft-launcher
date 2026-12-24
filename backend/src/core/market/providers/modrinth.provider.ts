@@ -112,7 +112,10 @@ export class ModrinthProvider implements MarketProvider {
   }
 
   async getHome(options?: MarketHomeOptions): Promise<MarketHome> {
-    const base: MarketSearchParams = { query: "", type: "mod" };
+    // Home used to be hard-coded to mods; a market-wide home must be able to
+    // surface modpacks, resource packs and shaders too.
+    const base: MarketSearchParams = { query: "" };
+    if (options?.type) base.type = options.type;
     if (options?.loader) base.loader = options.loader;
     if (options?.mcVersion) base.mcVersion = options.mcVersion;
     if (options?.categories && options.categories.length > 0) base.categories = options.categories;

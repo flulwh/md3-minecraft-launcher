@@ -19,6 +19,8 @@ export interface MarketSearchParams {
 }
 
 export interface MarketHomeOptions {
+  /** Restrict every home feed to one resource type; omitted = all types. */
+  type?: MarketContentType;
   mcVersion?: string;
   loader?: string;
   categories?: string[];

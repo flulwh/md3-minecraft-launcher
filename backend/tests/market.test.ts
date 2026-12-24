@@ -5,6 +5,7 @@ import { makeConfig, makeLogger } from "./helpers.js";
 
 interface FakeHttpState {
   searchCalls: number;
+  searchUrls: string[];
 }
 
 function fakeHttp(state: FakeHttpState) {
@@ -12,6 +13,7 @@ function fakeHttp(state: FakeHttpState) {
     getJson: async (url: string) => {
       if (url.includes("/search")) {
         state.searchCalls += 1;
+        state.searchUrls.push(url);
         const downloads = url.includes("index=downloads") ? 500 : 100;
         return {
           hits: [
@@ -79,7 +81,7 @@ let state: FakeHttpState;
 let service: MarketService;
 
 beforeEach(() => {
-  state = { searchCalls: 0 };
+  state = { searchCalls: 0, searchUrls: [] };
   service = new MarketService(fakeHttp(state), makeConfig(), makeLogger());
 });
 
@@ -131,5 +133,23 @@ describe("MarketService · Modrinth provider", () => {
     expect(home.updated).toHaveLength(1);
     // popular feed requested the downloads index
     expect(state.searchCalls).toBe(3);
+  });
+
+  it("keeps the default home market-wide instead of silently limiting it to mods", async () => {
+    await service.home("modrinth");
+    expect(state.searchUrls).toHaveLength(3);
+    for (const url of state.searchUrls) {
+      expect(url).not.toContain("project_type");
+    }
+  });
+
+  it("scopes every home feed to the requested resource type", async () => {
+    const home = await service.home("modrinth", { type: "shader", mcVersion: "1.21.1" });
+    expect(home.featured).toHaveLength(1);
+    expect(state.searchUrls).toHaveLength(3);
+    for (const url of state.searchUrls) {
+      expect(decodeURIComponent(url)).toContain("project_type:shader");
+      expect(decodeURIComponent(url)).toContain("versions:1.21.1");
+    }
   });
 });

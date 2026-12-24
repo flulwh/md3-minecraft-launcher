@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { MemoryRouter, Route, createMemoryHistory } from "@solidjs/router";
 import { MarketSearchPage } from "../src/pages/MarketSearchPage";
+import { MarketplacePage } from "../src/pages/MarketplacePage";
 import { MarketDetailPage } from "../src/pages/MarketDetailPage";
 import { MarketItemCard } from "../src/components/MarketItemCard";
 import { marketStore } from "../src/stores/marketStore";
@@ -20,8 +21,15 @@ vi.mock("../src/hooks/queries", () => ({
   useInstances: () => ({ data: query.instances, isLoading: false }),
   useMarketSearch: (params: () => Record<string, unknown>) => {
     query.searchParams = params();
-    return { data: [], isLoading: false, error: null, refetch: vi.fn() };
+    return { data: [], isLoading: false, error: null, isFetching: false, refetch: vi.fn() };
   },
+  useMarketHome: () => ({
+    data: { featured: [], popular: [], updated: [] },
+    isLoading: false,
+    isFetching: false,
+    error: null,
+    refetch: vi.fn(),
+  }),
   useMarketItem: () => ({ data: query.item, isLoading: false, error: null, refetch: vi.fn() }),
   useMarketVersions: () => ({ data: query.versions, isLoading: false, error: null, refetch: vi.fn() }),
   useMarketInstalled: () => ({ data: query.installed }),
@@ -79,14 +87,16 @@ describe("frontend market content types", () => {
     expect(history.get()).toContain("type=shader");
   });
 
-  it("disables installation for modpacks on the detail page", () => {
+  it("turns modpacks into a real download/import flow instead of dead install buttons", () => {
     query.item = item("modpack");
     query.versions = [version("v1")];
     marketStore.setState({ instanceId: "inst" });
     renderAt("/marketplace/item/proj-1", () => <MarketDetailPage />);
-    expect(screen.getByText(/该类型（整合包）暂不支持直接安装到单个实例/)).toBeTruthy();
-    const install = screen.getAllByRole("button", { name: /安装/ }).find((b) => b.hasAttribute("disabled"));
-    expect(install).toBeTruthy();
+    expect(screen.getByText("整合包作为独立实例导入")).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: /导入本地整合包/ }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole("button", { name: /获取文件/ }).length).toBeGreaterThan(0);
+    // The old dead "暂不支持" install button must not come back.
+    expect(screen.queryByText(/暂不支持直接安装/)).toBeNull();
   });
 
   it("keeps shader detail pages installable regardless of mod loaders and labels cards", () => {
@@ -98,6 +108,16 @@ describe("frontend market content types", () => {
     expect(screen.getAllByText("光影").length).toBeGreaterThan(0);
     const install = screen.getAllByRole("button", { name: /^安装$/ })[0];
     expect(install?.hasAttribute("disabled")).toBe(false);
+  });
+
+  it("exposes a PCL-style resource rail and deep-links into a type page", async () => {
+    const history = renderAt("/marketplace", () => <MarketplacePage />);
+    for (const label of ["全部资源", "Mod", "整合包", "资源包", "光影", "收藏夹"]) {
+      expect(screen.getAllByText(label).length).toBeGreaterThan(0);
+    }
+    fireEvent.click(screen.getByRole("button", { name: /光影/ }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(history.get()).toContain("type=shader");
   });
 
   it("renders the shader label on market cards and never an empty label", () => {

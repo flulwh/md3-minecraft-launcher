@@ -27,11 +27,16 @@ export function typeLabel(type: string): string {
 const compact = new Intl.NumberFormat("zh-CN", { notation: "compact", maximumFractionDigits: 1 });
 
 /** A market tile that stays legible with or without a project icon. */
-export function MarketItemCard(props: { item: MarketItemSummary; compact?: boolean }) {
+export function MarketItemCard(props: { item: MarketItemSummary; compact?: boolean; context?: string }) {
   const [failed, setFailed] = createSignal(false);
   const favorite = workspaceStore((state) => state.marketFavorites.some((item) => item.id === props.item.id));
   return (
-    <A class="market-card fk-card" href={`/marketplace/item/${encodeURIComponent(props.item.id)}`} data-compact={props.compact || undefined}>
+    <A
+      class="market-card fk-card"
+      href={`/marketplace/item/${encodeURIComponent(props.item.id)}?from=${encodeURIComponent(props.context ?? props.item.type)}`}
+      data-compact={props.compact || undefined}
+      data-favorite={favorite() || undefined}
+    >
       <button
         type="button"
         class="market-card__star"
@@ -42,8 +47,9 @@ export function MarketItemCard(props: { item: MarketItemSummary; compact?: boole
         onClick={(event) => {
           event.preventDefault();
           event.stopPropagation();
+          const wasFavorite = favorite();
           workspaceStore.getState().toggleMarketFavorite(props.item);
-          toast.success(favorite() ? "已加入收藏" : "已取消收藏");
+          toast.success(wasFavorite ? "已取消收藏" : "已加入收藏");
         }}
       >
         <AppIcon name="star" size={14} filled={favorite()} />

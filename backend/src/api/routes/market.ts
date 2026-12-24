@@ -43,14 +43,15 @@ function splitList(raw?: string): string[] | undefined {
 }
 
 export async function marketRoutes(app: FastifyInstance, c: AppContainer): Promise<void> {
-  /** GET /api/v2/market/home — featured / popular / updated feeds (optionally scoped to an instance) */
+  /** GET /api/v2/market/home — featured / popular / updated feeds (optionally scoped by type/instance) */
   app.get("/api/v2/market/home", async (req, reply) => {
     const query = req.query as Record<string, string | undefined>;
-    const { provider } = parseBody(
-      z.object({ provider: providerSchema }),
-      { provider: query.provider ?? "modrinth" },
+    const { provider, type } = parseBody(
+      z.object({ provider: providerSchema, type: contentTypeSchema.optional() }),
+      { provider: query.provider ?? "modrinth", type: query.type },
     );
-    const options: { mcVersion?: string; loader?: string; categories?: string[] } = {};
+    const options: { type?: z.infer<typeof contentTypeSchema>; mcVersion?: string; loader?: string; categories?: string[] } = {};
+    if (type) options.type = type;
     if (query.mcVersion) options.mcVersion = query.mcVersion;
     if (query.loader) options.loader = query.loader;
     const homeCategories = splitList(query.categories);

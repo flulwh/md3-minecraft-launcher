@@ -442,11 +442,15 @@ export function useUploadContent(instanceId: MaybeAccessor<string>, kind: MaybeA
 
 // ---- market ----
 
-export function useMarketHome(filters?: MaybeAccessor<MarketHomeParams | undefined>) {
+export function useMarketHome(
+  filters?: MaybeAccessor<MarketHomeParams | undefined>,
+  enabled: MaybeAccessor<boolean> = () => true,
+) {
   const f = () => read(filters as MaybeAccessor<MarketHomeParams | undefined>);
   return useQuery(() => ({
     queryKey: ["market", "home", f() ?? {}],
     queryFn: () => marketApi.home(f()),
+    enabled: read(enabled),
     staleTime: 5 * 60_000,
   }));
 }
@@ -456,7 +460,9 @@ export function useMarketSearch(params: MaybeAccessor<MarketSearchParams>) {
   return useQuery(() => ({
     queryKey: qk.marketSearch(p()),
     queryFn: () => marketApi.search(p()),
-    enabled: p().q.trim().length > 0,
+    // An empty query is valid when browsing a resource type: Modrinth treats it
+    // as a sorted listing rather than a keyword search.
+    enabled: p().q.trim().length > 0 || Boolean(p().type),
     staleTime: 60_000,
   }));
 }

@@ -1,5 +1,5 @@
 import { For, Show, createMemo, createSignal } from "solid-js";
-import { A, useNavigate, useParams } from "@solidjs/router";
+import { A, useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import type { MarketVersion } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
 import { useInstances, useMarketInstall, useMarketInstalled, useMarketItem, useMarketVersions } from "../hooks/queries";
@@ -31,6 +31,11 @@ const TYPE_TONES: Record<string, BadgeTone> = {
 
 const compact = new Intl.NumberFormat("zh-CN", { notation: "compact", maximumFractionDigits: 1 });
 
+function openExternal(url: string): void {
+  if (window.launcher?.openExternal) void window.launcher.openExternal(url);
+  else window.open(url, "_blank", "noopener,noreferrer");
+}
+
 function VersionRow(props: {
   version: MarketVersion;
   onInstall: (version: MarketVersion) => void;
@@ -39,15 +44,17 @@ function VersionRow(props: {
   updating: boolean;
   disabled: boolean;
   incompatible: boolean;
+  modpack?: boolean;
 }) {
   const loaders = () => props.version.loaders ?? (props.version.loader ? [props.version.loader] : []);
   return (
-    <div class="version-row" data-installed={props.installed || undefined} data-disabled={props.disabled || undefined}>
+    <div class="version-row" data-installed={props.installed || undefined} data-disabled={(props.disabled && !props.modpack) || undefined}>
       <div class="version-row__main">
         <div class="version-row__title">
           <strong>{props.version.versionName}</strong>
           <Show when={props.installed}><Badge size="sm" tone="success"><AppIcon name="check_circle" size={10} />已安装</Badge></Show>
-          <Show when={props.disabled && !props.installed}><Badge size="sm" tone="warning">{props.incompatible ? "不兼容所选实例" : "暂不支持"}</Badge></Show>
+          <Show when={props.modpack}><Badge size="sm" tone="outline">下载后导入</Badge></Show>
+          <Show when={props.disabled && !props.installed && !props.modpack}><Badge size="sm" tone="warning">{props.incompatible ? "不兼容所选实例" : "暂不支持"}</Badge></Show>
           <Show when={props.updating && !props.installed}><Badge size="sm" tone="outline">可更新</Badge></Show>
         </div>
         <div class="version-row__badges">
@@ -61,17 +68,33 @@ function VersionRow(props: {
       </div>
       <div class="version-row__side">
         <span class="version-row__size">{fmtBytes(props.version.fileSize)}</span>
-        <Button
-          size="sm"
-          variant={props.installed ? "ghost" : "soft"}
-          disabled={props.installing || props.installed || props.disabled}
-          loading={props.installing}
-          title={props.disabled ? "此版本不支持所选实例" : undefined}
-          icon={<AppIcon name={props.installed ? "check_circle" : "download"} size={14} />}
-          onClick={() => props.onInstall(props.version)}
+        <Show
+          when={props.modpack}
+          fallback={
+            <Button
+              size="sm"
+              variant={props.installed ? "ghost" : "soft"}
+              disabled={props.installing || props.installed || props.disabled}
+              loading={props.installing}
+              title={props.disabled ? "此版本不支持所选实例" : undefined}
+              icon={<AppIcon name={props.installed ? "check_circle" : "download"} size={14} />}
+              onClick={() => props.onInstall(props.version)}
+            >
+              {props.installed ? "已安装" : props.installing ? "安装中…" : props.updating ? "更新" : "安装"}
+            </Button>
+          }
         >
-          {props.installed ? "已安装" : props.installing ? "安装中…" : props.updating ? "更新" : "安装"}
-        </Button>
+          <Button
+            size="sm"
+            variant="soft"
+            disabled={!props.version.fileUrl}
+            title="在浏览器下载 .mrpack，然后在实例页导入"
+            icon={<AppIcon name="download" size={14} />}
+            onClick={() => openExternal(props.version.fileUrl)}
+          >
+            获取文件
+          </Button>
+        </Show>
       </div>
     </div>
   );
@@ -79,6 +102,7 @@ function VersionRow(props: {
 
 export function MarketDetailPage() {
   const params = useParams<{ id: string }>();
+  const [searchParams] = useSearchParams<{ from?: string }>();
   const id = () => params.id;
   const navigate = useNavigate();
   const store = marketStore();
@@ -95,6 +119,12 @@ export function MarketDetailPage() {
   const [pending, setPending] = createSignal<MarketVersion | null>(null);
   const [iconFailed, setIconFailed] = createSignal(false);
   const favorite = workspaceStore((state) => state.marketFavorites.some((entry) => entry.id === id()));
+  const returnView = (): string => {
+    const from = typeof searchParams.from === "string" ? searchParams.from : "";
+    return from === "favorites" || from === "mod" || from === "modpack" || from === "resourcepack" || from === "shader"
+      ? from
+      : "all";
+  };
 
   const item = () => itemQ.data;
   const versions = () => versionsQ.data;
@@ -122,7 +152,7 @@ export function MarketDetailPage() {
         list = list.filter((version) => (version.loaders ?? (version.loader ? [version.loader] : [])).includes(loader()!));
       }
       const instance = adapterInstance();
-      if (instance && item()?.type === "mod") {
+      if (instance && (item()?.type === "mod" || item()?.type === "modpack")) {
         list = list.filter((version) => supportsInstance(version, item()!.type, instance));
       }
     }
@@ -185,9 +215,9 @@ export function MarketDetailPage() {
 
   return (
     <div class="fabric-page page page--market-detail">
-      <A class="detail-back" href="/marketplace">
+      <A class="detail-back" href={returnView() === "all" ? "/marketplace" : `/marketplace?type=${returnView()}`}>
         <AppIcon name="arrow_back" size={14} />
-        返回市场
+        返回{returnView() === "all" ? "市场" : returnView() === "favorites" ? "收藏夹" : `${typeLabel(returnView())}分类`}
       </A>
 
       <Show when={itemQ.isLoading}>
@@ -255,26 +285,34 @@ export function MarketDetailPage() {
                     label="在浏览器中打开"
                     onClick={() => {
                       const url = current().website ?? `https://modrinth.com/project/${encodeURIComponent(current().id)}`;
-                      if (window.launcher?.openExternal) void window.launcher.openExternal(url);
-                      else window.open(url, "_blank", "noopener,noreferrer");
+                      openExternal(url);
                     }}
                   >
                     <AppIcon name="open_in_new" size={16} />
                   </IconButton>
                 </Tip>
                 <Show
-                  when={adapterInstance()}
+                  when={current().type === "modpack"}
                   fallback={
-                    <Badge size="md" tone="outline"><AppIcon name="link" size={12} />安装时选择实例</Badge>
+                    <Show
+                      when={adapterInstance()}
+                      fallback={
+                        <Badge size="md" tone="outline"><AppIcon name="link" size={12} />安装时选择实例</Badge>
+                      }
+                    >
+                      {(instance) => (
+                        <div class="market-detail-instance">
+                          <span>安装到</span>
+                          <strong>{instance().name}</strong>
+                          <small>MC {instance().minecraftVersion} · {loaderLabel(instance().loader)}</small>
+                        </div>
+                      )}
+                    </Show>
                   }
                 >
-                  {(instance) => (
-                    <div class="market-detail-instance">
-                      <span>安装到</span>
-                      <strong>{instance().name}</strong>
-                      <small>MC {instance().minecraftVersion} · {loaderLabel(instance().loader)}</small>
-                    </div>
-                  )}
+                  <Button variant="primary" icon={<AppIcon name="upload_file" size={15} />} onClick={() => navigate("/instances?import=1")}>
+                    导入本地整合包
+                  </Button>
                 </Show>
               </div>
             </header>
@@ -290,9 +328,22 @@ export function MarketDetailPage() {
             </Show>
 
             <Show when={current().type === "modpack"}>
-              <div class="market-warning">
-                <AppIcon name="info" size={15} />
-                <span>该类型（{typeLabel(current().type)}）暂不支持直接安装到单个实例。</span>
+              <div class="market-import-panel">
+                <span class="market-import-panel__icon"><AppIcon name="package_2" size={18} /></span>
+                <div class="market-import-panel__text">
+                  <strong>整合包作为独立实例导入</strong>
+                  <p>市场不会把整合包直接装入已有实例。先从版本列表获取 .mrpack，再到实例页导入；仅含覆盖文件的包可完整导入，引用外部文件的包目前会提示不支持。</p>
+                </div>
+                <div class="market-import-panel__actions">
+                  <Button size="sm" variant="primary" icon={<AppIcon name="upload_file" size={14} />} onClick={() => navigate("/instances?import=1")}>
+                    去导入
+                  </Button>
+                  <Show when={current().website}>
+                    <Button size="sm" variant="ghost" icon={<AppIcon name="open_in_new" size={14} />} onClick={() => openExternal(current().website!)}>
+                      项目页
+                    </Button>
+                  </Show>
+                </div>
               </div>
             </Show>
 
@@ -301,7 +352,11 @@ export function MarketDetailPage() {
                 <div>
                   <h2>可用版本</h2>
                   <p>
-                    {showAll() ? `全部 ${versions()?.length ?? 0} 个版本` : adapterInstance() ? `${compatible().length} 个适配版本` : `${compatible().length} 个版本`}
+                    {showAll()
+                      ? `全部 ${versions()?.length ?? 0} 个${current().type === "modpack" ? "文件" : "版本"}`
+                      : adapterInstance()
+                        ? `${compatible().length} 个适配${current().type === "modpack" ? "文件" : "版本"}`
+                        : `${compatible().length} 个${current().type === "modpack" ? "文件" : "版本"}`}
                     <Show when={adapterInstance() && !showAll() && (mcVersion() || loader())}>
                       <span class="home-hero__dot" />
                       已按实例「{adapterInstance()!.name}」适配
@@ -347,7 +402,8 @@ export function MarketDetailPage() {
                   {(version) => {
                     const instance = adapterInstance();
                     const incompatible = Boolean(instance && item() && !supportsInstance(version, item()!.type, instance));
-                    const disabled = Boolean(item() && (item()!.type === "modpack" || incompatible));
+                    const modpack = item()?.type === "modpack";
+                    const disabled = Boolean(item() && (modpack || incompatible));
                     return (
                       <VersionRow
                         version={version}
@@ -356,6 +412,7 @@ export function MarketDetailPage() {
                         updating={projectInstalled() && !installedFiles().has(version.fileUrl)}
                         disabled={disabled}
                         incompatible={incompatible}
+                        modpack={modpack}
                         onInstall={onInstallClick}
                       />
                     );
@@ -371,7 +428,7 @@ export function MarketDetailPage() {
         open={pickerOpen()}
         onClose={() => setPickerOpen(false)}
         title="选择要安装到的实例"
-        description="只显示支持该版本的游戏版本与加载器"
+        description={item()?.type === "mod" || item()?.type === "modpack" ? "只显示支持该版本的游戏版本与加载器" : "只显示支持该版本的游戏版本（资源包/光影不区分加载器）"}
         size="md"
         actions={<Button variant="ghost" onClick={() => setPickerOpen(false)}>取消</Button>}
       >

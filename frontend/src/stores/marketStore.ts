@@ -22,6 +22,7 @@ interface MarketState {
   setVersion: (v: string) => void;
   setClearVersion: (b: boolean) => void;
   toggleCategory: (c: string) => void;
+  setCategories: (categories: string[]) => void;
   setSort: (s: MarketSortIndex) => void;
   resetFilters: () => void;
 }
@@ -48,6 +49,7 @@ export const marketStore = create<MarketState>()(
             ? s.categories.filter((x) => x !== c)
             : [...s.categories, c],
         })),
+      setCategories: (categories) => set({ categories }),
       setSort: (sort) => set({ sort }),
       resetFilters: () =>
         set({ loader: "", version: "", categories: [], clearVersion: false, sort: "relevance" }),
