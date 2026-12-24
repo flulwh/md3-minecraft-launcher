@@ -3,6 +3,8 @@ import type { DownloadTaskSnapshot } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
 import { basename, fmtBytes, fmtEta, fmtSpeed } from "../lib/format";
 import { downloadStore } from "../stores/downloadStore";
+import { copyText } from "../lib/toolkit";
+import { toast } from "../stores/toastStore";
 import { Badge, IconButton, ProgressBar, Tip, type BadgeTone } from "../fabrickit";
 
 const KIND_META: Record<string, { icon: string; label: string }> = {
@@ -141,6 +143,22 @@ export function DownloadTaskRow(props: DownloadTaskRowProps) {
       </div>
 
       <div class="dl-row__actions">
+        <Tip label="复制文件路径">
+          <IconButton
+            label={`复制 ${basename(t().dest)} 的路径`}
+            size="sm"
+            onClick={() => void copyText(t().dest).then((ok) => ok ? toast.success("路径已复制") : toast.error("复制失败"))}
+          >
+            <AppIcon name="content_copy" size={15} />
+          </IconButton>
+        </Tip>
+        <Show when={t().status === "completed" || t().status === "failed"}>
+          <Tip label="在文件管理器中显示">
+            <IconButton label={`显示 ${basename(t().dest)}`} size="sm" onClick={() => void window.launcher?.revealItem(t().dest)}>
+              <AppIcon name="folder_open" size={15} />
+            </IconButton>
+          </Tip>
+        </Show>
         <Show when={t().status === "downloading"}>
           <Tip label="暂停">
             <IconButton label={`暂停 ${basename(t().dest)}`} size="sm" onClick={() => props.onControl(t().taskId, "pause")}>

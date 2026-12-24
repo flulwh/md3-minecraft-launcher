@@ -11,6 +11,7 @@ import {
 } from "../components/MarketFilters";
 import { AppIcon } from "../design-system/AppIcon";
 import { useMarketHome } from "../hooks/queries";
+import { workspaceStore } from "../stores/workspaceStore";
 import { Badge, Button, EmptyState, ErrorState, Kbd, PageHeader } from "../fabrickit";
 
 function FeedSection(props: { title: string; hint: string; icon: string; items: MarketItemSummary[] | undefined }) {
@@ -35,14 +36,24 @@ export function MarketplacePage() {
   const navigate = useNavigate();
   const [q, setQ] = createSignal("");
   const filters = useMarketFilters();
+  const recentSearches = workspaceStore((state) => state.recentSearches);
+  const favorites = workspaceStore((state) => state.marketFavorites);
   const home = useMarketHome(() => ({
     mcVersion: filters.mcVersion,
     loader: filters.loader,
     categories: filters.categories,
   }));
 
-  const submit = (): void => {
-    if (q().trim()) navigate(`/marketplace/search?q=${encodeURIComponent(q().trim())}`);
+  const cleanQuery = (raw: string): string => {
+    const value = raw.trim();
+    const url = value.match(/modrinth\.com\/(?:mod|modpack|resourcepack|shader|project)\/([^/?#]+)/i);
+    return url?.[1] ? decodeURIComponent(url[1]) : value;
+  };
+  const submit = (raw = q()): void => {
+    const value = cleanQuery(raw);
+    if (!value) return;
+    workspaceStore.getState().addRecentSearch(value);
+    navigate(`/marketplace/search?q=${encodeURIComponent(value)}`);
   };
   const total = () => (home.data?.featured.length ?? 0) + (home.data?.popular.length ?? 0) + (home.data?.updated.length ?? 0);
 
@@ -81,11 +92,40 @@ export function MarketplacePage() {
             <AppIcon name="close" size={14} />
           </button>
         </Show>
+        <Show when={q().trim()}>
+          <button type="submit" class="market-search__paste" aria-label="识别并搜索" title="粘贴 Modrinth 链接也可以搜索">
+            <AppIcon name="link" size={14} />
+          </button>
+        </Show>
         <span class="market-search__hint">按 <Kbd>Enter</Kbd> 搜索</span>
         <Button type="submit" size="sm" variant="primary" icon={<AppIcon name="arrow_forward" size={15} />} disabled={!q().trim()}>
           搜索
         </Button>
       </form>
+
+      <Show when={recentSearches().length > 0}>
+        <div class="market-recent" role="group" aria-label="最近搜索">
+          <span class="market-recent__label"><AppIcon name="history" size={13} />最近</span>
+          <For each={recentSearches()}>
+            {(value) => <button type="button" class="market-recent__chip" onClick={() => { setQ(value); submit(value); }}>{value}</button>}
+          </For>
+          <button type="button" class="market-recent__clear" onClick={() => workspaceStore.getState().clearRecentSearches()}>清除</button>
+        </div>
+      </Show>
+
+      <Show when={favorites().length > 0}>
+        <section class="market-feed market-feed--saved" aria-label="市场收藏">
+          <header class="market-feed__head">
+            <span class="market-feed__icon"><AppIcon name="star" size={16} /></span>
+            <h2>收藏夹</h2>
+            <span class="market-feed__hint">保存在本机，可作为稍后安装清单</span>
+            <span class="market-feed__count">{favorites().length}</span>
+          </header>
+          <div class="market-grid">
+            <For each={favorites().slice(0, 8)}>{(item) => <MarketItemCard item={item} />}</For>
+          </div>
+        </section>
+      </Show>
 
       <MarketAdapterBar />
       <ActiveFilterChips />

@@ -6,6 +6,8 @@ import { useInstances, useMarketInstall, useMarketInstalled, useMarketItem, useM
 import { supportsInstance } from "../lib/marketCompatibility";
 import { fmtBytes, fmtDateTime, loaderLabel } from "../lib/format";
 import { marketStore } from "../stores/marketStore";
+import { workspaceStore } from "../stores/workspaceStore";
+import { copyText } from "../lib/toolkit";
 import { toast } from "../stores/toastStore";
 import { typeLabel } from "../components/MarketItemCard";
 import {
@@ -14,7 +16,9 @@ import {
   Dialog,
   EmptyState,
   ErrorState,
+  IconButton,
   Skeleton,
+  Tip,
   type BadgeTone,
 } from "../fabrickit";
 
@@ -90,6 +94,7 @@ export function MarketDetailPage() {
   const [pickerOpen, setPickerOpen] = createSignal(false);
   const [pending, setPending] = createSignal<MarketVersion | null>(null);
   const [iconFailed, setIconFailed] = createSignal(false);
+  const favorite = workspaceStore((state) => state.marketFavorites.some((entry) => entry.id === id()));
 
   const item = () => itemQ.data;
   const versions = () => versionsQ.data;
@@ -223,6 +228,40 @@ export function MarketDetailPage() {
                 </p>
               </div>
               <div class="market-detail-hero__actions">
+                <Tip label={favorite() ? "取消收藏" : "收藏到工作室"}>
+                  <IconButton
+                    label={favorite() ? "取消收藏" : "收藏到工作室"}
+                    onClick={() => {
+                      workspaceStore.getState().toggleMarketFavorite(current());
+                      toast.success(favorite() ? "已加入收藏" : "已取消收藏");
+                    }}
+                  >
+                    <AppIcon name="star" size={16} filled={favorite()} />
+                  </IconButton>
+                </Tip>
+                <Tip label="复制项目链接">
+                  <IconButton
+                    label="复制项目链接"
+                    onClick={() => {
+                      const url = current().website ?? `https://modrinth.com/project/${encodeURIComponent(current().id)}`;
+                      void copyText(url).then((ok) => ok ? toast.success("项目链接已复制") : toast.error("复制失败"));
+                    }}
+                  >
+                    <AppIcon name="link" size={16} />
+                  </IconButton>
+                </Tip>
+                <Tip label="在浏览器中打开">
+                  <IconButton
+                    label="在浏览器中打开"
+                    onClick={() => {
+                      const url = current().website ?? `https://modrinth.com/project/${encodeURIComponent(current().id)}`;
+                      if (window.launcher?.openExternal) void window.launcher.openExternal(url);
+                      else window.open(url, "_blank", "noopener,noreferrer");
+                    }}
+                  >
+                    <AppIcon name="open_in_new" size={16} />
+                  </IconButton>
+                </Tip>
                 <Show
                   when={adapterInstance()}
                   fallback={

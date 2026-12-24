@@ -3,6 +3,8 @@ import { useSearchParams } from "@solidjs/router";
 import { AppIcon } from "../design-system/AppIcon";
 import { useJavaRuntimes, useJavaScan, useJavaAdd, useJavaRemove, useSaveSettings, useSettings } from "../hooks/queries";
 import { toast } from "../stores/toastStore";
+import { ACCENTS, workspaceStore } from "../stores/workspaceStore";
+import { downloadText } from "../lib/toolkit";
 import { uiStore, type ThemeMode, type MotionPreference } from "../stores/uiStore";
 import { APP_VERSION } from "../theme/tokens";
 import { useMotionPreferences } from "../motion";
@@ -11,6 +13,7 @@ import { SystemLogPanel } from "../components/SystemLogPanel";
 import {
   Badge,
   Button,
+  Confirm,
   EmptyState,
   IconButton,
   PageHeader,
@@ -18,6 +21,7 @@ import {
   Select,
   Skeleton,
   Slider,
+  Switch,
   TextArea,
   TextInput,
   Tip,
@@ -26,6 +30,7 @@ import {
 const SECTIONS = [
   { key: "general", icon: "settings", label: "常规", hint: "内存与默认值" },
   { key: "appearance", icon: "palette", label: "外观", hint: "主题与动态效果" },
+  { key: "workspace", icon: "group", label: "工作区", hint: "集合与本地备份" },
   { key: "java", icon: "coffee", label: "Java", hint: "运行时与扫描" },
   { key: "downloads", icon: "download", label: "下载", hint: "并发与镜像" },
   { key: "advanced", icon: "code", label: "高级", hint: "全局 JVM 参数" },
@@ -173,6 +178,7 @@ export function SettingsPage() {
           </Section>
 
           <AppearanceSection />
+          <WorkspaceSection />
 
           <JavaSection />
 
@@ -311,6 +317,140 @@ function AppearanceSection() {
           ]}
         />
       </Row>
+      <AppearanceExtras />
+    </Section>
+  );
+}
+
+function AppearanceExtras() {
+  const density = workspaceStore((state) => state.density);
+  const accent = workspaceStore((state) => state.accent);
+  const contrast = workspaceStore((state) => state.contrast);
+  const showHints = workspaceStore((state) => state.showHints);
+  return (
+    <>
+      <Row label="界面密度" description="紧凑模式缩小卡片、表格与行距，一屏展示更多内容。">
+        <Segmented
+          value={density()}
+          onChange={(value) => workspaceStore.getState().setDensity(value as "comfortable" | "compact")}
+          ariaLabel="界面密度"
+          size="sm"
+          options={[
+            { value: "comfortable", label: "舒适" },
+            { value: "compact", label: "紧凑" },
+          ]}
+        />
+      </Row>
+      <Row label="强调色" description="影响选中态、进度条与关键图标；深浅主题各有适配。">
+        <div class="accent-picker" role="group" aria-label="强调色">
+          <For each={ACCENTS}>
+            {(option) => (
+              <button
+                type="button"
+                class="accent-swatch"
+                data-accent={option.id}
+                data-active={accent() === option.id || undefined}
+                aria-label={option.label}
+                aria-pressed={accent() === option.id}
+                title={option.hint}
+                onClick={() => workspaceStore.getState().setAccent(option.id)}
+              >
+                <span style={{ background: option.swatch }} />
+                {option.label}
+              </button>
+            )}
+          </For>
+        </div>
+      </Row>
+      <Row label="高对比度" description="加深次级文字与分隔线，适合低亮度屏幕或强环境光。">
+        <Switch
+          checked={contrast() === "high"}
+          onChange={(checked) => workspaceStore.getState().setContrast(checked ? "high" : "normal")}
+          label="启用高对比度"
+        />
+      </Row>
+      <Row label="界面提示" description="在工具栏与空状态中显示解释性副标题。">
+        <Switch
+          checked={showHints()}
+          onChange={(checked) => workspaceStore.getState().setShowHints(checked)}
+          label="显示提示文案"
+        />
+      </Row>
+    </>
+  );
+}
+
+function WorkspaceSection() {
+  const [importing, setImporting] = createSignal(false);
+  const [confirmReset, setConfirmReset] = createSignal(false);
+  let fileInput: HTMLInputElement | undefined;
+  const collections = workspaceStore((state) => state.collections);
+  const presets = workspaceStore((state) => state.presets);
+  const notes = workspaceStore((state) => state.notes);
+
+  const exportAll = (): void => {
+    downloadText("flu-workspace.json", workspaceStore.getState().exportWorkspace(), "application/json");
+    toast.success("工作区已导出");
+  };
+
+  const importFile = (file: File | undefined): void => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const ok = workspaceStore.getState().importWorkspace(String(reader.result ?? ""));
+      setImporting(false);
+      if (ok) toast.success("工作区已导入，刷新后完全生效");
+      else toast.error("无法解析工作区文件");
+    };
+    reader.onerror = () => { setImporting(false); toast.error("读取文件失败"); };
+    reader.readAsText(file);
+  };
+
+  return (
+    <Section id="sec-workspace" icon="group" title="工作区" hint="集合、备注、市场收藏与 JVM 预设的本地备份">
+      <Row label="本地数据" description="这些数据不写入后端；换机或重装前建议导出。">
+        <div class="workspace-summary">
+          <Badge size="sm" tone="outline">{collections().length} 个集合</Badge>
+          <Badge size="sm" tone="outline">{Object.keys(notes()).length} 条备注</Badge>
+          <Badge size="sm" tone="outline">{presets().filter((preset) => !preset.builtIn).length} 个自定义预设</Badge>
+        </div>
+      </Row>
+      <Row label="备份与恢复" description="导出为 JSON，或在另一台机器导入后继续使用。">
+        <div class="workspace-actions">
+          <Button size="sm" variant="soft" icon={<AppIcon name="download" size={14} />} onClick={exportAll}>导出工作区</Button>
+          <Button size="sm" variant="ghost" icon={<AppIcon name="upload_file" size={14} />} onClick={() => setImporting(true)}>导入</Button>
+          <Button size="sm" variant="ghost" icon={<AppIcon name="restore" size={14} />} onClick={() => setConfirmReset(true)}>重置</Button>
+        </div>
+      </Row>
+      <Show when={importing()}>
+        <div class="workspace-import">
+          <input
+            ref={fileInput}
+            type="file"
+            accept="application/json,.json"
+            class="sr-only"
+            onChange={(event) => importFile(event.currentTarget.files?.[0])}
+          />
+          <p>选择之前导出的 <code>flu-workspace.json</code>。导入会替换现有集合、备注、收藏与自定义预设。</p>
+          <div class="workspace-actions">
+            <Button size="sm" variant="primary" onClick={() => fileInput?.click()}>选择文件</Button>
+            <Button size="sm" variant="ghost" onClick={() => setImporting(false)}>取消</Button>
+          </div>
+        </div>
+      </Show>
+      <Confirm
+        open={confirmReset()}
+        onClose={() => setConfirmReset(false)}
+        title="重置本地工作区？"
+        message={<p>集合、备注、市场收藏与自定义 JVM 预设都会被清除；不会影响实例、账户或后端设置。</p>}
+        danger
+        confirmText="重置"
+        onConfirm={() => {
+          workspaceStore.getState().resetWorkspace();
+          setConfirmReset(false);
+          toast.success("本地工作区已重置");
+        }}
+      />
     </Section>
   );
 }
