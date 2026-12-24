@@ -1,14 +1,6 @@
 import { createContext, createEffect, createSignal, createUniqueId, onCleanup, onMount, Show, splitProps, useContext, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
 import { FabricSurface } from "./fabric-sx";
-import { Dialog as DialogEngine } from "../lib/fabricui/dialog-engine";
-import { Tooltips } from "../lib/fabricui/tooltip-engine";
-import { Toaster } from "../lib/fabricui/toast-engine";
-import { mount } from "../lib/fabricui/mount";
-import "../components/fabricui/dialog.css";
-import "../components/fabricui/tooltip.css";
-import "../components/fabricui/toast.css";
-import "./fabric-overlays.css";
 
 const Surface = FabricSurface;
 const cx = (...names: unknown[]) => names.filter(Boolean).join(" ");
@@ -18,7 +10,7 @@ const dialogStack: HTMLElement[] = [];
 let originalOverflow = "";
 const focusable = (root: HTMLElement) => Array.from(root.querySelectorAll<HTMLElement>('a[href],area[href],button,input,select,textarea,iframe,[contenteditable="true"],[tabindex]')).filter(el => !el.matches(':disabled,[disabled],[tabindex="-1"],input[type="hidden"]') && !el.closest('[hidden],[inert],[aria-hidden="true"]') && getComputedStyle(el).display !== "none" && getComputedStyle(el).visibility !== "hidden");
 
-/** Controlled modal: close requests never mutate open or call back during prop cleanup. */
+/** Controlled modal: Solid owns official Fabric dialog.css state attributes. */
 export function Dialog(props: any): JSX.Element {
   const titleId = `fabric-dialog-title-${createUniqueId()}`;
   return <Show when={props.open}><Portal><DialogContext.Provider value={{ titleId }}><OpenDialog {...props} titleId={titleId} /></DialogContext.Provider></Portal></Show>;
@@ -34,8 +26,6 @@ function OpenDialog(props: any): JSX.Element {
   onMount(() => {
     if (!dialogStack.length) { originalOverflow = document.body.style.overflow; document.body.style.overflow = "hidden"; }
     dialogStack.push(root);
-    // Intercept the stock engine's button-only focus trap and unconditional close.
-    // The compatibility layer includes form fields/links and respects controlled open.
     const onKey = (event: KeyboardEvent) => {
       if (!topmost()) return;
       p.onKeyDown?.(event);
@@ -56,27 +46,15 @@ function OpenDialog(props: any): JSX.Element {
     };
     root.addEventListener("keydown", onKey, true);
     document.addEventListener("focusin", onFocus);
-    // Engine-generated close callbacks are intentionally not forwarded: controlled
-    // close requests are handled above and by the real backdrop below.
-    const engineBackdrop = document.createElement("div");
-    const engineTrigger = document.createElement("button");
-    let canvasReady = false;
-    try {
-      const canvas = root.querySelector<HTMLCanvasElement>("canvas");
-      canvasReady = !!canvas?.getContext("webgl", { alpha: true });
-    } catch { canvasReady = false; }
-    const mounted = canvasReady ? mount(() => new DialogEngine(root, { trigger: engineTrigger, backdrop: engineBackdrop })) : undefined;
-    mounted?.instance.open();
-    root.style.marginTop = "";
     backdrop.dataset.state = "open";
-    if (!mounted) { root.setAttribute("data-open", ""); root.setAttribute("data-visible", ""); }
+    root.setAttribute("data-open", "");
+    root.setAttribute("data-visible", "");
     if (!p.disableAutoFocus) (root.querySelector<HTMLElement>("[autofocus]") ?? focusable(root)[0] ?? root).focus({ preventScroll: true });
     onCleanup(() => {
       root.removeEventListener("keydown", onKey, true);
       document.removeEventListener("focusin", onFocus);
       const wasTop = topmost();
       const index = dialogStack.indexOf(root); if (index >= 0) dialogStack.splice(index, 1);
-      mounted?.dispose();
       if (!dialogStack.length) document.body.style.overflow = originalOverflow;
       if (wasTop && !p.disableRestoreFocus && previousFocus?.isConnected) previousFocus.focus({ preventScroll: true });
     });
@@ -86,7 +64,6 @@ function OpenDialog(props: any): JSX.Element {
     <div ref={backdrop} class="dlg-backdrop fabric-dialog-backdrop" style={{ background: p.hideBackdrop ? "transparent" : undefined }} onClick={(event) => requestClose(event, "backdropClick")} />
     <Surface {...rest} {...p.PaperProps} as={p.PaperProps?.component ?? "div"} ref={(element: HTMLDivElement) => { root = element; }} role={p.PaperProps?.role ?? rest.role ?? "dialog"} aria-modal="true" aria-labelledby={rest["aria-label"] ? rest["aria-labelledby"] : rest["aria-labelledby"] ?? p.titleId} tabIndex={-1}
       class={cx("dlg fabric-dialog MuiDialog-paper", p.PaperProps?.class, p.PaperProps?.className)} sx={sxList({ maxWidth: maxWidth(), width: p.fullWidth ? "calc(100% - 64px)" : "auto" }, p.fullScreen ? { width: "100%", maxWidth: "none", height: "100%", margin: 0 } : undefined, p.PaperProps?.sx)}>
-      <div class="dlg__cloth cloth" aria-hidden="true"><canvas /></div>
       <div class="dlg__body fabric-dialog-body"><div class="dlg__inner fabric-dialog-inner">{p.children}</div></div>
     </Surface>
   </Surface>;
@@ -110,78 +87,74 @@ export function DialogActions(props: any): JSX.Element {
   return <Surface {...rest} class={cx("dlg__actions fabric-dialog-actions MuiDialogActions-root", p.class, p.className)} sx={p.sx}>{p.children}</Surface>;
 }
 
+/** Solid-driven tooltip: renders children safely and positions a single CSS tooltip. */
 export function Tooltip(props: { title?: JSX.Element | string; children?: JSX.Element; [key: string]: unknown }): JSX.Element {
-  let trigger!: HTMLSpanElement, scope!: HTMLDivElement, tip!: HTMLDivElement, content!: HTMLSpanElement;
-  let engine: Tooltips | undefined;
+  let trigger!: HTMLSpanElement;
+  let pop!: HTMLDivElement;
+  const [visible, setVisible] = createSignal(false);
+  const [coords, setCoords] = createSignal({ top: 0, left: 0 });
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let active = false;
   let described: HTMLElement | undefined;
   let oldDescription: string | null = null;
   const id = `fabric-tooltip-${createUniqueId()}`;
+  const side = () => String(props.placement ?? "top").startsWith("bottom") ? "bottom" : "top";
+  const hasTitle = () => props.title != null && props.title !== "" && props.title !== false;
+  const place = () => {
+    const rect = trigger.getBoundingClientRect();
+    const width = pop?.offsetWidth || 0;
+    const top = side() === "bottom" ? rect.bottom + 8 : rect.top - 8;
+    setCoords({ top: Math.max(4, side() === "bottom" ? top : top - 28), left: Math.max(4, Math.min(window.innerWidth - width - 4, rect.left + rect.width / 2 - width / 2)) });
+  };
   const hide = () => {
-    clearTimeout(timer); active = false; engine?.hide(); tip?.setAttribute("aria-hidden", "true");
+    clearTimeout(timer); setVisible(false);
     if (described) { if (oldDescription === null) described.removeAttribute("aria-describedby"); else described.setAttribute("aria-describedby", oldDescription); described = undefined; }
   };
   const show = () => {
-    if (!engine || props.title == null || props.title === "" || props.title === false) return;
-    clearTimeout(timer); active = true;
-    engine.show(trigger, content.innerHTML); tip.setAttribute("aria-hidden", "false");
+    if (!hasTitle()) return;
+    clearTimeout(timer);
     if (!described) { described = trigger.querySelector<HTMLElement>("button,a,input,[tabindex]") ?? trigger; oldDescription = described.getAttribute("aria-describedby"); described.setAttribute("aria-describedby", [oldDescription, id].filter(Boolean).join(" ")); }
+    setVisible(true);
+    queueMicrotask(place);
   };
-  onMount(() => {
-    const mounted = mount(() => new Tooltips(scope, tip)); engine = mounted.instance;
-    const onEscape = (event: KeyboardEvent) => { if (event.key === "Escape") hide(); };
-    const reposition = () => { if (active) show(); };
-    document.addEventListener("keydown", onEscape); window.addEventListener("resize", reposition); window.addEventListener("scroll", hide, true);
-    onCleanup(() => { hide(); document.removeEventListener("keydown", onEscape); window.removeEventListener("resize", reposition); window.removeEventListener("scroll", hide, true); mounted.dispose(); engine = undefined; });
-  });
-  createEffect(() => { const title = props.title; if (title == null || title === "" || title === false) hide(); else if (active) show(); });
+  const schedule = () => {
+    if (!hasTitle() || props.disableHoverListener) return;
+    clearTimeout(timer);
+    timer = setTimeout(show, Number(props.enterDelay ?? 500));
+  };
+  const onEscape = (event: KeyboardEvent) => { if (event.key === "Escape") hide(); };
+  onMount(() => { document.addEventListener("keydown", onEscape); window.addEventListener("resize", place); window.addEventListener("scroll", hide, true); });
+  onCleanup(() => { hide(); document.removeEventListener("keydown", onEscape); window.removeEventListener("resize", place); window.removeEventListener("scroll", hide, true); });
+  createEffect(() => { if (!hasTitle()) hide(); });
   return <>
-    <span ref={trigger} class={cx("fabric-tooltip-trigger", props.class, props.className)} data-side={String(props.placement ?? "top").startsWith("bottom") ? "bottom" : "top"}
-      onPointerEnter={(event) => { if (event.pointerType !== "touch" && !props.disableHoverListener) { clearTimeout(timer); timer = setTimeout(show, Number(props.enterDelay ?? 500)); } }} onPointerLeave={hide}
-      onFocusIn={() => { if (!props.disableFocusListener) show(); }} onFocusOut={hide} onPointerDown={hide}>{props.children}<span ref={content} hidden>{props.title}</span></span>
-    <Portal><div ref={scope} class="fui-tooltip fabric-tooltip-layer"><div ref={tip} id={id} class="tip" role="tooltip" aria-hidden="true" data-state="closed" /></div></Portal>
+    <span ref={trigger} class={cx("fabric-tooltip-trigger", props.class, props.className)}
+      onPointerEnter={(event: PointerEvent) => { if (event.pointerType !== "touch") schedule(); }} onPointerLeave={hide}
+      onFocusIn={() => { if (!props.disableFocusListener) show(); }} onFocusOut={hide} onPointerDown={hide}>{props.children}</span>
+    <Portal><div ref={pop} id={id} class="tip fui-tooltip fabric-tooltip-pop" role="tooltip" data-side={side()} data-state={visible() ? "open" : "closed"}
+      style={{ top: `${coords().top}px`, left: `${coords().left}px`, visibility: visible() ? "visible" : "hidden" }}><Show when={visible()}>{props.title}</Show></div></Portal>
   </>;
 }
 
+/** Snackbar rendered with official Fabric toast classes and Solid state. */
 export function Snackbar(props: { open?: boolean; message?: JSX.Element | string; children?: JSX.Element; autoHideDuration?: number; onClose?: (event?: Event, reason?: string) => void; anchorOrigin?: unknown; sx?: unknown; severity?: string }): JSX.Element {
   return <Show when={props.open}><Portal><OpenSnackbar {...props} /></Portal></Show>;
 }
 function OpenSnackbar(props: any): JSX.Element {
-  let list!: HTMLDivElement;
-  let fallback!: HTMLDivElement;
-  const [target, setTarget] = createSignal<HTMLElement>();
-  const [fallbackMode, setFallbackMode] = createSignal(false);
   let closed = false;
   const requestClose = (event?: Event, reason = "timeout") => { if (!closed) { closed = true; props.onClose?.(event, reason); } };
-  onMount(() => {
-    // One engine per existing store item: ownership/timers never escape to a new store.
-    let mounted: ReturnType<typeof mount> | undefined;
-    if (typeof matchMedia === "function") {
-      try {
-        mounted = mount(() => {
-          const toaster = new Toaster(list, { duration: 0, max: 1 });
-          const toast = toaster.show({ title: "", kind: props.severity ?? "info", duration: 0 });
-          const close = toast.el.querySelector<HTMLButtonElement>(".toast__close");
-          close?.setAttribute("aria-label", "关闭通知");
-          close?.addEventListener("click", event => { event.stopImmediatePropagation(); requestClose(event, "closeButton"); }, true);
-          setTarget(toast.el.querySelector<HTMLElement>(".toast__title") ?? undefined);
-          return toaster;
-        });
-      } catch { mounted = undefined; }
-    }
-    if (!mounted) { setFallbackMode(true); setTarget(fallback); }
-    onCleanup(() => mounted?.dispose());
-  });
+  onCleanup(() => { closed = true; });
   createEffect(() => {
     const duration = props.autoHideDuration;
     if (duration == null || duration <= 0) return;
-    const timer = setTimeout(() => requestClose(), duration);
+    const timer = setTimeout(() => requestClose(undefined, "timeout"), duration);
     onCleanup(() => clearTimeout(timer));
   });
   const anchor = () => props.anchorOrigin as { vertical?: string; horizontal?: string } | undefined;
-  return <Surface ref={(element: HTMLDivElement) => { list = element; }} class="fui-toast toasts fabric-snackbar" data-vertical={anchor()?.vertical ?? "bottom"} data-horizontal={anchor()?.horizontal ?? "center"} sx={props.sx}>
-    <div ref={fallback} class="toast__card fabric-snackbar-fallback" role={props.severity === "error" ? "alert" : "status"} style={{ display: fallbackMode() ? undefined : "none" }} />
-    <Show when={target()}>{element => <Portal mount={element()}>{props.children ?? props.message}</Portal>}</Show>
+  return <Surface class="toast fui-toast fabric-snackbar" data-vertical={anchor()?.vertical ?? "bottom"} data-horizontal={anchor()?.horizontal ?? "center"} sx={props.sx}>
+    <div class="toast__card" data-kind={props.severity ?? "info"} role={props.severity === "error" ? "alert" : "status"}>
+      <div class="toast__text"><div class="toast__title">{props.children ?? props.message}</div></div>
+      <button class="toast__close" type="button" aria-label="关闭通知" onClick={(event) => requestClose(event, "closeButton")}>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+      </button>
+    </div>
   </Surface>;
 }

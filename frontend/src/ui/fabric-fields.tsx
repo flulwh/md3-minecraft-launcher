@@ -3,8 +3,7 @@ type FabricValueEvent = Event & { target: { value: any; name?: string } };
 import { Dynamic } from "solid-js/web";
 import { FabricSurface } from "./fabric-sx";
 import { Select } from "./fabric-select";
-import "../components/fabricui/input.css";
-import "./fabric-fields.css";
+
 const sxList = (...values: any[]) => values.flatMap(value => Array.isArray(value) ? value : [value]).filter(value => value != null);
 
 const Surface = FabricSurface;

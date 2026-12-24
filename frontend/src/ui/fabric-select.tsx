@@ -1,161 +1,107 @@
-import { createContext, createMemo, createSignal, createEffect, onCleanup, onMount, useContext, type JSX } from "solid-js";
+import { createContext, createEffect, createMemo, createSignal, For, onCleanup, onMount, Show, useContext, type JSX } from "solid-js";
 type FabricValueEvent = Event & { target: { value: any; name?: string } };
 import { FabricSurface } from "./fabric-sx";
-import { Select as SelectEngine } from "../lib/fabricui/select-engine";
-import { mount } from "../lib/fabricui/mount";
-import "../components/fabricui/select.css";
 
 type SelectOption = { value: unknown; label: string; disabled: boolean; element: HTMLOptionElement };
 type SelectScope = { token: true };
 const SelectContext = createContext<SelectScope>();
 
-/** Fabric select wrapper retaining the legacy SUID Select / MenuItem contract. */
+/** Fabric select driven by Solid state + official select.css; no canvas/JS engine is mounted. */
 export function Select<T = string>(props: { onChange?: (event: FabricValueEvent, value: any) => void; [key: string]: any }): JSX.Element {
   let root!: HTMLDivElement;
   let declarations!: HTMLSelectElement;
   let trigger!: HTMLButtonElement;
-  let list!: HTMLUListElement;
   let body!: HTMLDivElement;
   let panel!: HTMLDivElement;
-  let liveMount: ReturnType<typeof mount> | undefined;
-  let listenerController: AbortController | undefined;
-  let observer: MutationObserver | undefined;
-  let openObserver: MutationObserver | undefined;
-  let mouseOpened = false;
-  let rebuildQueued = false;
   const [optionsRevision, setOptionsRevision] = createSignal(0);
+  const [open, setOpen] = createSignal(false);
+  const [active, setActive] = createSignal<number>(-1);
   const [selected, setSelected] = createSignal<unknown>(props.value ?? props.defaultValue);
   const options = createMemo(() => {
     optionsRevision();
     return Array.from(declarations?.options ?? []).map((element) => ({
-    value: (element as HTMLOptionElement & { __fabricValue?: unknown }).__fabricValue ?? element.value,
-    label: element.textContent?.trim() ?? element.label ?? element.value,
-    disabled: element.disabled,
-    element,
+      value: (element as HTMLOptionElement & { __fabricValue?: unknown }).__fabricValue ?? element.value,
+      label: element.textContent?.trim() ?? element.label ?? element.value,
+      disabled: element.disabled,
+      element,
     } as SelectOption));
   });
-  const selectedOption = () => options().find((option) => String(option.value) === String(props.value ?? selected()));
+  const current = () => props.value ?? selected();
+  const selectedIndex = () => options().findIndex((option) => String(option.value) === String(current()));
+  const selectedOption = () => options()[selectedIndex()];
   const shownValue = () => {
     const option = selectedOption();
-    return props.renderValue ? props.renderValue(option?.value ?? props.value ?? selected()) : option?.label ?? "";
+    return props.renderValue ? props.renderValue(option?.value ?? current()) : option?.label ?? "";
   };
+  const enabledIndices = () => options().map((o, i) => o.disabled ? -1 : i).filter(i => i >= 0);
   const syncPortal = (forceRestore = false) => {
-    if (!forceRestore && root?.hasAttribute("data-open")) {
+    if (!forceRestore && open() && root) {
       if (body.parentElement !== document.body) document.body.append(body);
       const rect = trigger.getBoundingClientRect();
       Object.assign(body.style, { position: "fixed", top: `${rect.bottom}px`, left: `${rect.left}px`, width: `${rect.width}px`, zIndex: "1400", visibility: "visible", marginTop: "0" });
       body.dataset.portal = "";
-    } else if (body.parentElement !== panel) {
+    } else if (panel && body.parentElement !== panel) {
       panel.append(body);
       body.removeAttribute("data-portal");
       body.style.position = ""; body.style.top = ""; body.style.left = ""; body.style.width = ""; body.style.zIndex = ""; body.style.visibility = ""; body.style.marginTop = "";
     }
   };
-  const updatePortal = () => syncPortal();
-
-  const startEngine = () => {
-    if (!root || !declarations) return;
-    liveMount?.dispose();
-    listenerController?.abort();
-    list.replaceChildren();
-    const all = options();
-    const enabled = all.map((option, index) => ({ option, index })).filter(({ option }) => !option.disabled);
-    if (props.value == null && selected() == null && enabled[0]) setSelected(enabled[0].option.value);
-    const internalToOption = new Map(enabled.map(({ option, index }) => [`fabric-option-${index}`, option]));
-    const instanceMount = mount(() => new SelectEngine(root, {
-      options: enabled.map(({ option }, index) => ({ value: `fabric-option-${all.indexOf(option)}`, label: option.label })),
-      value: (() => {
-        const current = all.findIndex((option) => String(option.value) === String(props.value ?? selected()));
-        return internalToOption.has(`fabric-option-${current}`) ? `fabric-option-${current}` : enabled[0] ? `fabric-option-${all.indexOf(enabled[0].option)}` : undefined;
-      })(),
-      onChange: (key: string) => {
-        const option = internalToOption.get(key);
-        if (!option) return;
-        setSelected(option.value);
-        props.onChange?.({ target: { value: option.value, name: props.name } } as FabricValueEvent, option.value);
-      },
-    }));
-    liveMount = instanceMount;
-
-    // Reinsert disabled rows in declaration order. The engine indexes only enabled rows,
-    // which makes arrow navigation, typeahead and activation skip disabled choices.
-    const engineRows = new Map(Array.from(list.querySelectorAll<HTMLElement>(".sel__option")).map((row) => [row.dataset.value, row]));
-    list.replaceChildren();
-    all.forEach((option, index) => {
-      if (option.disabled) {
-        const row = document.createElement("li");
-        row.className = "sel__option-disabled";
-        row.textContent = option.label;
-        row.setAttribute("role", "option");
-        row.setAttribute("aria-disabled", "true");
-        row.style.opacity = ".45";
-        row.style.cursor = "not-allowed";
-        list.append(row);
-      } else {
-        const row = engineRows.get(`fabric-option-${index}`);
-        if (row) list.append(row);
-      }
-    });
-    instanceMount.instance.setValue((() => {
-      const current = all.findIndex((option) => String(option.value) === String(props.value ?? selected()));
-      return internalToOption.has(`fabric-option-${current}`) ? `fabric-option-${current}` : enabled[0] ? `fabric-option-${all.indexOf(enabled[0].option)}` : undefined;
-    })());
-    listenerController = new AbortController();
-    const ignoreDisabled = (event: Event) => {
-      if ((event.target as Element).closest('[aria-disabled="true"]')) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-      }
-    };
-    list.addEventListener("click", ignoreDisabled, { capture: true, signal: listenerController.signal });
-    list.addEventListener("pointermove", ignoreDisabled, { capture: true, signal: listenerController.signal });
-    list.addEventListener("keydown", (event) => {
-      if (!enabled.length && event.key !== "Escape" && event.key !== "Tab") {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-      }
-    }, { capture: true, signal: listenerController.signal });
-    trigger.addEventListener("mousedown", (event) => {
-      if (!props.disabled) { event.preventDefault(); mouseOpened = true; instanceMount.instance.open(); }
-    }, { signal: listenerController.signal });
-    // A real pointer sequence emits click after mousedown. The mousedown already opened
-    // the menu, so swallow that click instead of toggling it shut.
-    trigger.addEventListener("click", (event) => {
-      if (mouseOpened) { mouseOpened = false; event.preventDefault(); event.stopImmediatePropagation(); }
-    }, { capture: true, signal: listenerController.signal });
-    if (props.disabled) trigger.disabled = true;
+  const pick = (index: number) => {
+    const option = options()[index];
+    if (!option || option.disabled) return;
+    setSelected(option.value);
+    setOpen(false);
+    setActive(-1);
+    trigger.focus({ preventScroll: true });
+    props.onChange?.({ target: { value: option.value, name: props.name } } as FabricValueEvent, option.value);
   };
-
+  const firstEnabled = () => {
+    const idx = selectedIndex();
+    return idx >= 0 && !options()[idx]?.disabled ? idx : enabledIndices()[0] ?? -1;
+  };
+  const show = () => {
+    if (props.disabled || open()) return;
+    setActive(firstEnabled());
+    setOpen(true);
+    syncPortal();
+  };
+  const close = () => { setOpen(false); setActive(-1); syncPortal(true); };
+  const move = (delta: number) => {
+    const enabled = enabledIndices();
+    if (!enabled.length) return;
+    const pos = enabled.indexOf(active());
+    const next = pos < 0 ? enabled[delta > 0 ? 0 : enabled.length - 1]! : enabled[(pos + delta + enabled.length) % enabled.length]!;
+    setActive(next);
+  };
+  const onDocumentPointer = (event: PointerEvent) => {
+    if (open() && root && !root.contains(event.target as Node) && !body.contains(event.target as Node)) close();
+  };
+  const onDocumentKey = (event: KeyboardEvent) => { if (open() && event.key === "Escape") { event.preventDefault(); close(); } };
+  let mouseOpened = false;
+  let rebuildQueued = false;
+  let observer: MutationObserver | undefined;
   onMount(() => {
     setOptionsRevision((revision) => revision + 1);
-    startEngine();
+    if (props.value == null && selected() == null) { const first = enabledIndices()[0]; if (first !== undefined) setSelected(options()[first]?.value); }
     observer = new MutationObserver(() => {
       if (rebuildQueued) return;
       rebuildQueued = true;
-      queueMicrotask(() => { setOptionsRevision((revision) => revision + 1); rebuildQueued = false; startEngine(); });
+      queueMicrotask(() => { setOptionsRevision((revision) => revision + 1); rebuildQueued = false; });
     });
     observer.observe(declarations, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["disabled", "value", "label"] });
-    openObserver = new MutationObserver(updatePortal);
-    openObserver.observe(root, { attributes: true, attributeFilter: ["data-open"] });
     body.addEventListener("pointerdown", (event) => event.stopPropagation());
+    document.addEventListener("pointerdown", onDocumentPointer);
+    document.addEventListener("keydown", onDocumentKey);
     if (props.autoFocus) trigger.focus();
-    window.addEventListener("resize", updatePortal);
-    window.addEventListener("scroll", updatePortal, true);
   });
-  createEffect(() => {
-    const value = props.value ?? selected();
-    const all = options();
-    if (!liveMount) return;
-    const current = all.findIndex((option) => String(option.value) === String(value));
-    const enabled = all.find((option) => !option.disabled);
-    liveMount.instance.setValue(current >= 0 && !all[current]?.disabled ? `fabric-option-${current}` : enabled ? `fabric-option-${all.indexOf(enabled)}` : undefined);
-  });
-  onCleanup(() => { observer?.disconnect(); openObserver?.disconnect(); listenerController?.abort(); syncPortal(true); window.removeEventListener("resize", updatePortal); window.removeEventListener("scroll", updatePortal, true); liveMount?.dispose(); });
+  onCleanup(() => { observer?.disconnect(); syncPortal(true); document.removeEventListener("pointerdown", onDocumentPointer); document.removeEventListener("keydown", onDocumentKey); });
+  createEffect(() => { if (open()) syncPortal(); });
+  createEffect(() => { const _ = props.value; setSelected(props.value ?? selected()); });
 
   return (
     <FabricSurface sx={props.sx}>
       <SelectContext.Provider value={{ token: true }}>
-      <div class={`fui-select sel${props.error ? " Mui-error" : ""}${props.class ? ` ${props.class}` : props.className ? ` ${props.className}` : ""}`} ref={root} style={{ width: "100%", "min-width": 0 }}>
+      <div class={`fui-select sel${props.error ? " Mui-error" : ""}${props.class ? ` ${props.class}` : props.className ? ` ${props.className}` : ""}`} ref={root} data-open={open() ? "" : undefined} data-visible={open() ? "" : undefined} style={{ width: "100%", "min-width": 0 }}>
           <div class="sel__panel" ref={panel}>
             <button
               ref={(element) => {
@@ -169,25 +115,54 @@ export function Select<T = string>(props: { onChange?: (event: FabricValueEvent,
               role={props.SelectDisplayProps?.role ?? "combobox"}
               aria-label={props["aria-label"] ?? props.inputProps?.["aria-label"] ?? props.SelectDisplayProps?.["aria-label"] ?? props.label}
               aria-haspopup="listbox"
-              aria-expanded="false"
+              aria-expanded={open()}
+              aria-activedescendant={open() && active() >= 0 ? `${props.id ?? "fabric-sel"}-opt-${active()}` : undefined}
               aria-invalid={props["aria-invalid"] ?? (props.error || undefined)}
               aria-describedby={props["aria-describedby"] ?? props.inputProps?.["aria-describedby"]}
               disabled={props.disabled}
               {...props.inputProps}
               {...props.SelectDisplayProps}
+              onMouseDown={(event: MouseEvent) => { if (!props.disabled) { event.preventDefault(); mouseOpened = true; show(); } }}
+              onClick={(event: MouseEvent) => { if (mouseOpened) { mouseOpened = false; event.preventDefault(); event.stopImmediatePropagation(); return; } open() ? close() : show(); }}
+              onKeyDown={(event: KeyboardEvent) => {
+                props.inputProps?.onKeyDown?.(event); props.SelectDisplayProps?.onKeyDown?.(event);
+                if (event.defaultPrevented || props.disabled) return;
+                if (!open() && ["ArrowDown", "ArrowUp", "Enter", " "].includes(event.key)) { event.preventDefault(); show(); }
+                else if (open()) {
+                  if (event.key === "ArrowDown") { event.preventDefault(); move(1); }
+                  else if (event.key === "ArrowUp") { event.preventDefault(); move(-1); }
+                  else if (event.key === "Home") { event.preventDefault(); setActive(enabledIndices()[0] ?? -1); }
+                  else if (event.key === "End") { event.preventDefault(); setActive(enabledIndices().at(-1) ?? -1); }
+                  else if (event.key === "Enter" || event.key === " ") { event.preventDefault(); if (active() >= 0) pick(active()); }
+                  else if (event.key === "Escape") { event.preventDefault(); close(); }
+                  else if (event.key === "Tab") close();
+                }
+              }}
             >
               <span class="sel__value"><span>{shownValue()}</span></span>
               <span class="sel__chevron" aria-hidden="true">⌄</span>
             </button>
             <div class="sel__body" ref={body}>
-              <div class="sel__inner" inert>
-                <ul class="sel__list" role="listbox" tabindex="-1" ref={list} />
+              <div class="sel__inner">
+                <ul class="sel__list" role="listbox" tabindex="-1">
+                  <For each={options()}>{(option, index) => (
+                    <li
+                      id={`${props.id ?? "fabric-sel"}-opt-${index()}`}
+                      class="sel__option-disabled"
+                      role="option"
+                      aria-disabled={option.disabled ? "true" : undefined}
+                      aria-selected={String(option.value) === String(current()) ? "true" : undefined}
+                      data-active={open() && active() === index() ? "" : undefined}
+                      onClick={() => { if (!option.disabled) pick(index()); }}
+                      onPointerMove={() => { if (!option.disabled && open()) setActive(index()); }}
+                    ><span class="sel__option-label">{option.label}</span></li>
+                  )}</For>
+                </ul>
               </div>
-              <div class="sel__cloth"><canvas /></div>
             </div>
           </div>
           <span data-value aria-hidden="true" style={{ display: "none" }} />
-          <select ref={declarations} aria-hidden="true" tabindex="-1" style={{ display: "none" }} value={String(props.value ?? selected() ?? "")}>
+          <select ref={declarations} aria-hidden="true" tabindex="-1" style={{ display: "none" }} value={String(current() ?? "")}>
             {props.children}
           </select>
         </div>

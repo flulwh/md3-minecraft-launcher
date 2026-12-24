@@ -6,7 +6,6 @@ import { InputAdornment, InputBase, TextField } from "./fabric-fields";
 import { Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Tooltip, Snackbar } from "./fabric-overlays";
 import { Select, MenuItem } from "./fabric-select";
 import { uiStore, type ThemeMode } from "../stores/uiStore";
-import "./compat.css";
 
 export type { SxProps };
 export { Button, IconButton, Chip, Switch, LinearProgress, CircularProgress, Skeleton, InputAdornment, InputBase, TextField, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Tooltip, Snackbar, Select, MenuItem };

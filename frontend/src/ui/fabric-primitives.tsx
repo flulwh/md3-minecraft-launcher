@@ -1,15 +1,5 @@
-import { createEffect, onCleanup, onMount, Show, splitProps, type JSX } from "solid-js";
+import { createEffect, createSignal, Show, splitProps, type JSX } from "solid-js";
 import { FabricSurface } from "./fabric-sx";
-import { mount } from "../lib/fabricui/mount";
-import { Switch as SwitchEngine } from "../lib/fabricui/switch-engine";
-import { Progress } from "../lib/fabricui/progress-engine";
-import { start as startSkeleton } from "../lib/fabricui/skeleton-engine";
-import "../components/fabricui/button.css";
-import "../components/fabricui/badge.css";
-import "../components/fabricui/switch.css";
-import "../components/fabricui/progress.css";
-import "../components/fabricui/skeleton.css";
-import "./fabric-primitives.css";
 
 const Surface = FabricSurface;
 const cx = (...classes: unknown[]) => classes.filter(Boolean).join(" ");
@@ -41,59 +31,50 @@ export function Chip(props: any): JSX.Element {
   </Surface>;
 }
 
+/** Solid owns the official Fabric switch.css state attributes; no canvas engine is mounted. */
 export function Switch(props: any): JSX.Element {
-  let element!: HTMLButtonElement;
-  let live = true;
   const [p, rest] = splitProps(props, ["checked", "defaultChecked", "onChange", "onCheckedChange", "inputProps", "size", "sx", "class", "className"]);
-  onMount(() => {
-    const m = mount(() => new SwitchEngine(element, { onChange: (on: boolean) => {
-      const event = new Event("change", { bubbles: true });
-      Object.defineProperty(event, "target", { value: element });
-      Object.defineProperty(event, "currentTarget", { value: element });
-      p.onChange?.(event, on); p.onCheckedChange?.(on);
-      queueMicrotask(() => { if (live && p.checked !== undefined) element.setAttribute("aria-checked", String(p.checked)); });
-    } }));
-    onCleanup(() => { live = false; m.dispose(); });
-  });
-  createEffect(() => { if (element && p.checked !== undefined) element.setAttribute("aria-checked", String(p.checked)); });
-  return <Surface as="button" ref={(el: HTMLButtonElement) => { element = el; }} type="button" role="switch" aria-checked={p.checked ?? p.defaultChecked ?? false} {...rest} {...p.inputProps} class={cx("fui fui-switch switch", p.class, p.className)} sx={p.sx}><span class="switch__knob" /></Surface>;
-}
-
-interface Drawn { set(value: number): void; indeterminate(on: boolean): void; destroy(): void; }
-function useProgress(element: () => HTMLElement, props: any) {
-  let drawn: Drawn | undefined;
-  const indeterminate = () => props.variant !== "determinate";
-  onMount(() => {
-    // Canvas is optional: retain an accessible CSS fallback on software-only hosts.
-    if (!document.createElement("canvas").getContext("2d")) return;
-    const m = mount(() => Progress.get(element()) as Drawn);
-    const instance = m.instance as Drawn; drawn = instance;
-    instance.set(props.value ?? 0); instance.indeterminate(indeterminate());
-    onCleanup(() => { drawn = undefined; m.dispose(); });
-  });
-  createEffect(() => { const value = props.value ?? 0; const ind = indeterminate(); drawn?.set(value); drawn?.indeterminate(ind); });
+  const [internal, setInternal] = createSignal(Boolean(p.defaultChecked));
+  const [pressed, setPressed] = createSignal(false);
+  const checked = () => p.checked !== undefined ? Boolean(p.checked) : internal();
+  createEffect(() => { if (p.checked !== undefined) setInternal(Boolean(p.checked)); });
+  const commit = (event: Event) => {
+    if (rest.disabled) return;
+    const next = !checked();
+    if (p.checked === undefined) setInternal(next);
+    p.onChange?.(event, next);
+    p.onCheckedChange?.(next);
+  };
+  return <Surface as="button" type="button" role="switch"
+    {...rest} {...p.inputProps}
+    aria-checked={checked()} data-pressed={pressed() ? "" : undefined} disabled={rest.disabled}
+    class={cx("fui fui-switch switch", p.class, p.className)} sx={p.sx}
+    onPointerDown={(event: PointerEvent) => { if (!rest.disabled) setPressed(true); p.inputProps?.onPointerDown?.(event); }}
+    onPointerUp={(event: PointerEvent) => { setPressed(false); p.inputProps?.onPointerUp?.(event); }}
+    onPointerCancel={(event: PointerEvent) => { setPressed(false); p.inputProps?.onPointerCancel?.(event); }}
+    onBlur={(event: FocusEvent) => { setPressed(false); p.inputProps?.onBlur?.(event); }}
+    onClick={(event: MouseEvent) => { commit(event); p.inputProps?.onClick?.(event); }}
+    onKeyDown={(event: KeyboardEvent) => { if (event.key === " " || event.key === "Enter") { event.preventDefault(); } p.inputProps?.onKeyDown?.(event); }}>
+    <span class="switch__knob" /></Surface>;
 }
 
 export function LinearProgress(props: any): JSX.Element {
-  let el!: HTMLDivElement;
   const [p, rest] = splitProps(props, ["variant", "value", "color", "sx", "class", "className"]);
-  useProgress(() => el, p);
-  return <Surface ref={(node: HTMLDivElement) => { el = node; }} {...rest} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.variant === "determinate" ? p.value ?? 0 : undefined}
-    class={cx("fui fui-progress progress fabric-progress", p.class, p.className)} data-value={p.value ?? 0} data-indeterminate={p.variant !== "determinate" ? "" : undefined}
-    style={{ "--fabric-progress-value": `${Math.min(100, Math.max(0, p.value ?? 0))}%` }} sx={[p.color === "error" ? { "--fill": "var(--fabric-danger)" } : p.color === "warning" ? { "--fill": "var(--fabric-warning, #a56a15)" } : undefined, p.sx]} />;
+  const value = () => Math.min(100, Math.max(0, Number(p.value ?? 0)));
+  return <Surface {...rest} role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.variant === "determinate" ? value() : undefined}
+    class={cx("fui fui-progress progress fabric-progress", p.class, p.className)} data-value={value()} data-indeterminate={p.variant !== "determinate" ? "" : undefined}
+    style={{ "--fabric-progress-value": `${value()}%` }} sx={sxList(p.color === "error" ? { "--fill": "var(--fabric-danger)" } : p.color === "warning" ? { "--fill": "var(--fabric-warning, #a56a15)" } : undefined, p.sx)} />;
 }
 
 export function CircularProgress(props: any): JSX.Element {
-  let el!: HTMLDivElement;
   const [p, rest] = splitProps(props, ["variant", "value", "color", "size", "thickness", "sx", "class", "className"]);
-  useProgress(() => el, p);
-  return <Surface ref={(node: HTMLDivElement) => { el = node; }} {...rest} role="progressbar" aria-label={rest["aria-label"] ?? "加载中"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.variant === "determinate" ? p.value ?? 0 : undefined} data-value={p.value ?? 0} data-indeterminate={p.variant !== "determinate" ? "" : undefined}
+  const value = () => Math.min(100, Math.max(0, Number(p.value ?? 0)));
+  return <Surface {...rest} role="progressbar" aria-label={rest["aria-label"] ?? "加载中"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.variant === "determinate" ? value() : undefined} data-value={value()} data-indeterminate={p.variant !== "determinate" ? "" : undefined}
     class={cx("fui fui-progress progress-ring fabric-progress-ring", p.class, p.className)} style={{ "--s": length(p.size ?? 24), "--fill": p.color === "inherit" ? "currentColor" : "var(--fabric-text)" }} sx={p.sx} />;
 }
 
 export function Skeleton(props: any): JSX.Element {
   const [p, rest] = splitProps(props, ["variant", "shape", "width", "height", "animation", "sx", "class", "className"]);
-  onMount(() => { if (p.animation !== false) onCleanup(startSkeleton()); });
   const shape = () => p.shape ?? (p.variant === "circular" ? "circle" : p.variant === "rectangular" || p.variant === "rounded" ? "block" : "line");
-  return <Surface as="span" {...rest} aria-hidden="true" class={cx("fui fui-skeleton skeleton", `skeleton--${shape()}`, p.class, p.className)} style={{ "--w": length(p.width), "--h": length(p.height) }} sx={p.sx} />;
+  return <Surface as="span" {...rest} aria-hidden="true" data-static={p.animation === false ? "" : undefined} class={cx("fui fui-skeleton skeleton fabric-skeleton", `skeleton--${shape()}`, p.class, p.className)} style={{ "--w": length(p.width), "--h": length(p.height) }} sx={p.sx} />;
 }

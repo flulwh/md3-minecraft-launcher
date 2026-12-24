@@ -95,9 +95,7 @@ export function Sidebar(): JSX.Element {
                 onClick={() => navigate(item.to)}
                 sx={{
                   minHeight: 40, px: expanded() ? 1.5 : 0, justifyContent: expanded() ? "flex-start" : "center",
-                  borderRadius: "5px", color: "text.secondary", gap: 1.5,
-                  "&:hover": { bgcolor: "action.hover", color: "text.primary" },
-                  "&.active": { bgcolor: "action.selected", color: "text.primary" },
+                  borderRadius: "5px", gap: 1.5,
                   ...(index() === 4 ? { mt: 1.5 } : {}),
                 }}
               >

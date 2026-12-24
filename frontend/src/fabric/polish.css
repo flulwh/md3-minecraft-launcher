@@ -10,6 +10,7 @@
 .fabric-main {
   position: relative;
   isolation: isolate;
+  overflow-x: hidden;
 }
 
 .fabric-main::before,
@@ -27,7 +28,7 @@
   top: -160px;
   right: -120px;
   border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--fabric-primary) 10%, transparent), transparent 68%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--fabric-text) 10%, transparent), transparent 68%);
   filter: blur(4px);
 }
 

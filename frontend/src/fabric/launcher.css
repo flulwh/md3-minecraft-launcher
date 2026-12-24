@@ -61,6 +61,8 @@ body,
   --mui-palette-info-light: #a8d2ff;
   --mui-palette-info-dark: #3b82d0;
   --mui-palette-info-contrastText: #10243a;
+  --fabric-warning: #f5b942;
+  --fabric-info: #74b9ff;
   --mui-palette-action-active: #e0e0e0;
   --mui-palette-action-hover: rgba(224, 224, 224, 0.08);
   --mui-palette-action-selected: rgba(224, 224, 224, 0.16);
@@ -78,6 +80,8 @@ body,
   --mui-palette-info-light: #60a5fa;
   --mui-palette-info-dark: #1d4ed8;
   --mui-palette-info-contrastText: #ffffff;
+  --fabric-warning: #b7791f;
+  --fabric-info: #2563eb;
   --mui-palette-action-active: #1e1e1e;
   --mui-palette-action-hover: rgba(30, 30, 30, 0.04);
   --mui-palette-action-selected: rgba(30, 30, 30, 0.08);

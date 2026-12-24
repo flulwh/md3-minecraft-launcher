@@ -1,3 +1,4 @@
+import { createRoot } from "solid-js";
 import { createStore, unwrap } from "solid-js/store";
 import type { Accessor } from "solid-js";
 
@@ -96,5 +97,10 @@ export function create<T>(initializer?: StateCreator<T>): unknown {
     };
     return hook;
   };
-  return initializer ? build(initializer) : build;
+  // Stores are created at module scope, outside any component render. Give
+  // each store a stable root so Solid owns its internal computations instead
+  // of warning "computations created outside a createRoot or render".
+  return initializer
+    ? createRoot(() => build(initializer))
+    : ((init: StateCreator<T>) => createRoot(() => build(init)));
 }

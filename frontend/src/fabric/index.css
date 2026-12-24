@@ -1,0 +1,23 @@
+/* Coordinated Fabric Kit entry point.
+   Order matters: tokens → official component CSS → Solid wrapper layers →
+   launcher overrides. Application code must not import Fabric component CSS
+   directly so every screen gets the same cascade in dev and in the packaged app. */
+@import "./theme.css";
+@import "../components/fabricui/button.css";
+@import "../components/fabricui/badge.css";
+@import "../components/fabricui/switch.css";
+@import "../components/fabricui/progress.css";
+@import "../components/fabricui/skeleton.css";
+@import "../components/fabricui/input.css";
+@import "../components/fabricui/select.css";
+@import "../components/fabricui/dialog.css";
+@import "../components/fabricui/tooltip.css";
+@import "../components/fabricui/toast.css";
+@import "../ui/fabric-primitives.css";
+@import "../ui/fabric-fields.css";
+@import "../ui/fabric-overlays.css";
+@import "../ui/compat.css";
+@import "./motion.css";
+@import "./launcher.css";
+@import "./layout.css";
+@import "./polish.css";
