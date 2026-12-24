@@ -63,6 +63,50 @@ describe("crash-analyzer", () => {
     expect(diag.findings.length).toBeGreaterThan(0);
   });
 
+  it("classifies a shader compile failure as mod_error with a shader-specific fix", () => {
+    const diag = analyzeCrash({
+      ...base,
+      exitCode: 1,
+      signal: null,
+      logTail: ["[14:00:02] [Render thread/ERROR]: Invalid shader program: com.mojang.glshader.ShaderCompileException"],
+    });
+    expect(diag.headline.category).toBe("mod_error");
+    expect(diag.headline.summary).toMatch(/着色器/);
+    expect(diag.headline.suggestedFix).toMatch(/光影/);
+  });
+
+  it("classifies a mod built for another Minecraft version as mod_error", () => {
+    const diag = analyzeCrash({
+      ...base,
+      exitCode: 1,
+      signal: null,
+      logTail: ["[14:00:03] [main/ERROR]: Mod file 'somewhere.jar' requires Minecraft 1.19.2 but 1.20.1 is loaded"],
+    });
+    expect(diag.headline.category).toBe("mod_error");
+    expect(diag.headline.summary).toMatch(/版本不匹配/);
+  });
+
+  it("classifies TLS handshake failures as network_error", () => {
+    const diag = analyzeCrash({
+      ...base,
+      exitCode: 1,
+      signal: null,
+      logTail: ["[14:00:04] [main/ERROR]: javax.net.ssl.SSLHandshakeException: PKIX path building failed"],
+    });
+    expect(diag.headline.category).toBe("network_error");
+  });
+
+  it("classifies corrupted level data as missing_component with a restore hint", () => {
+    const diag = analyzeCrash({
+      ...base,
+      exitCode: 1,
+      signal: null,
+      logTail: ["[14:00:05] [Server thread/ERROR]: Failed to load level data: IOException while reading level"],
+    });
+    expect(diag.headline.category).toBe("missing_component");
+    expect(diag.headline.suggestedFix).toMatch(/备份|还原/);
+  });
+
   it("renders a markdown crash report that includes the diagnosis and evidence", () => {
     const tail = ["[14:00:00] [Client thread/ERROR]: java.lang.OutOfMemoryError: Java heap space"];
     const diag = analyzeCrash({ ...base, exitCode: 1, signal: null, logTail: tail });
