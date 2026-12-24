@@ -1,4 +1,4 @@
-import { createUniqueId } from "solid-js";
+import { Show, createUniqueId } from "solid-js";
 import { cx } from "../fabrickit";
 
 /**
@@ -9,6 +9,8 @@ import { cx } from "../fabrickit";
 export function InstanceCover(props: {
   name: string;
   loader?: string;
+  /** User-chosen icon: absolute path or file URL; when set it replaces the generated art. */
+  iconPath?: string | null;
   size?: "sm" | "md" | "lg" | "hero";
   class?: string;
 }): import("solid-js").JSX.Element {
@@ -24,7 +26,10 @@ export function InstanceCover(props: {
       style={{ "--cover-hue": String(hue()) }}
       aria-hidden="true"
     >
-      <svg viewBox="0 0 120 120" role="presentation">
+      <Show
+        when={props.iconPath}
+        fallback={
+        <svg viewBox="0 0 120 120" role="presentation">
         <defs>
           <linearGradient id={`${id}-bg`} x1="0" y1="0" x2="1" y2="1">
             <stop offset="0" stop-color={`hsl(${hue()} 30% 86%)`} />
@@ -47,7 +52,11 @@ export function InstanceCover(props: {
           <path d="M0 10l17 10 17-10" fill="none" stroke={`hsl(${hue()} 18% 18% / .26)`} stroke-width="1.1" />
           <path d="m8 15 17 10v8L8 23Z" fill="hsl(0 0% 100% / .14)" />
         </g>
-      </svg>
+        </svg>
+        }
+      >
+        <img class="fk-cover__img" src={props.iconPath!.startsWith("file:") ? props.iconPath! : `file:///${props.iconPath!.replace(/\\/g, "/").replace(/^([A-Za-z]:)/, "$1")}`} alt="" draggable={false} />
+      </Show>
     </span>
   );
 }

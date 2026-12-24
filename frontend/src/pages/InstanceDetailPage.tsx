@@ -160,7 +160,7 @@ export function InstanceDetailPage() {
             </A>
 
             <header class="fk-card detail-hero">
-              <InstanceCover name={inst().name} size="hero" />
+              <InstanceCover name={inst().name} iconPath={inst().iconPath} size="hero" />
               <div class="detail-hero__identity">
                 <span class="detail-hero__eyebrow">实例</span>
                 <h1>{inst().name}</h1>

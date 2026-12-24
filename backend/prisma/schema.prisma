@@ -55,6 +55,8 @@ model Instance {
   serverIp         String?
   /// user-facing tag labels, JSON array of strings
   tags             String?
+  /// absolute path or file URL of a user-chosen instance icon; null = generated cover
+  iconPath         String?
   /// pinned to the top of the instance list ("favorites")
   favorite         Boolean         @default(false)
   /// launch account pinned to this instance; falls back to the global current account when null

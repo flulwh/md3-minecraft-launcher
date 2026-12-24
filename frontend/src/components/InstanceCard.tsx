@@ -63,7 +63,7 @@ export function InstanceCard(props: InstanceCardProps) {
           }}
         />
         <header class="instance-card__head">
-          <InstanceCover name={props.instance.name} size="lg" />
+          <InstanceCover name={props.instance.name} iconPath={props.instance.iconPath} size="lg" />
           <div class="instance-card__identity">
             <h3 class="instance-card__name" title={props.instance.name}>{props.instance.name}</h3>
             <p class="instance-card__sub">Minecraft {props.instance.minecraftVersion}</p>
@@ -168,6 +168,21 @@ export function InstanceCard(props: InstanceCardProps) {
         </MenuItem>
         <MenuItem icon={<AppIcon name="folder_open" size={16} />} onClick={() => { closeMenu(); openGameDir(); }}>
           打开游戏目录
+        </MenuItem>
+        <MenuItem
+          icon={<AppIcon name="image" size={16} />}
+          onClick={() => {
+            closeMenu();
+            void window.launcher?.pickImage().then((picked) => {
+              if (!picked) return;
+              updateInstance.mutate(
+                { iconPath: picked },
+                { onSuccess: () => toast.success("已更新实例图标"), onError: (err) => toast.error(err instanceof Error ? err.message : "图标更新失败") },
+              );
+            });
+          }}
+        >
+          选择图标
         </MenuItem>
         <MenuItem
           disabled={runningLike()}

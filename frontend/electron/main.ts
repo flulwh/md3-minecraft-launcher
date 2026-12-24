@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, ipcMain, session, shell } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, session, shell } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -289,6 +289,18 @@ ipcMain.handle("window:isMaximized", (e) => {
 
 ipcMain.handle("shell:openPath", (_e, p: string) => shell.openPath(p));
 ipcMain.handle("shell:revealItem", (_e, p: string) => shell.showItemInFolder(p));
+ipcMain.handle("dialog:pickImage", async (e) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const result = await dialog.showOpenDialog(win!, {
+    title: "选择实例图标",
+    properties: ["openFile"],
+    filters: [
+      { name: "图片", extensions: ["png", "jpg", "jpeg", "webp", "gif", "ico"] },
+    ],
+  });
+  if (result.canceled || result.filePaths.length === 0) return null;
+  return result.filePaths[0]!;
+});
 ipcMain.handle("shell:openExternal", (_e, url: string) => {
   if (/^https?:\/\//.test(url)) void shell.openExternal(url);
 });

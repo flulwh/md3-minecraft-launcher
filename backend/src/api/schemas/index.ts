@@ -40,6 +40,7 @@ export const createInstanceSchema = z.object({
   serverIp: z.string().max(255).optional(),
   tags: z.array(z.string().min(1).max(32)).max(32).optional(),
   favorite: z.boolean().optional(),
+  iconPath: z.string().max(2048).nullable().optional(),
 });
 
 export const patchInstanceSchema = createInstanceSchema.partial();

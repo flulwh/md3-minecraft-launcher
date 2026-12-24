@@ -41,6 +41,8 @@ export interface InstanceDto {
   serverIp: string | null;
   tags: string[];
   favorite: boolean;
+  /** Absolute path or file URL of a user-chosen icon; null = generated cover. */
+  iconPath: string | null;
   /** Launch account pinned to this instance; falls back to the global current account when null. */
   preferredAccountId: string | null;
   gameDir: string;
@@ -66,6 +68,7 @@ export interface InstanceCreateInput {
   serverIp?: string;
   tags?: string[];
   favorite?: boolean;
+  iconPath?: string | null;
   preferredAccountId?: string | null;
 }
 

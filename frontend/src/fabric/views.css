@@ -31,6 +31,7 @@ html[data-theme="dark"] {
   box-shadow: inset 0 0 0 1px rgb(0 0 0 / .08), 0 4px 12px rgb(0 0 0 / .1);
 }
 .fk-cover svg { display: block; width: 100%; height: 100%; }
+.fk-cover .fk-cover__img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .fk-cover--sm { width: 38px; height: 38px; border-radius: 11px; }
 .fk-cover--md { width: 48px; height: 48px; border-radius: 14px; }
 .fk-cover--lg { width: 62px; height: 62px; border-radius: 18px; }
