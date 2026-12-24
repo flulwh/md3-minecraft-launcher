@@ -53,6 +53,8 @@ model Instance {
   height           Int?
   fullscreen       Boolean         @default(false)
   serverIp         String?
+  /// create a backup of the instance before every launch (HMCL-style pre-launch backup)
+  autoBackup       Boolean         @default(false)
   /// user-facing tag labels, JSON array of strings
   tags             String?
   /// absolute path or file URL of a user-chosen instance icon; null = generated cover

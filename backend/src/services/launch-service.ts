@@ -13,6 +13,7 @@ import { InstanceService } from "./instance-service.js";
 import { AuthenticationService } from "../core/authentication/authentication-service.js";
 import { MinecraftProcessManager } from "../core/process/process-manager.js";
 import { LaunchCommandBuilder, LaunchCommand, assertSafeLaunchJvmArg } from "../core/launch/launch-command-builder.js";
+import { BackupManager } from "../instance/BackupManager.js";
 import { ClasspathBuilder } from "../core/classpath/classpath-builder.js";
 import { GameArgumentResolver } from "../core/arguments/game-argument-resolver.js";
 import { JvmArgumentResolver } from "../core/arguments/jvm-argument-resolver.js";
@@ -131,6 +132,7 @@ export class LaunchService {
   private readonly gameArgs: GameArgumentResolver;
   private readonly jvmArgs: JvmArgumentResolver;
   private readonly preflightChecker: PreflightChecker;
+  private readonly backups: BackupManager;
   /** Per-instance launch mutex — prevents rapid double-click from spawning two
    *  concurrent launch attempts (race between `isRunning` check and process
    *  creation, #9). */
@@ -152,6 +154,7 @@ export class LaunchService {
     this.gameArgs = new GameArgumentResolver(logger);
     this.jvmArgs = new JvmArgumentResolver(logger);
     this.preflightChecker = new PreflightChecker(logger);
+    this.backups = new BackupManager(config, db, bus, instances, logger);
     this.wireSessionPersistence();
   }
 
@@ -466,6 +469,20 @@ export class LaunchService {
         removedJvmArgs: removed.map((r) => ({ argument: r.argument, minJava: r.minJava, reason: r.reason })),
         profile,
       };
+    }
+
+    // ---- Pre-launch backup (HMCL-style 自动备份): a best-effort snapshot of
+    // the instance before every launch when the user opted in.
+    if (instance.autoBackup && !opts.dryRun) {
+      try {
+        const backup = await this.backups.create(instance.id, { label: "auto-launch" });
+        this.logger.info({ instanceId: instance.id, backupId: backup.id }, "pre-launch backup created");
+      } catch (err) {
+        this.logger.warn(
+          { instanceId: instance.id, err: err instanceof Error ? err.message : String(err) },
+          "pre-launch backup failed; continuing launch",
+        );
+      }
     }
 
     // ---- Persist session then spawn

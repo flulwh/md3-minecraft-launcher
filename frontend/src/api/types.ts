@@ -70,6 +70,8 @@ export interface InstanceDto {
   height: number | null;
   fullscreen: boolean;
   serverIp: string | null;
+  /** Create a backup before every launch (HMCL-style pre-launch backup). */
+  autoBackup: boolean;
   tags: string[];
   favorite: boolean;
   /** Absolute path or file URL of a user-chosen icon; null = generated cover. */

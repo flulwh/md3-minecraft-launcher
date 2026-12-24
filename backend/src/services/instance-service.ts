@@ -23,6 +23,7 @@ export const instanceCreateSchema = z.object({
   height: z.number().int().min(240).max(16384).optional(),
   fullscreen: z.boolean().optional(),
   serverIp: z.string().max(255).optional(),
+  autoBackup: z.boolean().optional(),
   tags: z.array(z.string().min(1).max(32)).max(32).optional(),
   iconPath: z.string().max(2048).nullable().optional(),
   notes: z.string().max(10000).nullable().optional(),
@@ -51,6 +52,7 @@ export interface InstanceDto {
   height: number | null;
   fullscreen: boolean;
   serverIp: string | null;
+  autoBackup: boolean;
   tags: string[];
   favorite: boolean;
   iconPath: string | null;
@@ -105,6 +107,7 @@ export class InstanceService {
         ...(input.height !== undefined ? { height: input.height } : {}),
         ...(input.fullscreen !== undefined ? { fullscreen: input.fullscreen } : {}),
         ...(input.serverIp !== undefined ? { serverIp: input.serverIp } : {}),
+        ...(input.autoBackup !== undefined ? { autoBackup: input.autoBackup } : {}),
         ...(input.tags !== undefined ? { tags: JSON.stringify(input.tags) } : {}),
         ...(input.favorite !== undefined ? { favorite: input.favorite } : {}),
         ...(input.iconPath !== undefined ? { iconPath: input.iconPath } : {}),
@@ -145,6 +148,7 @@ export class InstanceService {
         ...(patch.height !== undefined ? { height: patch.height } : {}),
         ...(patch.fullscreen !== undefined ? { fullscreen: patch.fullscreen } : {}),
         ...(patch.serverIp !== undefined ? { serverIp: patch.serverIp } : {}),
+        ...(patch.autoBackup !== undefined ? { autoBackup: patch.autoBackup } : {}),
         ...(patch.tags !== undefined ? { tags: JSON.stringify(patch.tags) } : {}),
         ...(patch.favorite !== undefined ? { favorite: patch.favorite } : {}),
         ...(patch.iconPath !== undefined ? { iconPath: patch.iconPath } : {}),
@@ -250,6 +254,7 @@ export class InstanceService {
     height: number | null;
     fullscreen: boolean;
     serverIp: string | null;
+    autoBackup: boolean;
     tags: string | null;
     favorite: boolean;
     iconPath: string | null;
@@ -276,6 +281,7 @@ export class InstanceService {
       height: row.height,
       fullscreen: row.fullscreen,
       serverIp: row.serverIp,
+      autoBackup: row.autoBackup,
       tags: parseJsonArray(row.tags),
       favorite: row.favorite,
       iconPath: row.iconPath,

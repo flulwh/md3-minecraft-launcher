@@ -634,6 +634,7 @@ function SettingsForm(props: SettingsFormProps) {
   const [javaPath, setJavaPath] = createSignal(props.inst.javaPath ?? "");
   const [serverIp, setServerIp] = createSignal(props.inst.serverIp ?? "");
   const [fullscreen, setFullscreen] = createSignal(props.inst.fullscreen);
+  const [autoBackup, setAutoBackup] = createSignal(props.inst.autoBackup);
   const [width, setWidth] = createSignal(String(props.inst.width ?? ""));
   const [height, setHeight] = createSignal(String(props.inst.height ?? ""));
   const [jvmArgsText, setJvmArgsText] = createSignal(props.inst.jvmArgs.join("\n"));
@@ -649,6 +650,7 @@ function SettingsForm(props: SettingsFormProps) {
       memory() !== props.inst.memoryMaxMb ||
       serverIp() !== (props.inst.serverIp ?? "") ||
       fullscreen() !== props.inst.fullscreen ||
+      autoBackup() !== props.inst.autoBackup ||
       javaPath() !== (props.inst.javaPath ?? "") ||
       jvmArgsText() !== props.inst.jvmArgs.join("\n") ||
       width() !== String(props.inst.width ?? "") ||
@@ -671,6 +673,7 @@ function SettingsForm(props: SettingsFormProps) {
     javaPath: javaPath(),
     serverIp: serverIp().trim() || undefined,
     fullscreen: fullscreen(),
+    autoBackup: autoBackup(),
     ...(width() !== "" && Number(width()) >= 320 ? { width: Number(width()) } : {}),
     ...(height() !== "" && Number(height()) >= 240 ? { height: Number(height()) } : {}),
     jvmArgs: jvmArgsText().split("\n").map((s) => s.trim()).filter(Boolean),
@@ -686,6 +689,7 @@ function SettingsForm(props: SettingsFormProps) {
     setJavaPath(props.inst.javaPath ?? "");
     setServerIp(props.inst.serverIp ?? "");
     setFullscreen(props.inst.fullscreen);
+    setAutoBackup(props.inst.autoBackup);
     setWidth(String(props.inst.width ?? ""));
     setHeight(String(props.inst.height ?? ""));
     setJvmArgsText(props.inst.jvmArgs.join("\n"));
@@ -788,6 +792,10 @@ function SettingsForm(props: SettingsFormProps) {
           <div class="set-row">
             <div class="set-row__text"><h3>自动连接服务器</h3><p>启动后直接进入该服务器；留空则不自动连接。</p></div>
             <div class="set-row__control"><TextInput class="detail-ip-input" value={serverIp()} placeholder="mc.example.com:25565" onInput={(event) => setServerIp(event.currentTarget.value)} aria-label="自动连接服务器" /></div>
+          </div>
+          <div class="set-row">
+            <div class="set-row__text"><h3>启动前自动备份</h3><p>每次启动前自动创建一个实例备份（保存存档与配置）；备份可在备份面板还原。</p></div>
+            <div class="set-row__control"><Switch checked={autoBackup()} onChange={setAutoBackup} label="启动前自动备份" /></div>
           </div>
           <div class="set-row" data-wide>
             <div class="set-row__text"><h3>额外 JVM 参数</h3><p>每行一条，例如 -XX:+UseG1GC；会追加到该实例的启动命令。</p></div>
