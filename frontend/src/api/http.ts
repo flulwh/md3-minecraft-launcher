@@ -116,4 +116,15 @@ export const http = {
   /** Raw multipart/form-data upload; the browser sets the boundary. */
   upload: <T>(path: string, formBody: FormData): Promise<T> =>
     request<T>(path, { method: "POST", body: formBody }),
+  /** Raw text response (e.g. game logs); not the JSON envelope. */
+  rawText: async (path: string): Promise<string> => {
+    const token = await resolveApiToken();
+    const res = await fetch(API_BASE + path, {
+      headers: token !== null ? { [API_TOKEN_HEADER]: token } : {},
+    });
+    if (!res.ok) {
+      throw new ApiError("REQUEST_ERROR", `请求失败 (${res.status})`, undefined, res.status);
+    }
+    return res.text();
+  },
 };

@@ -79,6 +79,26 @@ export async function contentRoutes(app: FastifyInstance, c: AppContainer): Prom
       .header("cache-control", "private, max-age=60")
       .send(Readable.toWeb(fs.createReadStream(path)) as unknown as NodeJS.ReadableStream);
   });
+
+  /** GET /instances/:id/gamelogs — list game log files (latest.log first) */
+  app.get("/api/v1/instances/:id/gamelogs", async (req, reply) => {
+    const { id } = parseBody(contentParamsSchema.omit({ kind: true }), req.params);
+    return ok(reply, await c.content.listGameLogs(id));
+  });
+
+  /** GET /instances/:id/gamelogs/:file — serve one game log as plain text */
+  app.get("/api/v1/instances/:id/gamelogs/:file", async (req, reply) => {
+    const { id, file } = parseBody(
+      contentParamsSchema.omit({ kind: true }).extend({ file: z.string().min(1) }),
+      req.params,
+    );
+    const path = await c.content.gameLogPath(id, file);
+    const isGzip = file.toLowerCase().endsWith(".gz");
+    return reply
+      .type(isGzip ? "application/gzip" : "text/plain; charset=utf-8")
+      .header("cache-control", "no-store")
+      .send(Readable.toWeb(fs.createReadStream(path)) as unknown as NodeJS.ReadableStream);
+  });
 }
 
 function requireKind(segment: string): ContentKind {

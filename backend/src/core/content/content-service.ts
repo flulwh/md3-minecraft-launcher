@@ -435,6 +435,45 @@ export class ContentManager {
     }
   }
 
+  /** Log files in an instance's logs directory (latest.log first). */
+  async listGameLogs(instanceId: string): Promise<ScreenshotEntry[]> {
+    await this.instances.require(instanceId);
+    const dir = path.join(this.instances.gameDirectory(instanceId), "logs");
+    let entries: fs.Dirent[];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); }
+    catch { return []; }
+    const out: ScreenshotEntry[] = [];
+    for (const entry of entries) {
+      const lower = entry.name.toLowerCase();
+      if (!entry.isFile() || (!(lower.endsWith(".log") || lower.endsWith(".log.gz"))) || entry.name.startsWith(".")) continue;
+      try {
+        const stat = fs.statSync(path.join(dir, entry.name));
+        out.push({
+          name: entry.name,
+          sizeBytes: stat.size,
+          lastModified: new Date(stat.mtimeMs).toISOString(),
+        });
+      } catch { /* vanished */ }
+    }
+    const isLatest = (name: string): boolean => name === "latest.log";
+    return out.sort((a, b) => {
+      if (isLatest(a.name) !== isLatest(b.name)) return isLatest(a.name) ? -1 : 1;
+      return b.lastModified.localeCompare(a.lastModified);
+    });
+  }
+
+  /** Absolute path of a game log file after validating the name. */
+  async gameLogPath(instanceId: string, name: string): Promise<string> {
+    await this.instances.require(instanceId);
+    if (!/^[A-Za-z0-9][A-Za-z0-9 ._\-]{0,128}\.log(\.gz)?$/i.test(name)) {
+      throw new ValidationError("日志文件名无效");
+    }
+    const dir = path.join(this.instances.gameDirectory(instanceId), "logs");
+    const resolved = resolveInside(dir, name);
+    if (!fs.existsSync(resolved)) throw new ValidationError("日志不存在");
+    return resolved;
+  }
+
   /** World saves in an instance that can receive a data pack. */
   async listWorlds(instanceId: string): Promise<WorldEntry[]> {
     await this.instances.require(instanceId);

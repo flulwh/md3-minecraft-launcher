@@ -60,6 +60,13 @@ export const screenshotsApi = {
     `/api/v1/instances/${encodeURIComponent(instanceId)}/screenshots/${encodeURIComponent(name)}`,
 };
 
+export const gameLogsApi = {
+  list: (instanceId: string): Promise<ScreenshotEntry[]> =>
+    http.get(`/api/v1/instances/${encodeURIComponent(instanceId)}/gamelogs`),
+  latestText: (instanceId: string): Promise<string> =>
+    http.rawText(`/api/v1/instances/${encodeURIComponent(instanceId)}/gamelogs/latest.log`),
+};
+
 export const playtimeApi = {
   get: (): Promise<PlaytimeStats> => http.get("/api/v1/launch/playtime"),
 };

@@ -242,4 +242,29 @@ describe("ContentManager", () => {
     await expect(h.manager.screenshotPath("inst-1", "missing.png")).rejects.toThrow(/不存在/);
   });
 
+  it("lists game logs with latest.log first and rotates after", async () => {
+    const h = newHarness();
+    const logs = path.join(h.gameDir, "logs");
+    fs.mkdirSync(logs, { recursive: true });
+    fs.writeFileSync(path.join(logs, "2026-01-01-1.log.gz"), "gz");
+    fs.writeFileSync(path.join(logs, "latest.log"), "latest");
+    fs.writeFileSync(path.join(logs, "debug.log"), "debug");
+    fs.utimesSync(path.join(logs, "debug.log"), new Date(Date.now() - 60000), new Date(Date.now() - 60000));
+    const list = await h.manager.listGameLogs("inst-1");
+    expect(list.map((s) => s.name)).toEqual(["latest.log", "2026-01-01-1.log.gz", "debug.log"]);
+    expect(await h.manager.listGameLogs("inst-2-fresh")).toBeDefined();
+  });
+
+  it("resolves a game log inside the folder and rejects traversal", async () => {
+    const h = newHarness();
+    const logs = path.join(h.gameDir, "logs");
+    fs.mkdirSync(logs, { recursive: true });
+    fs.writeFileSync(path.join(logs, "latest.log"), "hello log");
+    const p = await h.manager.gameLogPath("inst-1", "latest.log");
+    expect(fs.readFileSync(p, "utf8")).toBe("hello log");
+    await expect(h.manager.gameLogPath("inst-1", "..\\mods\\a.jar")).rejects.toThrow(/无效/);
+    await expect(h.manager.gameLogPath("inst-1", "latest.log.txt")).rejects.toThrow(/无效/);
+    await expect(h.manager.gameLogPath("inst-1", "missing.log")).rejects.toThrow(/不存在/);
+  });
+
 });
