@@ -41,6 +41,7 @@ export const createInstanceSchema = z.object({
   tags: z.array(z.string().min(1).max(32)).max(32).optional(),
   favorite: z.boolean().optional(),
   iconPath: z.string().max(2048).nullable().optional(),
+  notes: z.string().max(10000).nullable().optional(),
 });
 
 export const patchInstanceSchema = createInstanceSchema.partial();

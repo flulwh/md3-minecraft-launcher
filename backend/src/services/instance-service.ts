@@ -25,6 +25,7 @@ export const instanceCreateSchema = z.object({
   serverIp: z.string().max(255).optional(),
   tags: z.array(z.string().min(1).max(32)).max(32).optional(),
   iconPath: z.string().max(2048).nullable().optional(),
+  notes: z.string().max(10000).nullable().optional(),
   favorite: z.boolean().optional(),
   preferredAccountId: z.string().max(64).nullable().optional(),
 });
@@ -52,6 +53,7 @@ export interface InstanceDto {
   tags: string[];
   favorite: boolean;
   iconPath: string | null;
+  notes: string | null;
   preferredAccountId: string | null;
   gameDir: string;
   status: string;
@@ -104,6 +106,7 @@ export class InstanceService {
         ...(input.tags !== undefined ? { tags: JSON.stringify(input.tags) } : {}),
         ...(input.favorite !== undefined ? { favorite: input.favorite } : {}),
         ...(input.iconPath !== undefined ? { iconPath: input.iconPath } : {}),
+        ...(input.notes !== undefined ? { notes: input.notes } : {}),
         ...(input.preferredAccountId !== undefined ? { preferredAccountId: input.preferredAccountId } : {}),
       },
     });
@@ -142,6 +145,7 @@ export class InstanceService {
         ...(patch.tags !== undefined ? { tags: JSON.stringify(patch.tags) } : {}),
         ...(patch.favorite !== undefined ? { favorite: patch.favorite } : {}),
         ...(patch.iconPath !== undefined ? { iconPath: patch.iconPath } : {}),
+        ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
         ...(patch.preferredAccountId !== undefined ? { preferredAccountId: patch.preferredAccountId } : {}),
       },
     });
@@ -232,6 +236,7 @@ export class InstanceService {
     tags: string | null;
     favorite: boolean;
     iconPath: string | null;
+    notes: string | null;
     preferredAccountId: string | null;
     status: string;
     installedAt: Date | null;
@@ -256,6 +261,7 @@ export class InstanceService {
       tags: parseJsonArray(row.tags),
       favorite: row.favorite,
       iconPath: row.iconPath,
+      notes: row.notes,
       preferredAccountId: row.preferredAccountId,
       gameDir: this.gameDirectory(row.id),
       status: row.status,

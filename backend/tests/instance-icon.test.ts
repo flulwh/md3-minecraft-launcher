@@ -37,7 +37,7 @@ describe("instance iconPath", () => {
 
   it("persists iconPath on create and patch", async () => {
     const { service, client } = makeService();
-    await service.create({ name: "x", minecraftVersion: "1.20.1", iconPath: "C:/i.png" });
+    await service.create({ name: "x", minecraftVersion: "1.20.1", loader: "vanilla", iconPath: "C:/i.png" });
     expect(client.instance.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ iconPath: "C:/i.png" }) }));
     await service.update("inst1", { iconPath: null });
     expect(client.instance.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ iconPath: null }) }));

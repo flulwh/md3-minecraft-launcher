@@ -486,17 +486,21 @@ function OverviewTab(props: { instanceId: string }) {
 }
 
 function InstanceNotes(props: { instanceId: string }) {
-  const saved = workspaceStore((state) => state.notes[props.instanceId] ?? "");
+  const instance = useInstance(() => props.instanceId);
+  const updateInstance = useUpdateInstance(() => props.instanceId);
+  const saved = () => instance.data?.notes ?? workspaceStore.getState().notes[props.instanceId] ?? "";
   const [draft, setDraft] = createSignal(saved());
   const [dirty, setDirty] = createSignal(false);
   createEffect(() => {
-    setDraft(workspaceStore.getState().notes[props.instanceId] ?? "");
+    setDraft(instance.data?.notes ?? workspaceStore.getState().notes[props.instanceId] ?? "");
     setDirty(false);
   });
   const save = (): void => {
-    workspaceStore.getState().setNote(props.instanceId, draft());
+    updateInstance.mutate(
+      { notes: draft() },
+      { onSuccess: () => { setDirty(false); toast.success("备注已保存"); }, onError: (err) => toast.error(err instanceof Error ? err.message : "备注保存失败") },
+    );
     setDirty(false);
-    toast.success("备注已保存在本机");
   };
   return (
     <section class="fk-card detail-notes" aria-label="实例备注">
@@ -524,7 +528,7 @@ function InstanceNotes(props: { instanceId: string }) {
         aria-label="实例备注"
       />
       <div class="detail-notes__foot">
-        <span>{draft().length} / 2000 · 仅保存在本机</span>
+        <span>{draft().length} / 10000 · 已同步到服务器</span>
         <span class="detail-card-head__spacer" />
         <Button size="sm" variant="soft" disabled={!dirty()} onClick={save}>保存备注</Button>
       </div>
