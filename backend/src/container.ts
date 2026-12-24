@@ -37,6 +37,7 @@ import { ModpackInstaller } from "./core/market/modpack-installer.js";
 import { WebSocketManager } from "./websocket/manager.js";
 import { LogBuffer, rootLogBuffer } from "./core/log/log-buffer.js";
 import { HealthChecker } from "./instance/HealthChecker.js";
+import { UpdateCheckService } from "./services/update-check-service.js";
 
 /**
  * Composition root. Manual DI keeps the dependency graph explicit:
@@ -84,6 +85,7 @@ export class AppContainer {
   readonly market: MarketService;
   readonly modpacks: ModpackInstaller;
   readonly autoDeps: AutoDependencyService;
+  readonly updateCheck: UpdateCheckService;
 
   constructor(config: AppConfig) {
     this.config = config;
@@ -251,6 +253,9 @@ export class AppContainer {
       this.content,
       this.logger.child({ module: "auto-deps" }),
     );
+
+    // --- launcher self-update check
+    this.updateCheck = new UpdateCheckService(config, this.logger.child({ module: "update-check" }), this.http);
 
     // --- installation engine (state machine + plan + orchestration)
     this.installs = new InstallationManager(

@@ -6,6 +6,7 @@ import type {
   LaunchResult,
   LiveSession,
   SettingsPayload,
+  UpdateCheckResult,
 } from "./types";
 
 export interface LaunchOptionsInput {
@@ -48,4 +49,9 @@ export const settingsApi = {
 
 export const healthApi = {
   get: () => http.get<{ status: string; uptimeSec: number; version: string }>("/api/v1/health"),
+};
+
+export const appApi = {
+  updateCheck: (force = false): Promise<UpdateCheckResult> =>
+    http.get(`/api/v1/app/update-check${force ? "?force=1" : ""}`),
 };

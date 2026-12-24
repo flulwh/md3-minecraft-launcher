@@ -36,6 +36,8 @@ const EnvSchema = z.object({
   ASSETS_DIR: z.string().optional(),
   LAUNCHER_NAME: z.string().default("NodeLauncher"),
   LAUNCHER_VERSION: z.string().default("0.1.0"),
+  /** owner/name of the GitHub repo to poll for launcher releases; absent disables update checks. */
+  UPSTREAM_REPO: z.string().optional(),
   DOWNLOAD_CONCURRENCY: z.coerce.number().int().min(1).max(64).default(8),
   HTTP_TIMEOUT_MS: z.coerce.number().int().min(1000).default(30_000),
   /** auto = official first with BMCLAPI fallback; bmclapi = CN mirror first */

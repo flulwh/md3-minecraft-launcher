@@ -1,5 +1,16 @@
 export type LoaderId = "vanilla" | "fabric" | "forge" | "neoforge" | "quilt";
 
+/** Result of GET /api/v1/app/update-check. */
+export interface UpdateCheckResult {
+  currentVersion: string;
+  latestVersion: string | null;
+  updateAvailable: boolean;
+  releaseUrl: string | null;
+  releaseNotes: string | null;
+  publishedAt: string | null;
+  checkedAt: string;
+}
+
 /** Directory-scoped instance content that can be listed/toggled/deleted. */
 export type ContentKind = "mod" | "resourcepack" | "shaderpack";
 

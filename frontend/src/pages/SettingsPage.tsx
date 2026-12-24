@@ -9,6 +9,7 @@ import { uiStore, type ThemeMode, type MotionPreference } from "../stores/uiStor
 import { APP_VERSION } from "../theme/tokens";
 import { useMotionPreferences } from "../motion";
 import type { SettingsPayload } from "../api/types";
+import { appApi } from "../api/launcherApi";
 import { SystemLogPanel } from "../components/SystemLogPanel";
 import {
   Badge,
@@ -182,6 +183,8 @@ export function SettingsPage() {
 
           <JavaSection />
 
+          <AboutSection />
+
           <Section id="sec-downloads" icon="download" title="下载" hint="并发连接与资源镜像">
             <Row label="并发下载数" description="同时进行的文件下载数量；过高可能占用更多带宽。">
               <div class="set-slider">
@@ -268,6 +271,50 @@ function Row(props: { label: string; description?: string; wide?: boolean; child
       </div>
       <div class="set-row__control">{props.children}</div>
     </div>
+  );
+}
+
+function AboutSection() {
+  const [result, setResult] = createSignal<Awaited<ReturnType<typeof appApi.updateCheck>> | null>(null);
+  const [checking, setChecking] = createSignal(false);
+
+  const run = (force: boolean): void => {
+    setChecking(true);
+    appApi
+      .updateCheck(force)
+      .then((r) => { setResult(r); if (r.latestVersion === null) toast.error("检查更新失败：未配置更新源或网络不可用"); })
+      .catch(() => toast.error("检查更新失败"))
+      .finally(() => setChecking(false));
+  };
+
+  return (
+    <Section id="sec-about" icon="info" title="关于" hint="当前版本与可用更新">
+      <Row label="当前版本" description={`flu launcher v${APP_VERSION}`}>
+        <div class="about-actions">
+          <Button size="sm" variant="soft" loading={checking()} onClick={() => run(true)}>
+            检查更新
+          </Button>
+        </div>
+      </Row>
+      <Show when={result()?.latestVersion}>
+        {(latest) => (
+          <Row
+            label={result()!.updateAvailable ? `发现新版本 v${latest()}` : `已是最新版本（上游 v${latest()}）`}
+            description={
+              result()!.updateAvailable
+                ? `发布于 ${result()!.publishedAt?.slice(0, 10) ?? "未知日期"}。点击前往发布页下载。`
+                : "当前已是上游最新发布版本."
+            }
+          >
+            <Show when={result()!.updateAvailable && result()!.releaseUrl}>
+              <Button size="sm" variant="primary" onClick={() => void window.launcher?.openExternal(result()!.releaseUrl!)}>
+                前往发布页
+              </Button>
+            </Show>
+          </Row>
+        )}
+      </Show>
+    </Section>
   );
 }
 
