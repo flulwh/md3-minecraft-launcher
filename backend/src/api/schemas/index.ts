@@ -42,6 +42,7 @@ export const createInstanceSchema = z.object({
   favorite: z.boolean().optional(),
   iconPath: z.string().max(2048).nullable().optional(),
   notes: z.string().max(10000).nullable().optional(),
+  customGameDir: z.string().max(1024).nullable().optional(),
 });
 
 export const patchInstanceSchema = createInstanceSchema.partial();

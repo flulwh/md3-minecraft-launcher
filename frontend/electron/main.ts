@@ -301,6 +301,15 @@ ipcMain.handle("dialog:pickImage", async (e) => {
   if (result.canceled || result.filePaths.length === 0) return null;
   return result.filePaths[0]!;
 });
+ipcMain.handle("dialog:pickFolder", async (e) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const result = await dialog.showOpenDialog(win!, {
+    title: "选择游戏目录",
+    properties: ["openDirectory", "createDirectory"],
+  });
+  if (result.canceled || result.filePaths.length === 0) return null;
+  return result.filePaths[0]!;
+});
 ipcMain.handle("shell:openExternal", (_e, url: string) => {
   if (/^https?:\/\//.test(url)) void shell.openExternal(url);
 });

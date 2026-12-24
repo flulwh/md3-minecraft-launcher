@@ -26,6 +26,7 @@ export const instanceCreateSchema = z.object({
   tags: z.array(z.string().min(1).max(32)).max(32).optional(),
   iconPath: z.string().max(2048).nullable().optional(),
   notes: z.string().max(10000).nullable().optional(),
+  customGameDir: z.string().max(1024).nullable().optional(),
   favorite: z.boolean().optional(),
   preferredAccountId: z.string().max(64).nullable().optional(),
 });
@@ -54,6 +55,7 @@ export interface InstanceDto {
   favorite: boolean;
   iconPath: string | null;
   notes: string | null;
+  customGameDir: string | null;
   preferredAccountId: string | null;
   gameDir: string;
   status: string;
@@ -107,10 +109,11 @@ export class InstanceService {
         ...(input.favorite !== undefined ? { favorite: input.favorite } : {}),
         ...(input.iconPath !== undefined ? { iconPath: input.iconPath } : {}),
         ...(input.notes !== undefined ? { notes: input.notes } : {}),
+        ...(input.customGameDir !== undefined ? { customGameDir: input.customGameDir } : {}),
         ...(input.preferredAccountId !== undefined ? { preferredAccountId: input.preferredAccountId } : {}),
       },
     });
-    this.prepareDirectories(row.id);
+    this.prepareDirectories(row.id, row);
     this.bus.publish(Events.INSTANCE_UPDATED, { id: row.id, action: "created" }, row.id);
     return this.toDto(row);
   }
@@ -145,6 +148,7 @@ export class InstanceService {
         ...(patch.tags !== undefined ? { tags: JSON.stringify(patch.tags) } : {}),
         ...(patch.favorite !== undefined ? { favorite: patch.favorite } : {}),
         ...(patch.iconPath !== undefined ? { iconPath: patch.iconPath } : {}),
+        ...(patch.customGameDir !== undefined ? { customGameDir: patch.customGameDir } : {}),
         ...(patch.notes !== undefined ? { notes: patch.notes } : {}),
         ...(patch.preferredAccountId !== undefined ? { preferredAccountId: patch.preferredAccountId } : {}),
       },
@@ -199,15 +203,28 @@ export class InstanceService {
     return dir;
   }
 
-  nativesDirectory(instanceId: string, versionId: string): string {
+  /**
+   * Game directory honoring a per-instance custom location. When the instance
+   * row carries a non-empty customGameDir it is used verbatim (created on
+   * demand by prepareDirectoriesLike); otherwise this falls back to the
+   * sandboxed default under instancesDir.
+   */
+  gameDirectoryOf(row: { id: string; customGameDir: string | null }): string {
+    const custom = row.customGameDir?.trim();
+    if (custom) return custom;
+    return this.gameDirectory(row.id);
+  }
+
+  nativesDirectory(instanceId: string, versionId: string, row?: { id: string; customGameDir: string | null }): string {
     const safe = versionId.replace(/[^a-zA-Z0-9._-]/g, "_");
-    const dir = path.join(this.config.instancesDir, instanceId, ".minecraft", "bin", safe);
-    assertInsideInstances(this.config.instancesDir, dir);
+    const gameDir = row ? this.gameDirectoryOf(row) : this.gameDirectory(instanceId);
+    const dir = path.join(gameDir, "bin", safe);
+    if (!row) assertInsideInstances(this.config.instancesDir, dir);
     return dir;
   }
 
-  prepareDirectories(instanceId: string): void {
-    const gameDir = this.gameDirectory(instanceId);
+  prepareDirectories(instanceId: string, row?: { id: string; customGameDir: string | null }): void {
+    const gameDir = row ? this.gameDirectoryOf(row) : this.gameDirectory(instanceId);
     fs.mkdirSync(gameDir, { recursive: true });
     this.logger.debug({ instanceId, gameDir }, "instance directories prepared");
   }
@@ -237,6 +254,7 @@ export class InstanceService {
     favorite: boolean;
     iconPath: string | null;
     notes: string | null;
+    customGameDir: string | null;
     preferredAccountId: string | null;
     status: string;
     installedAt: Date | null;
@@ -262,8 +280,9 @@ export class InstanceService {
       favorite: row.favorite,
       iconPath: row.iconPath,
       notes: row.notes,
+      customGameDir: row.customGameDir,
       preferredAccountId: row.preferredAccountId,
-      gameDir: this.gameDirectory(row.id),
+      gameDir: this.gameDirectoryOf(row),
       status: row.status,
       installedAt: row.installedAt ? row.installedAt.toISOString() : null,
       lastError: row.lastError,

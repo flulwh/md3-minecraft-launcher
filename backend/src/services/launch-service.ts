@@ -191,11 +191,11 @@ export class LaunchService {
     // disk sanity: the volume hosting the instance's game dir needs headroom
     // for saves, logs and crash reports (assets/libraries live on the dataDir
     // volume and are checked by the provisioner path below).
-    preflight.diskSpace("Disk space", this.instances.gameDirectory(instance.id), MIN_FREE_DISK_MB);
+    preflight.diskSpace("Disk space", this.instances.gameDirectoryOf(instance), MIN_FREE_DISK_MB);
 
     // ---- Provision: client + libraries + natives + assets
-    const gameDir = this.instances.gameDirectory(instance.id);
-    const nativesDir = this.instances.nativesDirectory(instance.id, resolved.id);
+    const gameDir = this.instances.gameDirectoryOf(instance);
+    const nativesDir = this.instances.nativesDirectory(instance.id, resolved.id, instance);
 
     // ---- Provision: client + libraries + natives + assets (skipped for previews)
     let provisioned: import("./download-service.js").ProvisionResult;

@@ -14,6 +14,7 @@ const api = {
   openPath: (p: string): Promise<string> => ipcRenderer.invoke("shell:openPath", p),
   revealItem: (p: string): Promise<void> => ipcRenderer.invoke("shell:revealItem", p),
   pickImage: (): Promise<string | null> => ipcRenderer.invoke("dialog:pickImage"),
+  pickFolder: (): Promise<string | null> => ipcRenderer.invoke("dialog:pickFolder"),
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke("shell:openExternal", url),
   writeText: (text: string): Promise<void> => ipcRenderer.invoke("clipboard:writeText", text),
   /**

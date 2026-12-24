@@ -59,6 +59,8 @@ model Instance {
   iconPath         String?
   /// free-form user notes shown on the instance detail page
   notes            String?
+  /// optional absolute path to a user-chosen game directory; null = default <instancesDir>/<id>/.minecraft
+  customGameDir    String?
   /// pinned to the top of the instance list ("favorites")
   favorite         Boolean         @default(false)
   /// launch account pinned to this instance; falls back to the global current account when null

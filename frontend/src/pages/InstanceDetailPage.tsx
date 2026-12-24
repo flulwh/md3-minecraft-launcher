@@ -632,6 +632,7 @@ function SettingsForm(props: SettingsFormProps) {
   const [jvmArgsText, setJvmArgsText] = createSignal(props.inst.jvmArgs.join("\n"));
   const [tags, setTags] = createSignal<string[]>(props.inst.tags);
   const [tagInput, setTagInput] = createSignal("");
+  const [customGameDir, setCustomGameDir] = createSignal(props.inst.customGameDir ?? "");
   const [confirmDelete, setConfirmDelete] = createSignal(false);
   const [repairOpen, setRepairOpen] = createSignal(false);
 
@@ -645,6 +646,7 @@ function SettingsForm(props: SettingsFormProps) {
       jvmArgsText() !== props.inst.jvmArgs.join("\n") ||
       width() !== String(props.inst.width ?? "") ||
       height() !== String(props.inst.height ?? "") ||
+      customGameDir() !== (props.inst.customGameDir ?? "") ||
       tags().join("\v") !== props.inst.tags.join("\v"),
   );
 
@@ -666,6 +668,9 @@ function SettingsForm(props: SettingsFormProps) {
     ...(height() !== "" && Number(height()) >= 240 ? { height: Number(height()) } : {}),
     jvmArgs: jvmArgsText().split("\n").map((s) => s.trim()).filter(Boolean),
     tags: tags().map((t) => t.trim()).filter(Boolean),
+    ...(customGameDir() !== (props.inst.customGameDir ?? "")
+      ? { customGameDir: customGameDir().trim() || null }
+      : {}),
   });
 
   const reset = (): void => {
@@ -679,6 +684,7 @@ function SettingsForm(props: SettingsFormProps) {
     setJvmArgsText(props.inst.jvmArgs.join("\n"));
     setTags(props.inst.tags);
     setTagInput("");
+    setCustomGameDir(props.inst.customGameDir ?? "");
   };
 
   const javaOptions = createMemo(() => [
@@ -810,6 +816,28 @@ function SettingsForm(props: SettingsFormProps) {
           <div class="set-row">
             <div class="set-row__text"><h3 class="danger-text">删除此实例</h3><p>将永久删除本地游戏文件（含存档、配置、Mod 与资源包），此操作无法撤销。</p></div>
             <div class="set-row__control"><Button variant="danger" icon={<AppIcon name="delete" size={15} />} onClick={() => setConfirmDelete(true)}>删除</Button></div>
+          </div>
+          <div class="set-row" data-wide>
+            <div class="set-row__text">
+              <h3>自定义游戏目录</h3>
+              <p>将 .minecraft 指向其他位置（存档、模组、资源包都会读写该目录）；留空使用启动器管理的默认目录。当前：{props.inst.gameDir}</p>
+            </div>
+            <div class="set-row__control detail-tags">
+              <TextInput
+                class="detail-tag-input"
+                value={customGameDir()}
+                onInput={(event) => setCustomGameDir(event.currentTarget.value)}
+                placeholder="默认目录"
+                aria-label="自定义游戏目录"
+              />
+              <Button
+                size="sm"
+                variant="soft"
+                onClick={() => void window.launcher?.pickFolder().then((dir) => { if (dir) setCustomGameDir(dir); })}
+              >
+                浏览…
+              </Button>
+            </div>
           </div>
         </div>
       </section>

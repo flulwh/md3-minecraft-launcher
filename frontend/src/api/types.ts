@@ -45,6 +45,8 @@ export interface InstanceDto {
   iconPath: string | null;
   /** Free-form user notes shown on the instance detail page. */
   notes: string | null;
+  /** Optional absolute path to a user-chosen game directory; null = launcher-managed default. */
+  customGameDir: string | null;
   /** Launch account pinned to this instance; falls back to the global current account when null. */
   preferredAccountId: string | null;
   gameDir: string;
@@ -72,6 +74,7 @@ export interface InstanceCreateInput {
   favorite?: boolean;
   iconPath?: string | null;
   notes?: string | null;
+  customGameDir?: string | null;
   preferredAccountId?: string | null;
 }
 
