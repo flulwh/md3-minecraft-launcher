@@ -35,6 +35,18 @@ export interface MarketInstalledEntry {
   installedAt: string;
 }
 
+export interface MarketUpdateEntry {
+  projectId: string;
+  provider: MarketProviderId;
+  name: string;
+  type: string;
+  fileName: string;
+  versionId: string;
+  currentVersionName: string;
+  latestVersionId: string;
+  latestVersionName: string;
+}
+
 export interface MarketSearchParams {
   q: string;
   provider?: MarketProviderId;
@@ -111,4 +123,6 @@ export const marketApi = {
   }): Promise<{ removed: string[] }> => http.post("/api/v2/market/uninstall", input),
   installed: (instanceId: string): Promise<MarketInstalledEntry[]> =>
     http.get(`/api/v2/instances/${encodeURIComponent(instanceId)}/market-installed`),
+  updates: (instanceId: string): Promise<MarketUpdateEntry[]> =>
+    http.get(`/api/v2/instances/${encodeURIComponent(instanceId)}/market-updates`),
 };

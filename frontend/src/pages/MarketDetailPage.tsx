@@ -2,7 +2,7 @@ import { For, Show, createMemo, createSignal } from "solid-js";
 import { A, useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import type { MarketContentType, MarketProviderId, MarketVersion } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
-import { useInstances, useMarketInstall, useMarketInstallModpack, useMarketInstalled, useMarketItem, useMarketVersions, useMarketWorlds } from "../hooks/queries";
+import { useInstances, useMarketInstall, useMarketInstallModpack, useMarketInstalled, useMarketItem, useMarketUpdates, useMarketVersions, useMarketWorlds } from "../hooks/queries";
 import { supportsInstance } from "../lib/marketCompatibility";
 import { fmtBytes, fmtDateTime, loaderLabel } from "../lib/format";
 import { marketStore } from "../stores/marketStore";
@@ -144,6 +144,7 @@ export function MarketDetailPage() {
   const installMutation = useMarketInstall();
   const modpackMutation = useMarketInstallModpack();
   const installedQ = useMarketInstalled(() => store.instanceId ?? undefined);
+  const updatesQ = useMarketUpdates(() => store.instanceId ?? undefined);
   const adapterInstance = () => instancesQ.data?.find((i) => i.id === store.instanceId);
 
   const [showAll, setShowAll] = createSignal(false);
@@ -222,6 +223,9 @@ export function MarketDetailPage() {
   // an installed project should offer "update to this version", not "install".
   const projectInstalled = createMemo(
     () => id() !== undefined && (installed() ?? []).some((entry) => entry.provider === provider() && entry.projectId === id()),
+  );
+  const projectUpdate = createMemo(
+    () => (updatesQ.data ?? []).find((entry) => entry.provider === provider() && entry.projectId === id()),
   );
   const compatibleCount = () => (versions() ?? []).length;
 
@@ -330,6 +334,13 @@ export function MarketDetailPage() {
                 <div class="market-detail-hero__eyebrow">
                   <Badge size="sm" tone={TYPE_TONES[current().type] ?? "neutral"}>{typeLabel(current().type)}</Badge>
                   <span class="market-source"><span class="market-source__dot" />{provider() === "curseforge" ? "CurseForge" : "Modrinth"}</span>
+                  <Show when={projectUpdate()}>
+                    {(entry) => (
+                      <Badge size="sm" tone="warning" title={`${entry().currentVersionName} → ${entry().latestVersionName}`}>
+                        可更新到 {entry().latestVersionName}
+                      </Badge>
+                    )}
+                  </Show>
                 </div>
                 <h1>{current().name}</h1>
                 <p>

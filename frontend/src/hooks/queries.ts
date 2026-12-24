@@ -552,6 +552,15 @@ export function useMarketInstalled(instanceId: MaybeAccessor<string | undefined>
   }));
 }
 
+export function useMarketUpdates(instanceId: MaybeAccessor<string | undefined>) {
+  const id = () => read(instanceId);
+  return useQuery(() => ({
+    queryKey: ["market", "updates", id() ?? ""],
+    queryFn: () => marketApi.updates(id() as string),
+    enabled: Boolean(id()),
+  }));
+}
+
 export function useMarketInstall() {
   const qc = useQueryClient();
   return useMutation(() => ({
@@ -560,6 +569,7 @@ export function useMarketInstall() {
     onSuccess: (_data, vars) => {
       void qc.invalidateQueries({ queryKey: ["market", "installed", vars.instanceId] });
       void qc.invalidateQueries({ queryKey: ["market", "worlds", vars.instanceId] });
+      void qc.invalidateQueries({ queryKey: ["market", "updates", vars.instanceId] });
     },
   }));
 }

@@ -196,4 +196,10 @@ export async function marketRoutes(app: FastifyInstance, c: AppContainer): Promi
     const params = parseBody(z.object({ id: z.string().min(1) }), req.params);
     return ok(reply, await c.content.listMarket(params.id));
   });
+
+  /** GET /api/v2/instances/:id/market-updates — installed projects with compatible newer releases */
+  app.get("/api/v2/instances/:id/market-updates", async (req, reply) => {
+    const params = parseBody(z.object({ id: z.string().min(1) }), req.params);
+    return ok(reply, await c.content.checkMarketUpdates(params.id));
+  });
 }

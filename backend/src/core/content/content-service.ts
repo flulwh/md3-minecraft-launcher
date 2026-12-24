@@ -109,6 +109,18 @@ export interface MarketInstalledEntry {
   installedAt: string;
 }
 
+export interface MarketUpdateEntry {
+  projectId: string;
+  provider: MarketProviderId;
+  name: string;
+  type: string;
+  fileName: string;
+  versionId: string;
+  currentVersionName: string;
+  latestVersionId: string;
+  latestVersionName: string;
+}
+
 type MarketDbClient = Pick<Database["client"], "marketItem" | "marketVersion" | "contentDependency" | "installedContent" | "contentOverride">;
 
 export class ContentManager {
@@ -856,6 +868,61 @@ export class ContentManager {
         enabled,
         installedAt: r.installedAt.toISOString(),
       });
+    }
+    return out.sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /**
+   * Compares installed marketplace files with the newest release that matches
+   * the instance's Minecraft version and loader. Network failures for one
+   * project are skipped so the rest of the list can still report updates.
+   */
+  async checkMarketUpdates(instanceId: string): Promise<MarketUpdateEntry[]> {
+    const instance = await this.instances.require(instanceId);
+    const rows = await this.db.client.installedContent.findMany({
+      where: { instanceId },
+      include: { marketItem: true },
+    });
+    const out: MarketUpdateEntry[] = [];
+    for (const row of rows) {
+      try {
+        const versions = await this.market.versions(
+          row.marketItem.provider as MarketProviderId,
+          row.marketItem.externalId,
+        );
+        // Providers return versions newest-first. Only versions that appear
+        // before the installed one can be an upgrade; an installed version
+        // that is no longer listed is left untouched instead of downgraded.
+        const installedIndex = versions.findIndex((version) => version.id === row.versionId);
+        if (installedIndex <= 0) continue;
+        const latest = versions.find((version) => {
+          if (versions.indexOf(version) >= installedIndex) return false;
+          if (!version.minecraftVersions.includes(instance.minecraftVersion)) return false;
+          if (row.type !== "mod") return true;
+          const loaders = version.loaders.length > 0
+            ? version.loaders
+            : version.loader ? [version.loader] : [];
+          return loaders.length === 0 || loaders.includes(instance.loader);
+        });
+        if (!latest) continue;
+        const current = await this.db.client.marketVersion.findUnique({ where: { id: row.versionId } });
+        out.push({
+          projectId: row.marketItem.externalId,
+          provider: row.marketItem.provider as MarketProviderId,
+          name: row.marketItem.name,
+          type: row.marketItem.type,
+          fileName: row.fileName,
+          versionId: row.versionId,
+          currentVersionName: current?.versionName ?? "?",
+          latestVersionId: latest.id,
+          latestVersionName: latest.versionName,
+        });
+      } catch (err) {
+        this.logger.warn(
+          { err, instanceId, projectId: row.marketItem.externalId },
+          "market update check failed for project",
+        );
+      }
     }
     return out.sort((a, b) => a.name.localeCompare(b.name));
   }
