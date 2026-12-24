@@ -18,6 +18,7 @@ import {
   useHistorySessions,
   useInstance,
   useJavaRuntimes,
+  useMemoryRecommendation,
   usePlaytime,
   useRepairInstance,
   useUpdateInstance,
@@ -625,6 +626,7 @@ interface SettingsFormProps {
 function SettingsForm(props: SettingsFormProps) {
   const update = useUpdateInstance(() => props.inst.id);
   const java = useJavaRuntimes();
+  const memoryRecommendation = useMemoryRecommendation(() => props.inst.id);
   const repair = useRepairInstance(() => props.inst.id);
   const repairProgress = repairStore((s) => s.active[props.inst.id]);
   const deleteInstance = useDeleteInstance();
@@ -772,6 +774,16 @@ function SettingsForm(props: SettingsFormProps) {
               <div class="set-slider detail-slider">
                 <Slider value={memory()} onChange={setMemory} min={512} max={8192} step={256} marks={[1024, 4096, 8192]} format={(value) => `${value} MB`} />
               </div>
+              <Show when={memoryRecommendation.data}>
+                {(rec) => (
+                  <div class="detail-memory-hint">
+                    <span>推荐 {rec().recommendedMb} MB（{rec().reason}）</span>
+                    <Button size="sm" variant="ghost" onClick={() => setMemory(Math.min(8192, rec().recommendedMb))}>
+                      采用推荐
+                    </Button>
+                  </div>
+                )}
+              </Show>
             </div>
           </div>
           <div class="set-row">

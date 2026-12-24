@@ -11,6 +11,7 @@ import { ValidationError, AppError } from "../../errors/index.js";
 import { z } from "zod";
 import { Events } from "../../websocket/events.js";
 import type { InstallControlResult } from "../../installation/manager.js";
+import { recommendMemoryFromSystem } from "../../core/memory/memory-recommendation.js";
 
 type InstallControlAction = "pause" | "resume" | "cancel";
 
@@ -60,6 +61,24 @@ function installControlPayload(
 export async function instanceRoutes(app: FastifyInstance, c: AppContainer): Promise<void> {
   app.get("/api/v1/instances", async (_req, reply) => {
     return ok(reply, await c.instances.list());
+  });
+
+  /** GET /api/v1/instances/:id/memory-recommendation — heuristic heap size recommendation. */
+  app.get("/api/v1/instances/:id/memory-recommendation", async (req, reply) => {
+    const params = parseBody(idParamSchema as unknown as z.ZodType<{ id: string }>, req.params);
+    const instance = await c.instances.require(params.id);
+    let modCount = 0;
+    try {
+      modCount = (await c.content.list(params.id, "mod")).length;
+    } catch {
+      modCount = 0;
+    }
+    const recommendation = recommendMemoryFromSystem({
+      minecraftVersion: instance.minecraftVersion,
+      loader: instance.loader,
+      modCount,
+    });
+    return ok(reply, recommendation);
   });
 
   app.post("/api/v1/instances", async (req, reply) => {

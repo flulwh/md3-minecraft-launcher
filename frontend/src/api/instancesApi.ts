@@ -12,6 +12,7 @@ import type {
   InstallationPlan,
   InstallationSnapshot,
   InstallPhase,
+  MemoryRecommendation,
   RestoreResult,
 } from "./types";
 
@@ -79,4 +80,6 @@ export const instancesApi = {
     http.get(`/api/v1/instances/${id}/health${deep ? "?deep=true" : ""}`),
   predelete: (id: string): Promise<DeleteSummary> =>
     http.get(`/api/v1/instances/${id}/predelete`),
+  memoryRecommendation: (id: string): Promise<MemoryRecommendation> =>
+    http.get(`/api/v1/instances/${id}/memory-recommendation`),
 };

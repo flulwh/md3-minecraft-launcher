@@ -382,6 +382,16 @@ export function usePlaytime() {
   return useQuery(() => ({ queryKey: qk.playtime, queryFn: () => playtimeApi.get(), refetchInterval: 60_000 }));
 }
 
+export function useMemoryRecommendation(instanceId: MaybeAccessor<string | undefined>) {
+  const id = () => read(instanceId);
+  return useQuery(() => ({
+    queryKey: ["instances", id() ?? "", "memory-recommendation"] as const,
+    queryFn: () => instancesApi.memoryRecommendation(id() as string),
+    enabled: Boolean(id()),
+    staleTime: 5 * 60_000,
+  }));
+}
+
 export function useSettings() {
   return useQuery(() => ({ queryKey: qk.settings, queryFn: () => settingsApi.get() }));
 }

@@ -17,6 +17,15 @@ export interface PlaytimeStats {
   instances: Array<{ instanceId: string; totalSeconds: number; sessions: number }>;
 }
 
+/** Result of GET /api/v1/instances/:id/memory-recommendation. */
+export interface MemoryRecommendation {
+  recommendedMb: number;
+  minMb: number;
+  maxMb: number;
+  totalMemMb: number;
+  reason: string;
+}
+
 /** Result of GET /api/v1/servers/status — MC server SLS ping. */
 export interface ServerStatus {
   host: string;

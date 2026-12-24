@@ -848,6 +848,8 @@ html[data-theme="dark"] {
 .detail-tag-input { width: 190px; }
 .detail-tag-input .fk-input { height: 29px; border-radius: 8px; font-size: 10.5px; }
 .detail-slider { width: 280px; }
+.detail-memory-hint { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 10.5px; color: var(--fabric-text-mid); }
+.detail-memory-hint > span { min-width: 0; }
 .detail-window { display: flex; align-items: center; gap: 7px; }
 .detail-window__input { width: 74px; }
 .detail-window__input .fk-input { height: 31px; border-radius: 8px; font-size: 11px; text-align: center; }
