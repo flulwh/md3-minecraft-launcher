@@ -10,6 +10,7 @@ import {
   useUploadContent,
 } from "../hooks/queries";
 import { fmtBytes, fmtDateTime } from "../lib/format";
+import { startLaunch } from "../lib/actions";
 import { toast } from "../stores/toastStore";
 import { Badge, Button, Confirm, EmptyState, ErrorState, IconButton, Skeleton, Switch } from "../fabrickit";
 
@@ -296,6 +297,18 @@ export function WorldsPanel(props: { instanceId: string; gameDir: string }) {
                   onClick={() => { void window.launcher?.revealItem(`${props.gameDir}/saves/${world.name}`); }}
                 >
                   打开
+                </Button>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={<AppIcon name="play_arrow" size={14} />}
+                  onClick={() => {
+                    void startLaunch(props.instanceId, { world: world.name }).then((ok) => {
+                      if (ok) toast.success(`正在启动并进入「${world.name}」`);
+                    });
+                  }}
+                >
+                  直接进入
                 </Button>
               </li>
             )}

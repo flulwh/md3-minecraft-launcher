@@ -3,6 +3,8 @@ import { AppIcon } from "../design-system/AppIcon";
 import { Button, EmptyState, TextInput, cx } from "../fabrickit";
 import { serverApi } from "../api/launcherApi";
 import type { ServerStatus } from "../api/types";
+import { startLaunch } from "../lib/actions";
+import { toastStore } from "../stores/toastStore";
 
 const STORE_KEY = "flu.servers.v1";
 
@@ -36,7 +38,7 @@ function saveServers(servers: ServerEntry[]): void {
   }
 }
 
-export function ServerStatusCard(): JSX.Element {
+export function ServerStatusCard(props: { instanceId?: string }): JSX.Element {
   const [servers, setServers] = createSignal<ServerEntry[]>(loadServers());
   const [statusBy, setStatusBy] = createSignal<Record<string, ServerStatus>>({});
   const [pinging, setPinging] = createSignal<Record<string, boolean>>({});
@@ -101,6 +103,15 @@ export function ServerStatusCard(): JSX.Element {
       delete copy[key];
       return copy;
     });
+  };
+
+  const quickConnect = async (entry: ServerEntry): Promise<void> => {
+    if (!props.instanceId) {
+      toastStore.getState().push("先选择一个 1.20+ 实例再快速连接", "warning");
+      return;
+    }
+    const ok = await startLaunch(props.instanceId, { server: keyOf(entry) });
+    if (ok) toastStore.getState().push(`正在启动并连接 ${keyOf(entry)}`, "success");
   };
 
   return (
@@ -169,6 +180,11 @@ export function ServerStatusCard(): JSX.Element {
                     </Show>
                   </div>
                   <div class="home-servers__actions">
+                    <Show when={statusBy()[key]?.online && props.instanceId}>
+                      <Button variant="primary" size="sm" icon={<AppIcon name="play_arrow" size={13} />} onClick={() => void quickConnect(entry)}>
+                        连接
+                      </Button>
+                    </Show>
                     <Button variant="ghost" size="sm" icon={<AppIcon name="refresh" size={13} />} onClick={() => void ping(entry)}>
                       刷新
                     </Button>

@@ -48,7 +48,10 @@ export function resolveAccount(instanceId?: string): PublicAccount | null {
   );
 }
 
-export async function startLaunch(instanceId: string): Promise<boolean> {
+export async function startLaunch(
+  instanceId: string,
+  quickPlay?: { world?: string; server?: string } | undefined,
+): Promise<boolean> {
   const account = resolveAccount(instanceId);
   const d = getDeps();
   if (!account || !d) {
@@ -67,7 +70,11 @@ export async function startLaunch(instanceId: string): Promise<boolean> {
     exitCode: null,
   });
   try {
-    const res = await launchApi.launch({ instanceId, accountId: account.id });
+    const res = await launchApi.launch({
+      instanceId,
+      accountId: account.id,
+      ...(quickPlay !== undefined ? { quickPlay } : {}),
+    });
     // WebSocket events may arrive before the HTTP response. Never move an
     // already running or exited session back to "launching".
     const current = launchStore.getState().get(instanceId);

@@ -73,6 +73,12 @@ export const launchRequestSchema = z.object({
   instanceId: z.string().min(1),
   accountId: z.string().min(1),
   dryRun: z.boolean().optional(),
+  quickPlay: z
+    .object({
+      world: z.string().max(128).optional(),
+      server: z.string().max(255).optional(),
+    })
+    .optional(),
 });
 
 export const sessionIdParamSchema = z.object({

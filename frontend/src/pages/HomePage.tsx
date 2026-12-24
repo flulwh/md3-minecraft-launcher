@@ -244,7 +244,7 @@ export function HomePage(): JSX.Element {
         </div>
       </section>
 
-      <ServerStatusCard />
+      <ServerStatusCard instanceId={current()?.id} />
 
       <div class="home-grid">
         <section class="fk-card home-recent" aria-labelledby="home-recent-title">

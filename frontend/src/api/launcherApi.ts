@@ -15,6 +15,10 @@ export interface LaunchOptionsInput {
   instanceId: string;
   accountId: string;
   dryRun?: boolean;
+  quickPlay?: {
+    world?: string | undefined;
+    server?: string | undefined;
+  } | undefined;
 }
 
 export const downloadsApi = {

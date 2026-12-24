@@ -17,6 +17,7 @@ export async function launchRoutes(app: FastifyInstance, c: AppContainer): Promi
       instanceId: body.instanceId,
       accountId: body.accountId,
       ...(body.dryRun !== undefined ? { dryRun: body.dryRun } : {}),
+      ...(body.quickPlay !== undefined ? { quickPlay: body.quickPlay } : {}),
     });
     return ok(reply, result);
   });
@@ -28,6 +29,7 @@ export async function launchRoutes(app: FastifyInstance, c: AppContainer): Promi
       instanceId: body.instanceId,
       accountId: body.accountId,
       dryRun: true,
+      ...(body.quickPlay !== undefined ? { quickPlay: body.quickPlay } : {}),
     });
     return ok(reply, result);
   });

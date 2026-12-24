@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { AppConfig } from "../config/env.js";
@@ -31,6 +32,53 @@ export interface LaunchOptions {
   accountId: string;
   dryRun?: boolean;
   skipPreflight?: boolean;
+  /** MC 1.20+ quick play: jump straight into a singleplayer world or a server. */
+  quickPlay?: {
+    world?: string | undefined;
+    server?: string | undefined;
+  } | undefined;
+}
+
+/**
+ * Quick play (MC 1.20+) argument injection. Validates the target and appends
+ * --quickPlaySingleplayer / --quickPlayMultiplayer to the game args.
+ * Pure apart from the worldExists probe so it is directly unit-testable.
+ */
+export function applyQuickPlayArgs(
+  gameArgsList: string[],
+  minecraftVersion: string,
+  quickPlay: LaunchOptions["quickPlay"],
+  worldExists: (world: string) => boolean,
+): void {
+  const quickWorld = quickPlay?.world;
+  const quickServer = quickPlay?.server;
+  if (quickWorld !== undefined && quickServer !== undefined) {
+    throw new LaunchError("快速开始只能选择一个目标：单人世界或服务器");
+  }
+  if (quickWorld === undefined && quickServer === undefined) return;
+  const [majorRaw, minorRaw] = minecraftVersion.split(".").map(Number);
+  const major = majorRaw ?? 0;
+  const minor = minorRaw ?? 0;
+  if (!(major === 1 && minor >= 20)) {
+    throw new LaunchError(`快速开始需要 Minecraft 1.20+，当前实例为 ${minecraftVersion}`);
+  }
+  if (quickWorld !== undefined) {
+    if (!/^[^\\/:*?"<>|]{1,128}$/.test(quickWorld) || quickWorld.startsWith(".")) {
+      throw new LaunchError("世界存档名称无效");
+    }
+    if (!worldExists(quickWorld)) {
+      throw new LaunchError(`世界存档「${quickWorld}」不存在`);
+    }
+    gameArgsList.push("--quickPlaySingleplayer", quickWorld);
+  }
+  if (quickServer !== undefined) {
+    const hostPattern = /^[^\s/]{1,253}$/;
+    const hostPortPattern = /^[^\s/]{1,253}:[0-9]{1,5}$/;
+    if (!hostPortPattern.test(quickServer) && !hostPattern.test(quickServer)) {
+      throw new LaunchError("服务器地址格式无效（应为 host 或 host:port）");
+    }
+    gameArgsList.push("--quickPlayMultiplayer", quickServer);
+  }
 }
 
 /** Marker resource Forge/NeoForge's patched client jar must contain. */
@@ -357,6 +405,13 @@ export class LaunchService {
     if (instance.fullscreen) {
       gameArgsList.push("--fullscreen");
     }
+    // ---- Quick play (MC 1.20+): jump straight into a world or server
+    applyQuickPlayArgs(
+      gameArgsList,
+      instance.minecraftVersion,
+      opts.quickPlay,
+      () => fs.existsSync(path.join(this.instances.gameDirectory(instance.id), "saves", opts.quickPlay?.world ?? "", "level.dat")),
+    );
 
     // ---- Command
     const builder = new LaunchCommandBuilder();
