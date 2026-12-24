@@ -39,6 +39,9 @@ const FORGE_PATCH_MARKER = ".forge_patched_minecraft";
 /** Loader ids whose version profile carries a binary-patched client jar. */
 const BINARY_PATCH_LOADERS = new Set(["forge", "neoforge"]);
 
+/** Minimum free MiB on the instance volume before a launch is allowed. */
+const MIN_FREE_DISK_MB = 1024;
+
 export interface LaunchResult {
   sessionId: string | null;
   command: {
@@ -184,6 +187,11 @@ export class LaunchService {
     if (instance.memoryMaxMb > totalMemMb) {
       preflight.add("Memory", false, `requested ${instance.memoryMaxMb}MB > system ${totalMemMb}MB`);
     }
+
+    // disk sanity: the volume hosting the instance's game dir needs headroom
+    // for saves, logs and crash reports (assets/libraries live on the dataDir
+    // volume and are checked by the provisioner path below).
+    preflight.diskSpace("Disk space", this.instances.gameDirectory(instance.id), MIN_FREE_DISK_MB);
 
     // ---- Provision: client + libraries + natives + assets
     const gameDir = this.instances.gameDirectory(instance.id);

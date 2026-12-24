@@ -105,7 +105,7 @@ function makeService(row: ReturnType<typeof accountRow>, yggdrasil: unknown) {
   };
   const cipher = { decrypt: (s: string) => s.replace("sealed-", ""), encrypt: (s: string) => `sealed-${s}` };
   const config = makeConfig();
-  (config.env as Record<string, string>).YGG_BASE_URL = "https://littleskin.cn/api/yggdrasil/";
+  (config.env as unknown as Record<string, string>).YGG_BASE_URL = "https://littleskin.cn/api/yggdrasil/";
   const service = new AuthenticationService(config, db as never, yggdrasil as never, cipher as never, makeLogger());
   return { service, db };
 }
@@ -117,7 +117,7 @@ describe("AuthenticationService LittleSkin profile data", () => {
       validate: vi.fn(async () => true),
       refresh: vi.fn(),
       getProfile: vi.fn(async () => ({
-        id: row.profiles[0].id,
+        id: row.profiles[0]?.id,
         name: "player",
         skins: [{ url: "https://s/a.png", model: "slim" }],
         capes: [{ url: "https://s/cape.png" }],
@@ -132,7 +132,7 @@ describe("AuthenticationService LittleSkin profile data", () => {
         capes: JSON.stringify([{ url: "https://s/cape.png" }]),
       },
     });
-    const profile = account.profiles[0];
+    const profile = account.profiles[0]!;
     expect(profile.avatarUrl).toBe("https://littleskin.cn/avatar/player/player?png&size=128");
     expect(profile.skins).toEqual([{ url: "https://s/a.png", model: "slim" }]);
     expect(profile.capes).toEqual([{ url: "https://s/cape.png" }]);
@@ -145,8 +145,8 @@ describe("AuthenticationService LittleSkin profile data", () => {
     const f = makeService(row, yggdrasil);
     const account = await f.service.refreshYggdrasilAccount("account");
     expect(f.db.client.minecraftProfile.update).not.toHaveBeenCalled();
-    expect(account.profiles[0].skins).toBeUndefined();
-    expect(account.profiles[0].avatarUrl).toBe("https://littleskin.cn/avatar/player/player?png&size=128");
+    expect(account.profiles[0]?.skins).toBeUndefined();
+    expect(account.profiles[0]?.avatarUrl).toBe("https://littleskin.cn/avatar/player/player?png&size=128");
   });
 
   it("listAccounts backfills missing textures for legacy accounts", async () => {
@@ -154,7 +154,7 @@ describe("AuthenticationService LittleSkin profile data", () => {
     const yggdrasil = {
       validate: vi.fn(async () => true),
       refresh: vi.fn(),
-      getProfile: vi.fn(async () => ({ id: row.profiles[0].id, name: "player", skins: [{ url: "https://s/b.png" }], capes: [] })),
+      getProfile: vi.fn(async () => ({ id: row.profiles[0]?.id, name: "player", skins: [{ url: "https://s/b.png" }], capes: [] })),
     };
     const f = makeService(row, yggdrasil);
     // listAccounts uses findMany; reuse findUnique-shaped mock by aliasing
@@ -162,6 +162,6 @@ describe("AuthenticationService LittleSkin profile data", () => {
     const accounts = await f.service.listAccounts();
     expect(yggdrasil.getProfile).toHaveBeenCalledWith("123456781234123412341234567890ab", 3000);
     expect(f.db.client.minecraftProfile.update).toHaveBeenCalled();
-    expect(accounts[0].profiles[0].skins).toEqual([{ url: "https://s/b.png" }]);
+    expect(accounts[0]?.profiles[0]?.skins).toEqual([{ url: "https://s/b.png" }]);
   });
 });

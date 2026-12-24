@@ -33,9 +33,9 @@ export class ReportBuilder {
   constructor(private readonly logger: Logger) {}
 
   add(name: string, ok: boolean, detail?: string): this {
-    this.checks.push(ok ? { name, ok } : { name, ok, ...(detail !== undefined ? { detail } : {}) });
+    this.checks.push({ name, ok, ...(detail !== undefined ? { detail } : {}) });
     const mark = ok ? "✓" : "✗";
-    const suffix = !ok && detail ? ` — ${detail}` : "";
+    const suffix = detail ? ` — ${detail}` : "";
     this.logger.info(`${mark} ${name}${suffix}`);
     return this;
   }
@@ -66,6 +66,32 @@ export class ReportBuilder {
     const shown = missing.slice(0, maxShown).join(", ");
     const more = missing.length > maxShown ? ` (+${missing.length - maxShown} more)` : "";
     return this.add(name, false, `missing: ${shown}${more}`);
+  }
+
+  /**
+   * Verifies the volume hosting `path` has at least `minFreeMb` MiB free.
+   * Launching or provisioning with a nearly-full disk fails midway with a
+   * confusing partial state, so we reject it up front. Uses fs.statfsSync when
+   * the runtime provides it (Node ≥ 18.15) and skips gracefully otherwise.
+   */
+  diskSpace(name: string, path: string, minFreeMb: number): this {
+    const statfsSync = (fs as typeof fs & { statfsSync?: (p: string) => { bsize: number; bavail: number } }).statfsSync;
+    if (typeof statfsSync !== "function") {
+      return this.add(name, true, "skipped: statfs unavailable on this runtime");
+    }
+    try {
+      const stats = statfsSync.call(fs, path);
+      const freeMb = Math.floor((stats.bavail * stats.bsize) / 1024 / 1024);
+      if (stats.bsize <= 0 || !Number.isFinite(freeMb)) {
+        return this.add(name, false, `unable to query free space for ${path}`);
+      }
+      if (freeMb < minFreeMb) {
+        return this.add(name, false, `free ${freeMb}MB < required ${minFreeMb}MB (${path})`);
+      }
+      return this.add(name, true, `free ${freeMb}MB`);
+    } catch {
+      return this.add(name, false, `unable to query free space for ${path}`);
+    }
   }
 
   /**
