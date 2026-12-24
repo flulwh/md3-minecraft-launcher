@@ -1,14 +1,16 @@
-import { createSignal, onCleanup, onMount, Show, type JSX } from "solid-js";
+import { For, createSignal, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { useLocation } from "@solidjs/router";
 import { AppIcon } from "../design-system/AppIcon";
 import { FluMark } from "../design-system/brand/FluMark";
-import { Kbd, Tip } from "../fabrickit";
+import { Button, Dialog, Kbd, Tip } from "../fabrickit";
 import { uiStore } from "../stores/uiStore";
+import { toastStore } from "../stores/toastStore";
 
 const PAGE_LABEL: Array<[string, string]> = [
   ["/instances", "实例"],
   ["/marketplace", "市场"],
   ["/downloads", "下载"],
+  ["/studio", "工作室"],
   ["/accounts", "账户"],
   ["/settings", "设置"],
 ];
@@ -29,10 +31,22 @@ function WindowButton(props: { icon: string; label: string; danger?: boolean; on
   );
 }
 
+export function timeAgo(at: number): string {
+  const minutes = Math.floor(Math.max(0, Date.now() - at) / 60_000);
+  if (minutes < 1) return "刚刚";
+  if (minutes < 60) return `${minutes} 分钟前`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} 小时前`;
+  return `${Math.floor(hours / 24)} 天前`;
+}
+
 export function TitleBar(): JSX.Element {
   const location = useLocation();
   const ext = window.launcher;
   const [maximized, setMaximized] = createSignal(false);
+  const [notificationsOpen, setNotificationsOpen] = createSignal(false);
+  const notifications = toastStore((state) => state.history);
+  const unread = toastStore((state) => state.unread);
   const page = () => PAGE_LABEL.find(([path]) => location.pathname.startsWith(path))?.[1] ?? "启动";
   const mode = uiStore((state) => state.mode);
   const setMode = uiStore((state) => state.setMode);
@@ -76,6 +90,22 @@ export function TitleBar(): JSX.Element {
       </div>
 
       <div class="tb__actions">
+        <Tip label="通知中心" side="bottom">
+          <button
+            type="button"
+            class="tb__ghost tb__notify"
+            aria-label={unread() > 0 ? `通知中心，${unread()} 条未读` : "通知中心"}
+            onClick={() => {
+              setNotificationsOpen(true);
+              toastStore.getState().markAllRead();
+            }}
+          >
+            <AppIcon name="bell" size={15} />
+            <Show when={unread() > 0}>
+              <span class="tb__notify-dot" aria-hidden="true">{unread() > 9 ? "9+" : unread()}</span>
+            </Show>
+          </button>
+        </Tip>
         <Show when={mode() === "system"}>
           <span class="tb__mode-note">跟随系统</span>
         </Show>
@@ -99,6 +129,41 @@ export function TitleBar(): JSX.Element {
           </div>
         </Show>
       </div>
+
+      <Dialog
+        open={notificationsOpen()}
+        onClose={() => setNotificationsOpen(false)}
+        title="通知中心"
+        description="最近 40 条启动、下载与安装提醒；历史保存在本机。"
+        icon={<AppIcon name="bell" size={20} />}
+        size="md"
+        actions={
+          <>
+            <Button variant="ghost" disabled={notifications().length === 0} onClick={() => toastStore.getState().clearHistory()}>
+              清空历史
+            </Button>
+            <Button variant="primary" onClick={() => setNotificationsOpen(false)}>关闭</Button>
+          </>
+        }
+      >
+        <Show when={notifications().length > 0} fallback={<p class="tb-notify-empty">还没有通知。安装完成、下载失败或游戏崩溃时会出现在这里。</p>}>
+          <ul class="tb-notify-list">
+            <For each={notifications()}>
+              {(item) => (
+                <li data-kind={item.severity}>
+                  <span class="tb-notify-list__icon" aria-hidden="true">
+                    <AppIcon name={item.severity === "success" ? "check_circle" : item.severity === "error" ? "error" : item.severity === "warning" ? "warning" : "info"} size={16} />
+                  </span>
+                  <div>
+                    <p>{item.message}</p>
+                    <span>{item.at ? timeAgo(item.at) : "刚刚"}</span>
+                  </div>
+                </li>
+              )}
+            </For>
+          </ul>
+        </Show>
+      </Dialog>
     </header>
   );
 }

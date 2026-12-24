@@ -15,13 +15,17 @@ import { InstanceCover } from "../components/InstanceCover";
 import { wsClient } from "../ws/wsClient";
 import {
   useDeleteInstance,
+  useHistorySessions,
   useInstance,
   useJavaRuntimes,
   useRepairInstance,
   useUpdateInstance,
 } from "../hooks/queries";
-import { previewLaunch, stopSession } from "../lib/actions";
-import { fmtBytes, fmtDateTime, loaderLabel } from "../lib/format";
+import { previewLaunch, resolveAccount, stopSession } from "../lib/actions";
+import { launchApi } from "../api/launcherApi";
+import { fmtBytes, fmtDateTime, fmtRelative, loaderLabel } from "../lib/format";
+import { copyText, fmtDuration, playtimeStats, sessionDuration } from "../lib/toolkit";
+import { workspaceStore } from "../stores/workspaceStore";
 import { launchStore } from "../stores/launchStore";
 import { logStore } from "../stores/logStore";
 import { repairStore } from "../stores/repairStore";
@@ -30,6 +34,7 @@ import { describeDeleteError } from "../lib/deleteErrors";
 import {
   Badge,
   Button,
+  ChipToggle,
   Confirm,
   Dialog,
   ErrorState,
@@ -77,6 +82,29 @@ export function InstanceDetailPage() {
   const changeTab = (next: DetailTab): void => {
     setTab(next);
     setSearchParams({ tab: next === "overview" ? undefined : next }, { replace: true });
+  };
+
+  createEffect(() => {
+    const inst = instance.data;
+    if (inst) workspaceStore.getState().markInstanceViewed(inst.id);
+  });
+
+  const copyLaunchCommand = async (instanceId: string): Promise<void> => {
+    const account = resolveAccount(instanceId);
+    if (!account) {
+      toast.warning("请先添加一个账户");
+      navigate("/accounts");
+      return;
+    }
+    try {
+      const result = await launchApi.preview(instanceId, account.id);
+      const command = [result.command.javaPath, ...result.command.args].map((part) => (/\s/.test(part) ? `"${part}"` : part)).join(" ");
+      const ok = await copyText(command);
+      if (ok) toast.success("启动命令已复制");
+      else toast.error("复制失败");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "无法生成启动命令");
+    }
   };
 
   // Filter the WS event stream to this instance while the detail page is open.
@@ -152,6 +180,11 @@ export function InstanceDetailPage() {
                 <Tip label="打开游戏目录">
                   <IconButton label="打开游戏目录" onClick={() => void window.launcher?.revealItem(inst().gameDir)}>
                     <AppIcon name="folder_open" size={17} />
+                  </IconButton>
+                </Tip>
+                <Tip label="复制完整启动命令">
+                  <IconButton label="复制启动命令" onClick={() => void copyLaunchCommand(inst().id)}>
+                    <AppIcon name="terminal" size={17} />
                   </IconButton>
                 </Tip>
                 <Show
@@ -398,6 +431,9 @@ function OverviewTab(props: { instanceId: string }) {
 
           <div class="detail-columns">
             <div class="detail-stack">
+              <InstanceNotes instanceId={props.instanceId} />
+              <InstancePlaytime instanceId={props.instanceId} />
+              <InstanceCollections instanceId={props.instanceId} />
               <BackupPanel instanceId={props.instanceId} scrollKey="backup" />
             </div>
             <div class="detail-stack">
@@ -442,6 +478,112 @@ function OverviewTab(props: { instanceId: string }) {
         </div>
       )}
     </Show>
+  );
+}
+
+function InstanceNotes(props: { instanceId: string }) {
+  const saved = workspaceStore((state) => state.notes[props.instanceId] ?? "");
+  const [draft, setDraft] = createSignal(saved());
+  const [dirty, setDirty] = createSignal(false);
+  createEffect(() => {
+    setDraft(workspaceStore.getState().notes[props.instanceId] ?? "");
+    setDirty(false);
+  });
+  const save = (): void => {
+    workspaceStore.getState().setNote(props.instanceId, draft());
+    setDirty(false);
+    toast.success("备注已保存在本机");
+  };
+  return (
+    <section class="fk-card detail-notes" aria-label="实例备注">
+      <header class="detail-card-head">
+        <span class="detail-card-head__icon"><AppIcon name="description" size={16} /></span>
+        <h2>备注</h2>
+        <span class="detail-card-head__spacer" />
+        <Show when={draft()}>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<AppIcon name="content_copy" size={13} />}
+            onClick={() => void copyText(draft()).then((ok) => ok ? toast.success("备注已复制") : toast.error("复制失败"))}
+          >
+            复制
+          </Button>
+        </Show>
+      </header>
+      <TextArea
+        value={draft()}
+        onInput={(event) => { setDraft(event.currentTarget.value); setDirty(true); }}
+        placeholder="记录服务器地址、Mod 调整、版本升级计划或联机约定…"
+        rows={4}
+        maxlength={2000}
+        aria-label="实例备注"
+      />
+      <div class="detail-notes__foot">
+        <span>{draft().length} / 2000 · 仅保存在本机</span>
+        <span class="detail-card-head__spacer" />
+        <Button size="sm" variant="soft" disabled={!dirty()} onClick={save}>保存备注</Button>
+      </div>
+    </section>
+  );
+}
+
+function InstancePlaytime(props: { instanceId: string }) {
+  const history = useHistorySessions(100);
+  const sessions = createMemo(() => (history.data?.sessions ?? []).filter((session) => session.instanceId === props.instanceId));
+  const stats = createMemo(() => playtimeStats(sessions(), [], Date.now(), 7));
+  const last = createMemo(() => [...sessions()].sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0]);
+  return (
+    <section class="fk-card detail-playtime" aria-label="游玩统计">
+      <header class="detail-card-head">
+        <span class="detail-card-head__icon"><AppIcon name="schedule" size={16} /></span>
+        <h2>游玩统计</h2>
+        <span class="detail-card-head__spacer" />
+        <A class="detail-card-head__link" href="/studio?tab=insights">全部统计<AppIcon name="chevron_right" size={13} /></A>
+      </header>
+      <dl class="detail-playtime__stats">
+        <div><dt>总时长</dt><dd>{fmtDuration(stats().totalMs)}</dd></div>
+        <div><dt>会话</dt><dd>{sessions().length}</dd></div>
+        <div><dt>近 7 天</dt><dd>{fmtDuration(stats().days.reduce((sum, day) => sum + day.ms, 0))}</dd></div>
+      </dl>
+      <Show when={last()} fallback={<p class="studio-muted">还没有游玩记录。启动一次游戏后会开始累计。</p>}>
+        <p class="detail-playtime__last">
+          <AppIcon name="history" size={13} />
+          最近一次 {fmtRelative(last()!.startedAt)} · {fmtDuration(sessionDuration({ startedAt: last()!.startedAt, endedAt: last()!.endedAt, status: last()!.status }))}
+        </p>
+      </Show>
+    </section>
+  );
+}
+
+function InstanceCollections(props: { instanceId: string }) {
+  const collections = workspaceStore((state) => state.collections);
+  return (
+    <section class="fk-card detail-collections" aria-label="所属集合">
+      <header class="detail-card-head">
+        <span class="detail-card-head__icon"><AppIcon name="group" size={16} /></span>
+        <h2>集合</h2>
+        <span class="detail-card-head__spacer" />
+        <A class="detail-card-head__link" href="/studio?tab=collections">管理<AppIcon name="chevron_right" size={13} /></A>
+      </header>
+      <Show when={collections().length > 0} fallback={<p class="studio-muted">还没有集合。前往工作室创建，把常玩的实例放在一起。</p>}>
+        <div class="detail-collections__chips">
+          <For each={collections()}>
+            {(collection) => (
+              <ChipToggle
+                active={collection.instanceIds.includes(props.instanceId)}
+                onClick={() => workspaceStore.getState().toggleCollectionInstance(collection.id, props.instanceId)}
+                title={collection.instanceIds.includes(props.instanceId) ? "点击移出集合" : "点击加入集合"}
+              >
+                <span class="instance-collection-dot" data-color={collection.color} />
+                {collection.name}
+              </ChipToggle>
+            )}
+          </For>
+        </div>
+        <p class="studio-hint">点一下即可加入或移出集合。</p>
+      </Show>
+    </section>
   );
 }
 

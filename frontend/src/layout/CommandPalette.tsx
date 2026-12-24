@@ -7,6 +7,9 @@ import { useInstances } from "../hooks/queries";
 import { loaderLabel } from "../lib/format";
 import { startLaunch } from "../lib/actions";
 import { uiStore } from "../stores/uiStore";
+import { workspaceStore } from "../stores/workspaceStore";
+import { downloadText } from "../lib/toolkit";
+import { toast } from "../stores/toastStore";
 
 interface Command {
   id: string;
@@ -34,7 +37,69 @@ export function CommandPalette(): JSX.Element {
       { id: "nav-marketplace", icon: "storefront", label: "前往市场", group: "页面", run: () => navigate("/marketplace") },
       { id: "nav-downloads", icon: "download", label: "前往下载", group: "页面", run: () => navigate("/downloads") },
       { id: "nav-accounts", icon: "person", label: "前往账户", group: "页面", run: () => navigate("/accounts") },
+      { id: "nav-studio", icon: "auto_fix", label: "前往工作室", hint: "集合、统计与工具", group: "页面", run: () => navigate("/studio") },
       { id: "nav-settings", icon: "settings", label: "前往设置", group: "页面", run: () => navigate("/settings") },
+    ];
+    const actions: Command[] = [
+      {
+        id: "action-new-instance",
+        icon: "add",
+        label: "新建 Minecraft 实例",
+        hint: "打开创建实例对话框",
+        group: "操作",
+        run: () => navigate("/instances?new=1"),
+      },
+      {
+        id: "action-theme",
+        icon: "palette",
+        label: "切换浅色 / 深色主题",
+        hint: "当前跟随标题栏按钮",
+        group: "操作",
+        run: () => {
+          const current = document.documentElement.dataset.theme;
+          uiStore.getState().setMode(current === "dark" ? "light" : "dark");
+          toast.success("主题已切换");
+        },
+      },
+      {
+        id: "action-density",
+        icon: "list_alt",
+        label: "切换界面密度",
+        hint: "舒适 / 紧凑",
+        group: "操作",
+        run: () => {
+          const next = workspaceStore.getState().density === "compact" ? "comfortable" : "compact";
+          workspaceStore.getState().setDensity(next);
+          toast.success(next === "compact" ? "已切换为紧凑密度" : "已切换为舒适密度");
+        },
+      },
+      {
+        id: "action-workspace",
+        icon: "backup",
+        label: "导出本地工作区",
+        hint: "集合、备注、收藏与 JVM 预设",
+        group: "操作",
+        run: () => {
+          downloadText("flu-workspace.json", workspaceStore.getState().exportWorkspace(), "application/json");
+          toast.success("工作区已导出");
+        },
+      },
+      {
+        id: "action-tools",
+        icon: "fact_check",
+        label: "打开崩溃分析器",
+        hint: "粘贴日志匹配错误签名",
+        group: "工具",
+        run: () => navigate("/studio?tab=tools"),
+      },
+      {
+        id: "action-insights",
+        icon: "schedule",
+        label: "查看游玩统计",
+        hint: "近 14 天会话与实例排行",
+        group: "工具",
+        run: () => navigate("/studio?tab=insights"),
+      },
     ];
     const play: Command[] = (instances.data ?? []).map((instance) => ({
       id: `inst-${instance.id}`,
@@ -47,7 +112,7 @@ export function CommandPalette(): JSX.Element {
         navigate(`/instances/${instance.id}`);
       },
     }));
-    return [...play, ...nav];
+    return [...actions, ...play, ...nav];
   });
 
   const filtered = createMemo(() => {

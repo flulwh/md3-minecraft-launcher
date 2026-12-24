@@ -1,6 +1,7 @@
 import { Toaster } from "../fabrickit";
+import { ShortcutDialog } from "../components/ShortcutDialog";
 import { useLocation, useNavigate } from "@solidjs/router";
-import { createEffect, For, on, onCleanup, onMount, Show, type JSX } from "solid-js";
+import { createEffect, createSignal, For, on, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { MotionPage } from "../motion";
 import type { ContentKind, DownloadProgressData, EventEnvelope } from "../api/types";
 import { CommandPalette } from "./CommandPalette";
@@ -143,12 +144,14 @@ function pageTitle(path: string): string {
   if (path.startsWith("/instances")) return "实例";
   if (path.startsWith("/marketplace")) return "市场";
   if (path.startsWith("/downloads")) return "下载";
+  if (path.startsWith("/studio")) return "工作室";
   if (path.startsWith("/accounts")) return "账户";
   return "设置";
 }
 
 export function AppShell(props: { children?: JSX.Element }): JSX.Element {
   const qc = useQueryClient();
+  const [shortcutsOpen, setShortcutsOpen] = createSignal(false);
   const navigate = useNavigate();
   const location = useLocation();
   let mainEl: HTMLElement | undefined;
@@ -245,6 +248,25 @@ export function AppShell(props: { children?: JSX.Element }): JSX.Element {
 
   onMount(() => {
     const onKey = (e: KeyboardEvent): void => {
+      const target = e.target as HTMLElement | null;
+      const typing = Boolean(target && (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable));
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey) {
+        if (e.key.toLowerCase() === "d") {
+          e.preventDefault();
+          navigate("/downloads");
+          return;
+        }
+        if (e.key.toLowerCase() === "s") {
+          e.preventDefault();
+          navigate("/studio");
+          return;
+        }
+      }
+      if (!typing && e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        setShortcutsOpen(true);
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
         if (e.key.toLowerCase() === "k") {
           e.preventDefault();
@@ -288,6 +310,7 @@ export function AppShell(props: { children?: JSX.Element }): JSX.Element {
       </div>
       <StatusBar />
       <CommandPalette />
+      <ShortcutDialog open={shortcutsOpen()} onClose={() => setShortcutsOpen(false)} />
       <Toaster />
     </div>
   );

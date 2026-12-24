@@ -25,6 +25,8 @@ export interface InstanceCardProps {
   instance: InstanceDto;
   lastPlayedAt?: string | null;
   onEdit?: (instance: InstanceDto) => void;
+  /** Intercepts the card link while the page is in bulk-selection mode. */
+  onClick?: () => void;
 }
 
 export function InstanceCard(props: InstanceCardProps) {
@@ -50,7 +52,16 @@ export function InstanceCard(props: InstanceCardProps) {
   return (
     <>
       <article class="fk-card instance-card" data-running={runningLike() || undefined}>
-        <A class="instance-card__link" href={detailHref()} aria-label={`打开实例 ${props.instance.name}`} />
+        <A
+          class="instance-card__link"
+          href={detailHref()}
+          aria-label={`打开实例 ${props.instance.name}`}
+          onClick={(event) => {
+            if (!props.onClick) return;
+            event.preventDefault();
+            props.onClick();
+          }}
+        />
         <header class="instance-card__head">
           <InstanceCover name={props.instance.name} size="lg" />
           <div class="instance-card__identity">

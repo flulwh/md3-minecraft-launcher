@@ -10,6 +10,9 @@ import {
   type RowLayout,
 } from "../components/downloadListLayout";
 import { installStore } from "../stores/installStore";
+import { downloadsApi } from "../api/launcherApi";
+import { copyText, downloadText } from "../lib/toolkit";
+import { toast } from "../stores/toastStore";
 import { useDownloadControl, useDownloads, useInstances } from "../hooks/queries";
 import { fmtBytes, fmtSpeed } from "../lib/format";
 import { INSTALL_LIVE_PHASES, INSTALL_PHASE_LABEL, installPhaseColor } from "../lib/installPhase";
@@ -17,6 +20,7 @@ import type { InstallationSnapshot, InstanceDto } from "../api/types";
 import {
   Badge,
   Button,
+  Confirm,
   EmptyState,
   ErrorState,
   PageHeader,
@@ -56,6 +60,8 @@ export function DownloadsPage() {
   // Default to every task so finished history is visible on first open; the
   // compact status filters remain one click away for narrowing the list.
   const [statusFilter, setStatusFilter] = createSignal<StatusFilter>("all");
+  const [confirmCancelAll, setConfirmCancelAll] = createSignal(false);
+  const [bulkBusy, setBulkBusy] = createSignal(false);
   let listRef: HTMLDivElement | undefined;
   const [scrollTop, setScrollTop] = createSignal(0);
   const [viewportHeight, setViewportHeight] = createSignal(FALLBACK_VIEWPORT_HEIGHT);
@@ -76,6 +82,42 @@ export function DownloadsPage() {
 
   const onControl = (taskId: string, action: DownloadControlAction): void => {
     control.mutate({ taskId, action });
+  };
+
+  const tasksWithStatus = (statuses: string[]) => (downloads.data?.tasks ?? []).filter((task) => statuses.includes(task.status));
+  const bulkControl = async (action: DownloadControlAction, statuses: string[], label: string): Promise<void> => {
+    const targets = tasksWithStatus(statuses);
+    if (targets.length === 0) return;
+    setBulkBusy(true);
+    try {
+      const results = await Promise.allSettled(targets.map((task) => downloadsApi.control(task.taskId, action)));
+      const ok = results.filter((result) => result.status === "fulfilled").length;
+      if (ok > 0) toast.success(`${label}：${ok} 个任务`);
+      if (ok < targets.length) toast.warning(`${targets.length - ok} 个任务状态已变化，未执行`);
+      await downloads.refetch();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : `${label}失败`);
+    } finally {
+      setBulkBusy(false);
+      setConfirmCancelAll(false);
+    }
+  };
+
+  const exportTasks = (): void => {
+    const payload = {
+      exportedAt: new Date().toISOString(),
+      stats: stats() ?? null,
+      tasks: filtered(),
+    };
+    downloadText("flu-downloads.json", JSON.stringify(payload, null, 2), "application/json");
+    toast.success("任务列表已导出");
+  };
+
+  const copyErrors = (): void => {
+    const failed = tasksWithStatus(["failed"]);
+    if (failed.length === 0) return;
+    const text = failed.map((task) => `${task.dest}\n${task.error ?? "未知错误"}`).join("\n\n");
+    void copyText(text).then((ok) => ok ? toast.success("失败原因已复制") : toast.error("复制失败"));
   };
 
   const tasks = createMemo(() => {
@@ -213,6 +255,41 @@ export function DownloadsPage() {
         <SearchInput value={query()} onInput={setQuery} placeholder="筛选文件或类型…" label="筛选下载任务" size="sm" class="dl-search" />
       </div>
 
+      <div class="dl-bulk" role="toolbar" aria-label="批量任务操作">
+        <span class="dl-bulk__label"><AppIcon name="list_alt" size={14} />批量</span>
+        <Button
+          size="sm"
+          variant="soft"
+          disabled={bulkBusy() || tasksWithStatus(["downloading"]).length === 0}
+          loading={bulkBusy()}
+          onClick={() => void bulkControl("pause", ["downloading"], "已暂停")}
+        >
+          暂停全部
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={bulkBusy() || tasksWithStatus(["paused"]).length === 0}
+          onClick={() => void bulkControl("resume", ["paused"], "已继续")}
+        >
+          继续全部
+        </Button>
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={bulkBusy() || tasksWithStatus(["downloading", "paused", "pending"]).length === 0}
+          onClick={() => setConfirmCancelAll(true)}
+        >
+          取消进行中
+        </Button>
+        <span class="dl-bulk__spacer" />
+        <Button size="sm" variant="ghost" disabled={tasksWithStatus(["failed"]).length === 0} onClick={copyErrors}>复制失败原因</Button>
+        <Button size="sm" variant="ghost" icon={<AppIcon name="download" size={14} />} disabled={filtered().length === 0} onClick={exportTasks}>导出列表</Button>
+        <Show when={query() || statusFilter() !== "all"}>
+          <Button size="sm" variant="link" onClick={() => { setQuery(""); setStatusFilter("all"); }}>清除筛选</Button>
+        </Show>
+      </div>
+
       <Show when={downloads.isLoading}>
         <div class="fk-card dl-skeleton" aria-busy="true">
           <For each={[0, 1, 2, 3]}>
@@ -291,6 +368,17 @@ export function DownloadsPage() {
           </div>
         </section>
       </Show>
+
+      <Confirm
+        open={confirmCancelAll()}
+        onClose={() => setConfirmCancelAll(false)}
+        title="取消所有进行中的下载？"
+        message={<p>任务会停止，但已下载的部分文件与历史记录仍会保留。</p>}
+        danger
+        confirmText="取消任务"
+        loading={bulkBusy()}
+        onConfirm={() => void bulkControl("cancel", ["downloading", "paused", "pending"], "已取消")}
+      />
     </div>
   );
 }

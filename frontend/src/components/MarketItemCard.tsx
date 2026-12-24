@@ -3,6 +3,8 @@ import { A } from "@solidjs/router";
 import type { MarketItemSummary } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
 import { Badge, type BadgeTone } from "../fabrickit";
+import { workspaceStore } from "../stores/workspaceStore";
+import { toast } from "../stores/toastStore";
 
 const TYPE_LABELS: Record<string, string> = {
   mod: "Mod",
@@ -27,8 +29,25 @@ const compact = new Intl.NumberFormat("zh-CN", { notation: "compact", maximumFra
 /** A market tile that stays legible with or without a project icon. */
 export function MarketItemCard(props: { item: MarketItemSummary; compact?: boolean }) {
   const [failed, setFailed] = createSignal(false);
+  const favorite = workspaceStore((state) => state.marketFavorites.some((item) => item.id === props.item.id));
   return (
     <A class="market-card fk-card" href={`/marketplace/item/${encodeURIComponent(props.item.id)}`} data-compact={props.compact || undefined}>
+      <button
+        type="button"
+        class="market-card__star"
+        data-active={favorite() || undefined}
+        aria-label={favorite() ? `取消收藏 ${props.item.name}` : `收藏 ${props.item.name}`}
+        aria-pressed={favorite()}
+        title={favorite() ? "取消收藏" : "收藏到工作室"}
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          workspaceStore.getState().toggleMarketFavorite(props.item);
+          toast.success(favorite() ? "已加入收藏" : "已取消收藏");
+        }}
+      >
+        <AppIcon name="star" size={14} filled={favorite()} />
+      </button>
       <div class="market-card__icon">
         <Show
           when={props.item.iconUrl && !failed()}

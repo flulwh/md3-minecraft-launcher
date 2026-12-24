@@ -13,10 +13,12 @@ import { MarketDetailPage } from "./pages/MarketDetailPage";
 import { MarketplacePage } from "./pages/MarketplacePage";
 import { MarketSearchPage } from "./pages/MarketSearchPage";
 import { SettingsPage } from "./pages/SettingsPage";
+import { StudioPage } from "./pages/StudioPage";
 import { wsClient } from "./ws/wsClient";
 import { Events, type ProvisioningFailedData } from "./api/types";
 import { toast } from "./stores/toastStore";
 import { uiStore } from "./stores/uiStore";
+import { workspaceStore } from "./stores/workspaceStore";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -50,6 +52,10 @@ function AppShellRoute(props: { children?: JSX.Element }): JSX.Element {
 }
 
 export function App(): JSX.Element {
+  const density = workspaceStore((state) => state.density);
+  const accent = workspaceStore((state) => state.accent);
+  const contrast = workspaceStore((state) => state.contrast);
+  const showHints = workspaceStore((state) => state.showHints);
   const [systemMode, setSystemMode] = createSignal<"light" | "dark">("light");
   const resolvedMode = createMemo(() => {
     const mode = uiStore((state) => state.mode)();
@@ -67,7 +73,13 @@ export function App(): JSX.Element {
   });
 
   createEffect(() => {
-    if (typeof document !== "undefined") document.documentElement.dataset.theme = resolvedMode();
+    if (typeof document === "undefined") return;
+    const root = document.documentElement;
+    root.dataset.theme = resolvedMode();
+    root.dataset.density = density();
+    root.dataset.accent = accent();
+    root.dataset.contrast = contrast();
+    root.dataset.hints = showHints() ? "on" : "off";
   });
 
   return (
@@ -83,6 +95,7 @@ export function App(): JSX.Element {
           <Route path="/marketplace/item/:id" component={MarketDetailPage} />
           <Route path="/downloads" component={DownloadsPage} />
           <Route path="/accounts" component={AccountsPage} />
+          <Route path="/studio" component={StudioPage} />
           <Route path="/settings" component={SettingsPage} />
           <Route path="*" component={() => <Navigate href="/" />} />
         </HashRouter>

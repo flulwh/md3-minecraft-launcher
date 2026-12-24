@@ -354,6 +354,16 @@ export function HomePage(): JSX.Element {
                 <span><strong>内容市场</strong><small>Mod、资源包与光影</small></span>
                 <AppIcon name="chevron_right" size={15} />
               </A>
+              <A class="home-quick__item" href="/studio">
+                <span class="home-quick__icon"><AppIcon name="auto_fix" size={17} /></span>
+                <span><strong>工作室</strong><small>集合、统计与诊断工具</small></span>
+                <AppIcon name="chevron_right" size={15} />
+              </A>
+              <A class="home-quick__item" href="/studio?tab=tools">
+                <span class="home-quick__icon"><AppIcon name="fact_check" size={17} /></span>
+                <span><strong>崩溃分析</strong><small>日志匹配与修复建议</small></span>
+                <AppIcon name="chevron_right" size={15} />
+              </A>
               <A class="home-quick__item" href="/accounts">
                 <span class="home-quick__icon"><AppIcon name="account_circle" size={17} /></span>
                 <span><strong>管理账户</strong><small>在线与离线身份</small></span>
