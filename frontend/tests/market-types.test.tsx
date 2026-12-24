@@ -39,6 +39,7 @@ vi.mock("../src/hooks/queries", () => ({
   useMarketVersions: () => ({ data: query.versions, isLoading: false, error: null, refetch: vi.fn() }),
   useMarketInstalled: () => ({ data: query.installed }),
   useMarketUpdates: () => ({ data: [] }),
+  useMarketApplyUpdates: () => ({ mutate: vi.fn(), isPending: false }),
   useMarketInstall: () => ({ mutate: vi.fn(), isPending: false }),
   useMarketInstallModpack: () => ({ mutate: vi.fn(), isPending: false }),
   useMarketWorlds: () => ({ data: query.worlds, isLoading: false, error: null, refetch: vi.fn() }),

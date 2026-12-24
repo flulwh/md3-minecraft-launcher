@@ -2,7 +2,7 @@ import { For, Show, createMemo, createSignal } from "solid-js";
 import { A, useNavigate, useParams, useSearchParams } from "@solidjs/router";
 import type { MarketContentType, MarketProviderId, MarketVersion } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
-import { useInstances, useMarketInstall, useMarketInstallModpack, useMarketInstalled, useMarketItem, useMarketUpdates, useMarketVersions, useMarketWorlds } from "../hooks/queries";
+import { useInstances, useMarketApplyUpdates, useMarketInstall, useMarketInstallModpack, useMarketInstalled, useMarketItem, useMarketUpdates, useMarketVersions, useMarketWorlds } from "../hooks/queries";
 import { supportsInstance } from "../lib/marketCompatibility";
 import { fmtBytes, fmtDateTime, loaderLabel } from "../lib/format";
 import { marketStore } from "../stores/marketStore";
@@ -145,6 +145,7 @@ export function MarketDetailPage() {
   const modpackMutation = useMarketInstallModpack();
   const installedQ = useMarketInstalled(() => store.instanceId ?? undefined);
   const updatesQ = useMarketUpdates(() => store.instanceId ?? undefined);
+  const applyUpdatesMutation = useMarketApplyUpdates();
   const adapterInstance = () => instancesQ.data?.find((i) => i.id === store.instanceId);
 
   const [showAll, setShowAll] = createSignal(false);
@@ -352,6 +353,32 @@ export function MarketDetailPage() {
                 </p>
               </div>
               <div class="market-detail-hero__actions">
+                <Show when={store.instanceId && (updatesQ.data ?? []).length > 0}>
+                  <Button
+                    size="sm"
+                    variant="soft"
+                    icon={<AppIcon name="sync" size={14} />}
+                    loading={applyUpdatesMutation.isPending}
+                    disabled={applyUpdatesMutation.isPending}
+                    title={`为当前实例更新 ${(updatesQ.data ?? []).length} 个项目`}
+                    onClick={() => {
+                      const instanceId = store.instanceId;
+                      if (!instanceId) return;
+                      applyUpdatesMutation.mutate(instanceId, {
+                        onSuccess: (result) => {
+                          if (result.failed.length === 0) {
+                            toast.success(`已更新 ${result.updated.length} 个项目`);
+                          } else {
+                            toast.error(`已更新 ${result.updated.length} 个，${result.failed.length} 个失败：${result.failed[0]!.name}`);
+                          }
+                        },
+                        onError: (err) => toast.error(err instanceof Error ? err.message : "批量更新失败"),
+                      });
+                    }}
+                  >
+                    全部更新{(updatesQ.data ?? []).length}
+                  </Button>
+                </Show>
                 <Tip label={favorite() ? "取消收藏" : "收藏到工作室"}>
                   <IconButton
                     label={favorite() ? "取消收藏" : "收藏到工作室"}

@@ -132,4 +132,6 @@ export const marketApi = {
     http.get(`/api/v2/instances/${encodeURIComponent(instanceId)}/market-installed`),
   updates: (instanceId: string): Promise<MarketUpdateEntry[]> =>
     http.get(`/api/v2/instances/${encodeURIComponent(instanceId)}/market-updates`),
+  applyUpdates: (instanceId: string): Promise<{ updated: string[]; failed: Array<{ projectId: string; name: string; error: string }> }> =>
+    http.post(`/api/v2/instances/${encodeURIComponent(instanceId)}/market-updates/apply`),
 };

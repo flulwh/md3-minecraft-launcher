@@ -927,6 +927,33 @@ export class ContentManager {
     return out.sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  /**
+   * Applies every pending marketplace update for an instance, one project at a
+   * time. A failure on one project is recorded and the remaining updates still
+   * run, mirroring the per-project error isolation of checkMarketUpdates.
+   */
+  async applyMarketUpdates(instanceId: string): Promise<{
+    updated: string[];
+    failed: Array<{ projectId: string; name: string; error: string }>;
+  }> {
+    const updates = await this.checkMarketUpdates(instanceId);
+    const updated: string[] = [];
+    const failed: Array<{ projectId: string; name: string; error: string }> = [];
+    for (const update of updates) {
+      try {
+        await this.installMarket(instanceId, update.provider, update.projectId, update.latestVersionId);
+        updated.push(update.projectId);
+      } catch (err) {
+        failed.push({
+          projectId: update.projectId,
+          name: update.name,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
+    return { updated, failed };
+  }
+
   private async downloadMarketFile(
     instanceId: string,
     kind: ContentKind,

@@ -15,6 +15,7 @@ vi.mock("../src/hooks/queries", async () => {
     useMarketVersions: () => ({ data: [{ id: "v1", provider: "modrinth", itemId: "proj-1", versionName: "1.0", minecraftVersions: ["1.20.1"], loader: "fabric", loaders: ["fabric"], fileUrl: "https://example.invalid/v1.mrpack", fileName: "v1.mrpack", fileSize: 10, hash: null, dependencies: [], releaseDate: null }, { id: "v2", provider: "modrinth", itemId: "proj-1", versionName: "2.0", minecraftVersions: ["1.20.1"], loader: "fabric", loaders: ["fabric"], fileUrl: "https://example.invalid/v2.mrpack", fileName: "v2.mrpack", fileSize: 10, hash: null, dependencies: [], releaseDate: null }], isLoading: false, error: null, refetch: vi.fn() }),
     useMarketInstalled: () => ({ data: [] }),
     useMarketUpdates: () => ({ data: [] }),
+    useMarketApplyUpdates: () => ({ mutate: vi.fn(), isPending: false }),
     useMarketInstall: () => ({ mutate: vi.fn(), isPending: false }),
     useMarketInstallModpack: () => ({ mutate, get isPending() { return pending(); } }),
     useMarketWorlds: () => ({ data: [], isLoading: false, error: null, refetch: vi.fn() }),
