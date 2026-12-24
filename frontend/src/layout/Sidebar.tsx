@@ -18,7 +18,7 @@ interface NavItem {
 const NAV: NavItem[] = [
   { to: "/", icon: "space_dashboard", label: "启动", hint: "继续最近的游戏" },
   { to: "/instances", icon: "view_in_ar", label: "实例", hint: "版本、加载器与设置" },
-  { to: "/marketplace", icon: "explore", label: "市场", hint: "Mod、资源包与光影" },
+  { to: "/marketplace", icon: "explore", label: "市场", hint: "六类资源与收藏" },
   { to: "/downloads", icon: "downloading", label: "下载", hint: "任务与文件状态" },
   { to: "/studio", icon: "auto_fix", label: "工作室", hint: "集合、统计与工具" },
   { to: "/accounts", icon: "account_circle", label: "账户", hint: "游戏身份与登录" },

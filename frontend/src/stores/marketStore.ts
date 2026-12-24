@@ -1,6 +1,6 @@
 import { create } from "../lib/zustandShim";
 import { persist } from "../lib/zustandShim";
-import type { MarketContentType, MarketSortIndex } from "../api/types";
+import type { MarketContentType, MarketProviderId, MarketShaderLoader, MarketSortIndex } from "../api/types";
 
 /**
  * Global market browsing context. `instanceId` selects a local instance the
@@ -10,6 +10,8 @@ import type { MarketContentType, MarketSortIndex } from "../api/types";
  */
 interface MarketState {
   instanceId: string | null;
+  provider: MarketProviderId;
+  shaderLoader: MarketShaderLoader | "";
   adapterLevel: MarketContentType; // which content type gets loader/version adaptation
   loader: string;
   version: string;
@@ -17,6 +19,8 @@ interface MarketState {
   sort: MarketSortIndex;
   clearVersion: boolean;
   setInstance: (id: string | null) => void;
+  setProvider: (provider: MarketProviderId) => void;
+  setShaderLoader: (loader: MarketShaderLoader | "") => void;
   setAdapterLevel: (t: MarketContentType) => void;
   setLoader: (l: string) => void;
   setVersion: (v: string) => void;
@@ -31,6 +35,8 @@ export const marketStore = create<MarketState>()(
   persist(
     (set) => ({
       instanceId: null,
+      provider: "modrinth",
+      shaderLoader: "",
       adapterLevel: "mod",
       loader: "",
       version: "",
@@ -39,6 +45,8 @@ export const marketStore = create<MarketState>()(
       clearVersion: false,
       setInstance: (instanceId) =>
         set({ instanceId, loader: "", version: "", clearVersion: false }),
+      setProvider: (provider) => set({ provider, categories: [] }),
+      setShaderLoader: (shaderLoader) => set({ shaderLoader }),
       setAdapterLevel: (adapterLevel) => set({ adapterLevel }),
       setLoader: (loader) => set({ loader }),
       setVersion: (version) => set({ version }),
@@ -52,12 +60,14 @@ export const marketStore = create<MarketState>()(
       setCategories: (categories) => set({ categories }),
       setSort: (sort) => set({ sort }),
       resetFilters: () =>
-        set({ loader: "", version: "", categories: [], clearVersion: false, sort: "relevance" }),
+        set({ loader: "", version: "", categories: [], clearVersion: false, sort: "relevance", shaderLoader: "" }),
     }),
     {
       name: "launcher-market",
       partialize: (s) => ({
         instanceId: s.instanceId,
+        provider: s.provider,
+        shaderLoader: s.shaderLoader,
         loader: s.loader,
         version: s.version,
         categories: s.categories,

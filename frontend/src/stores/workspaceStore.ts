@@ -109,7 +109,7 @@ interface WorkspaceState {
   setNote: (id: string, note: string) => void;
   toggleMarketFavorite: (item: MarketItemSummary) => void;
   clearMarketFavorites: () => void;
-  isMarketFavorite: (id: string) => boolean;
+  isMarketFavorite: (id: string, provider?: string) => boolean;
   addRecentSearch: (query: string) => void;
   clearRecentSearches: () => void;
   savePreset: (input: Omit<JvmPreset, "id" | "builtIn">) => string;
@@ -209,15 +209,15 @@ export const workspaceStore = create<WorkspaceState>()(
         }),
       toggleMarketFavorite: (item) =>
         set((state) => {
-          const exists = state.marketFavorites.some((favorite) => favorite.id === item.id);
+          const exists = state.marketFavorites.some((favorite) => favorite.id === item.id && favorite.provider === item.provider);
           return {
             marketFavorites: exists
-              ? state.marketFavorites.filter((favorite) => favorite.id !== item.id)
+              ? state.marketFavorites.filter((favorite) => !(favorite.id === item.id && favorite.provider === item.provider))
               : [item, ...state.marketFavorites],
           };
         }),
       clearMarketFavorites: () => set({ marketFavorites: [] }),
-      isMarketFavorite: (id) => get().marketFavorites.some((item) => item.id === id),
+      isMarketFavorite: (id, provider) => get().marketFavorites.some((item) => item.id === id && (provider === undefined || item.provider === provider)),
       addRecentSearch: (query) =>
         set((state) => {
           const value = query.trim();

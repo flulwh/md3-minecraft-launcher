@@ -11,6 +11,8 @@ const TYPE_LABELS: Record<string, string> = {
   modpack: "整合包",
   resourcepack: "资源包",
   shader: "光影",
+  datapack: "数据包",
+  world: "存档",
 };
 
 const TYPE_TONES: Record<string, BadgeTone> = {
@@ -18,6 +20,8 @@ const TYPE_TONES: Record<string, BadgeTone> = {
   modpack: "accent",
   resourcepack: "outline",
   shader: "outline",
+  datapack: "neutral",
+  world: "accent",
 };
 
 export function typeLabel(type: string): string {
@@ -29,11 +33,11 @@ const compact = new Intl.NumberFormat("zh-CN", { notation: "compact", maximumFra
 /** A market tile that stays legible with or without a project icon. */
 export function MarketItemCard(props: { item: MarketItemSummary; compact?: boolean; context?: string }) {
   const [failed, setFailed] = createSignal(false);
-  const favorite = workspaceStore((state) => state.marketFavorites.some((item) => item.id === props.item.id));
+  const favorite = workspaceStore((state) => state.marketFavorites.some((item) => item.id === props.item.id && item.provider === props.item.provider));
   return (
     <A
       class="market-card fk-card"
-      href={`/marketplace/item/${encodeURIComponent(props.item.id)}?from=${encodeURIComponent(props.context ?? props.item.type)}`}
+      href={`/marketplace/item/${encodeURIComponent(props.item.id)}?from=${encodeURIComponent(props.context ?? props.item.type)}${props.item.provider !== "modrinth" ? `&provider=${props.item.provider}` : ""}`}
       data-compact={props.compact || undefined}
       data-favorite={favorite() || undefined}
     >

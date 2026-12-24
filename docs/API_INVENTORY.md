@@ -8,6 +8,7 @@ REST 成功 `{success:true,data}`，失败 `{success:false,error:{code,message,d
 - `/instances/:id/content/:kind` 列表、toggle、删除、导入、目录；kind 以路由实现为准。
 - `/downloads` 列表及 `/:taskId/{pause,resume,cancel}`；不提供通用 retry API。
 - `/java/runtimes`, scan、validate、add、remove、recommendations、test；`/launch`、preview、profile、sessions、incident、stop、kill。
-- `/settings`、`/system/logs`；`/api/v2/market` home/search/item/versions/providers/install/uninstall 和实例已安装列表。
-- 市场 home 支持 `?type=mod|modpack|resourcepack|shader`（省略即跨类型）；search 支持空 `q` + `type` 浏览类型榜单，`limit` 上限 50，无 offset/total。整合包不能经 `install` 装入已有实例，前端提供 `?import=1` 导入入口；mrpack 仅支持覆盖文件包，引用外部文件会被拒绝。
+- `/settings`、`/system/logs`；`/api/v2/market` home/search/item/versions/providers/install/install-modpack/uninstall 和实例已安装列表/世界列表。
+- 市场 home/search 支持 `?type=mod|modpack|resourcepack|shader|datapack|world`（省略即跨类型），search 支持空 `q` 浏览类型榜单、`provider=modrinth|curseforge`、`offset/limit`（1–50）、`shaderLoader=iris|optifine`；响应为 `{items,total,offset,limit,hasMore}`。
+- `POST /market/install` 接受可选 `worldName`：数据包必须指定世界，世界解压到 `saves/`；整合包改走 `POST /market/install-modpack`，下载 `.mrpack`、导入客户端文件并启动安装。`GET /instances/:id/worlds` 返回存档；`GET /market/providers` 只列出真实可用来源（CurseForge 需要 `CURSEFORGE_API_KEY`）。
 - `/ws`：订阅实例、接收下载、安装、启动、内容等事件。`frontend/electron/preload.ts` 限定 window、shell、clipboard IPC；不得用通用任意 IPC 替换。

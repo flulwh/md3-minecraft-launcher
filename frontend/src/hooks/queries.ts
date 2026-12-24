@@ -17,6 +17,7 @@ import type {
   ContentKind,
   InstanceCreateInput,
   InstancePatchInput,
+  MarketContentType,
   MarketProviderId,
   SettingsPayload,
   YggdrasilLoginInput,
@@ -455,35 +456,66 @@ export function useMarketHome(
   }));
 }
 
-export function useMarketSearch(params: MaybeAccessor<MarketSearchParams>) {
+export function useMarketSearch(
+  params: MaybeAccessor<MarketSearchParams>,
+  enabled: MaybeAccessor<boolean> = () => true,
+) {
   const p = () => read(params);
   return useQuery(() => ({
     queryKey: qk.marketSearch(p()),
     queryFn: () => marketApi.search(p()),
-    // An empty query is valid when browsing a resource type: Modrinth treats it
-    // as a sorted listing rather than a keyword search.
-    enabled: p().q.trim().length > 0 || Boolean(p().type),
+    // An empty query is valid when browsing a resource type: only the source
+    // that actually carries that type is queried (worlds = CurseForge).
+    enabled: read(enabled) && (p().q.trim().length > 0 || Boolean(p().type)),
     staleTime: 60_000,
   }));
 }
 
-export function useMarketItem(id: MaybeAccessor<string | undefined>) {
+export function useMarketItem(
+  id: MaybeAccessor<string | undefined>,
+  provider: MaybeAccessor<MarketProviderId> = () => "modrinth",
+  type: MaybeAccessor<MarketContentType | undefined> = () => undefined,
+) {
   const itemId = () => read(id);
+  const source = () => read(provider);
+  const expectedType = () => read(type);
   return useQuery(() => ({
-    queryKey: qk.marketItem(itemId() ?? ""),
-    queryFn: () => marketApi.item(itemId() as string),
+    queryKey: [...qk.marketItem(itemId() ?? ""), source(), expectedType() ?? ""] as const,
+    queryFn: () => marketApi.item(itemId() as string, source(), expectedType()),
     enabled: Boolean(itemId()),
     staleTime: 30 * 60_000,
   }));
 }
 
-export function useMarketVersions(id: MaybeAccessor<string | undefined>) {
+export function useMarketVersions(
+  id: MaybeAccessor<string | undefined>,
+  provider: MaybeAccessor<MarketProviderId> = () => "modrinth",
+) {
   const itemId = () => read(id);
+  const source = () => read(provider);
   return useQuery(() => ({
-    queryKey: qk.marketVersions(itemId() ?? ""),
-    queryFn: () => marketApi.versions(itemId() as string),
+    queryKey: [...qk.marketVersions(itemId() ?? ""), source()] as const,
+    queryFn: () => marketApi.versions(itemId() as string, source()),
     enabled: Boolean(itemId()),
     staleTime: 60 * 60_000,
+  }));
+}
+
+export function useMarketProviders() {
+  return useQuery(() => ({
+    queryKey: ["market", "providers"] as const,
+    queryFn: () => marketApi.providers(),
+    staleTime: 60 * 60_000,
+  }));
+}
+
+export function useMarketWorlds(instanceId: MaybeAccessor<string | undefined>) {
+  const id = () => read(instanceId);
+  return useQuery(() => ({
+    queryKey: ["market", "worlds", id() ?? ""] as const,
+    queryFn: () => marketApi.worlds(id() as string),
+    enabled: Boolean(id()),
+    staleTime: 30_000,
   }));
 }
 
@@ -499,10 +531,22 @@ export function useMarketInstalled(instanceId: MaybeAccessor<string | undefined>
 export function useMarketInstall() {
   const qc = useQueryClient();
   return useMutation(() => ({
-    mutationFn: (input: { instanceId: string; provider: MarketProviderId; projectId: string; versionId: string }) =>
+    mutationFn: (input: { instanceId: string; provider: MarketProviderId; projectId: string; versionId: string; worldName?: string }) =>
       marketApi.install(input),
     onSuccess: (_data, vars) => {
       void qc.invalidateQueries({ queryKey: ["market", "installed", vars.instanceId] });
+      void qc.invalidateQueries({ queryKey: ["market", "worlds", vars.instanceId] });
+    },
+  }));
+}
+
+export function useMarketInstallModpack() {
+  const qc = useQueryClient();
+  return useMutation(() => ({
+    mutationFn: (input: { provider: MarketProviderId; projectId: string; versionId: string; name?: string }) =>
+      marketApi.installModpack(input),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ["instances"] });
     },
   }));
 }
@@ -514,6 +558,7 @@ export function useMarketUninstall() {
       marketApi.uninstall(input),
     onSuccess: (_data, vars) => {
       void qc.invalidateQueries({ queryKey: ["market", "installed", vars.instanceId] });
+      void qc.invalidateQueries({ queryKey: ["market", "worlds", vars.instanceId] });
     },
   }));
 }

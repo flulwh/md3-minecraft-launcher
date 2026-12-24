@@ -556,7 +556,8 @@ export interface InstallationPlan {
 
 export type MarketProviderId = "modrinth" | "curseforge";
 
-export type MarketContentType = "mod" | "modpack" | "resourcepack" | "shader";
+export type MarketContentType = "mod" | "modpack" | "resourcepack" | "shader" | "datapack" | "world";
+export type MarketShaderLoader = "iris" | "optifine";
 
 export type MarketSortIndex = "relevance" | "downloads" | "updated";
 
@@ -571,12 +572,39 @@ export interface MarketItemSummary {
   iconUrl: string | null;
   website: string | null;
   downloads: number;
+  categories?: string[];
 }
 
 export interface MarketHome {
   featured: MarketItemSummary[];
   popular: MarketItemSummary[];
   updated: MarketItemSummary[];
+}
+
+export interface MarketSearchResult {
+  items: MarketItemSummary[];
+  total: number;
+  offset: number;
+  limit: number;
+  hasMore: boolean;
+}
+
+export interface MarketWorld {
+  name: string;
+  sizeBytes: number;
+  lastModified: string;
+  datapackCount: number;
+}
+
+export interface ModpackInstallResult {
+  instance: { id: string; name: string };
+  format: "md3" | "mrpack";
+  fileCount: number;
+  pendingInstall: boolean;
+  installStarted: boolean;
+  provider: MarketProviderId;
+  projectId: string;
+  versionId: string;
 }
 
 export interface MarketVersionHash {

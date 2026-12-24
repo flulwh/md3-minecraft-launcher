@@ -1,19 +1,22 @@
 import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import { useNavigate, useSearchParams } from "@solidjs/router";
-import type { MarketContentType, MarketItemSummary } from "../api/types";
+import type { MarketContentType, MarketItemSummary, MarketProviderId } from "../api/types";
 import { MarketItemCard, MarketItemSkeleton, typeLabel } from "../components/MarketItemCard";
 import {
   ActiveFilterChips,
   CategoryChips,
   LoaderChips,
   MarketAdapterBar,
+  MarketPager,
+  MarketProviderChips,
+  ShaderLoaderChips,
   SortSelect,
   VersionControls,
   categoriesForType,
   useMarketFilters,
 } from "../components/MarketFilters";
 import { AppIcon } from "../design-system/AppIcon";
-import { useMarketHome, useMarketSearch } from "../hooks/queries";
+import { useMarketHome, useMarketProviders, useMarketSearch } from "../hooks/queries";
 import { downloadText } from "../lib/toolkit";
 import { marketStore } from "../stores/marketStore";
 import { toast } from "../stores/toastStore";
@@ -28,17 +31,21 @@ const VIEWS: { value: MarketView; label: string; hint: string; icon: string }[] 
   { value: "modpack", label: "整合包", hint: "整套玩法与配置", icon: "package_2" },
   { value: "resourcepack", label: "资源包", hint: "材质、声音与字体", icon: "palette" },
   { value: "shader", label: "光影", hint: "画面风格与性能", icon: "sparkles" },
+  { value: "datapack", label: "数据包", hint: "世界规则与玩法", icon: "description" },
+  { value: "world", label: "存档", hint: "地图、冒险与建筑", icon: "public" },
   { value: "favorites", label: "收藏夹", hint: "本机稍后安装清单", icon: "star" },
 ];
 
-const TYPE_VIEWS: MarketContentType[] = ["mod", "modpack", "resourcepack", "shader"];
+const TYPE_VIEWS: MarketContentType[] = ["mod", "modpack", "resourcepack", "shader", "datapack", "world"];
 
 const VIEW_DESCRIPTIONS: Record<MarketView, string> = {
-  all: "一个入口浏览 Mod、整合包、资源包与光影；进入具体分类后按版本、加载器与标签挑选。",
+  all: "一个入口浏览 Mod、整合包、资源包、光影、数据包与存档；进入具体分类后按版本、加载器与标签挑选。",
   mod: "玩法、优化、库与工具 Mod；会按所选实例的加载器与游戏版本适配。",
-  modpack: "成组的 Mod、配置与任务线。市场目前支持查看与获取文件，再导入为本地实例。",
+  modpack: "成组的 Mod、配置与任务线。详情页可一键下载 .mrpack、创建实例并自动安装，也可导入本地包。",
   resourcepack: "材质、声音与字体资源包，不区分 Mod 加载器，只校验游戏版本。",
-  shader: "光影包需要 Iris 或 OptiFine 才能生效；可按画风与性能档位筛选。",
+  shader: "光影包需要 Iris 或 OptiFine 才能生效；可按加载器、画风与性能档位筛选。",
+  datapack: "数据包装入某个世界存档的 datapacks 目录；安装时需要选择目标世界。",
+  world: "存档会作为新的世界保存到实例的 saves 目录，不会覆盖已有存档。",
   favorites: "收藏保存在本机，可导出为 JSON 带到另一台机器；它不是云端账号收藏。",
 };
 
@@ -47,7 +54,8 @@ function isType(value: MarketView): value is MarketContentType {
 }
 
 function parseView(raw: string | undefined): MarketView {
-  return raw === "mod" || raw === "modpack" || raw === "resourcepack" || raw === "shader" || raw === "favorites"
+  return raw === "mod" || raw === "modpack" || raw === "resourcepack" || raw === "shader" ||
+    raw === "datapack" || raw === "world" || raw === "favorites"
     ? raw
     : "all";
 }
@@ -72,9 +80,11 @@ function FeedSection(props: { title: string; hint: string; icon: string; items: 
 
 export function MarketplacePage() {
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams<{ type?: string }>();
+  const [searchParams, setSearchParams] = useSearchParams<{ type?: string; provider?: string }>();
   const [q, setQ] = createSignal("");
   const [clearOpen, setClearOpen] = createSignal(false);
+  const [page, setPage] = createSignal(1);
+  const PAGE_SIZE = 30;
   const view = (): MarketView => parseView(typeof searchParams.type === "string" ? searchParams.type : undefined);
   const viewType = (): MarketContentType | undefined => {
     const current = view();
@@ -82,26 +92,43 @@ export function MarketplacePage() {
   };
   const loaderDriven = () => view() === "mod" || view() === "modpack";
 
+  const st = marketStore();
   const filters = useMarketFilters(viewType());
+  const providersQ = useMarketProviders();
+  const providers = () => providersQ.data ?? ["modrinth"];
+  const providerLabel = (): string => (provider() === "curseforge" ? "CurseForge" : "Modrinth");
+  // Worlds are a CurseForge-only project type (Modrinth has no equivalent).
+  const typeProviders = (): MarketProviderId[] =>
+    viewType() === "world" ? providers().filter((id) => id === "curseforge") : providers();
+  const provider = () => st.provider;
   const home = useMarketHome(
-    () => ({ mcVersion: filters.mcVersion }),
+    () => ({ provider: provider(), mcVersion: filters.mcVersion, ...(filters.shaderLoader ? { shaderLoader: filters.shaderLoader } : {}) }),
     () => view() === "all",
   );
   const search = useMarketSearch(() => ({
     q: "",
+    provider: provider(),
     ...(viewType() ? { type: viewType() } : {}),
     ...(loaderDriven() && filters.loader ? { loader: filters.loader } : {}),
     ...(filters.mcVersion ? { mcVersion: filters.mcVersion } : {}),
     ...(viewType() && filters.categories.length > 0
       ? { categories: filters.categories.filter((category) => categoriesForType(viewType()).some((entry) => entry.value === category)) }
       : {}),
+    ...(filters.shaderLoader ? { shaderLoader: filters.shaderLoader } : {}),
     index: filters.sort,
-    limit: 30,
-  }));
+    offset: (page() - 1) * PAGE_SIZE,
+    limit: PAGE_SIZE,
+  }), () => typeProviders().includes(provider()));
 
   const recentSearches = workspaceStore((state) => state.recentSearches);
   const favorites = workspaceStore((state) => state.marketFavorites);
-  const st = marketStore();
+
+  createEffect(() => {
+    const requested = searchParams.provider;
+    if ((requested === "modrinth" || requested === "curseforge") && typeProviders().includes(requested) && requested !== st.provider) {
+      st.setProvider(requested);
+    }
+  });
 
   // Categories belong to a project type (`library` is not a shader facet). Prune
   // stale selections when the user moves between type pages so the URL never
@@ -113,6 +140,26 @@ export function MarketplacePage() {
     if (st.categories.some((category) => !valid.has(category))) {
       st.setCategories(st.categories.filter((category) => valid.has(category)));
     }
+    if (type !== "shader" && st.shaderLoader !== "") st.setShaderLoader("");
+  });
+
+  // Any filter/source/type change starts a new result set.
+  createEffect(() => {
+    void view();
+    void provider();
+    void filters.loader;
+    void filters.mcVersion;
+    void st.categories.join("|");
+    void st.sort;
+    void st.shaderLoader;
+    setPage(1);
+  });
+
+  // If a persisted source becomes unavailable (no API key), fall back instead
+  // of rendering an empty market with no explanation.
+  createEffect(() => {
+    const available = typeProviders();
+    if (available.length > 0 && !available.includes(st.provider)) st.setProvider(available[0]!);
   });
 
   const changeView = (next: MarketView): void => {
@@ -122,20 +169,23 @@ export function MarketplacePage() {
         st.setCategories(st.categories.filter((category) => valid.has(category)));
       }
       if (next !== "mod" && next !== "modpack" && st.loader !== "") st.setLoader("");
+      if (next !== "shader" && st.shaderLoader !== "") st.setShaderLoader("");
     }
     setSearchParams({ type: next === "all" ? undefined : next }, { replace: true });
   };
 
   const cleanQuery = (raw: string): string => {
     const value = raw.trim();
-    const url = value.match(/modrinth\.com\/(?:mod|modpack|resourcepack|shader|project)\/([^/?#]+)/i);
-    return url?.[1] ? decodeURIComponent(url[1]) : value;
+    const modrinth = value.match(/modrinth\.com\/(?:mod|modpack|resourcepack|shader|datapack|world|project)\/([^/?#]+)/i);
+    if (modrinth?.[1]) return decodeURIComponent(modrinth[1]);
+    const curseforge = value.match(/curseforge\.com\/minecraft\/(?:mc-mods|modpacks|texture-packs|shaders|data-packs|worlds)\/([^/?#]+)/i);
+    return curseforge?.[1] ? decodeURIComponent(curseforge[1]) : value;
   };
   const submit = (raw = q()): void => {
     const value = cleanQuery(raw);
     if (!value) return;
     workspaceStore.getState().addRecentSearch(value);
-    navigate(`/marketplace/search?q=${encodeURIComponent(value)}${viewType() ? `&type=${viewType()}` : ""}`);
+    navigate(`/marketplace/search?q=${encodeURIComponent(value)}${viewType() ? `&type=${viewType()}` : ""}${provider() !== "modrinth" ? `&provider=${provider()}` : ""}`);
   };
 
   const uniqueHomeItems = createMemo(() => {
@@ -145,7 +195,7 @@ export function MarketplacePage() {
     }
     return seen.size;
   });
-  const resultCount = () => (view() === "favorites" ? favorites().length : view() === "all" ? uniqueHomeItems() : search.data?.length ?? 0);
+  const resultCount = () => (view() === "favorites" ? favorites().length : view() === "all" ? uniqueHomeItems() : search.data?.total ?? 0);
   const activeTypeLabel = () => {
     const current = view();
     return current === "all" || current === "favorites" ? "" : typeLabel(current);
@@ -178,11 +228,11 @@ export function MarketplacePage() {
               when={view() === "favorites"}
               fallback={
                 <>
-                  <span class="market-source"><span class="market-source__dot" />Modrinth</span>
+                  <span class="market-source"><span class="market-source__dot" />{providerLabel()}</span>
                   <span class="home-hero__dot" />
                   <Show
                     when={view() !== "all"}
-                    fallback={<><strong>{resultCount()}</strong> 个精选项目<span class="home-hero__dot" />4 类资源</>}
+                    fallback={<><strong>{resultCount()}</strong> 个精选项目<span class="home-hero__dot" />6 类资源</>}
                   >
                     <strong>{resultCount()}</strong> 项
                   </Show>
@@ -215,7 +265,7 @@ export function MarketplacePage() {
         <aside class="market-rail" aria-label="资源分类">
           <div class="market-rail__head">
             <span>资源分类</span>
-            <small>Modrinth</small>
+            <small>{providers().includes("curseforge") ? "Modrinth · CurseForge" : "Modrinth"}</small>
           </div>
           <nav class="market-rail__nav">
             <For each={VIEWS}>
@@ -271,6 +321,29 @@ export function MarketplacePage() {
               搜索
             </Button>
           </form>
+
+          <Show when={view() !== "favorites"}>
+            <div class="market-sourcebar">
+              <span class="market-sourcebar__label"><AppIcon name="public" size={13} />来源</span>
+              <MarketProviderChips
+                providers={typeProviders()}
+                value={provider()}
+                allowed={viewType() === "world" ? ["curseforge"] : undefined}
+                onChange={(next) => {
+                  st.setProvider(next);
+                  setSearchParams({ provider: next === "modrinth" ? undefined : next }, { replace: true });
+                }}
+              />
+              <Show when={viewType() === "world"}>
+                <span class="market-sourcebar__hint">
+                  {providers().includes("curseforge") ? "世界存档来自 CurseForge" : "世界存档仅支持 CurseForge，请先配置 CURSEFORGE_API_KEY"}
+                </span>
+              </Show>
+              <Show when={viewType() !== "world" && !providers().includes("curseforge")}>
+                <span class="market-sourcebar__hint">CurseForge 未配置 API Key</span>
+              </Show>
+            </div>
+          </Show>
 
           <Show when={recentSearches().length > 0 && view() === "all"}>
             <div class="market-recent" role="group" aria-label="最近搜索">
@@ -333,6 +406,13 @@ export function MarketplacePage() {
                   <LoaderChips />
                 </div>
               </Show>
+              <Show when={view() === "shader"}>
+                <div class="market-filter-row">
+                  <span class="market-filter-row__label">光影加载器</span>
+                  <ShaderLoaderChips />
+                  <span class="market-filter-row__hint">Iris 与 OptiFine 的着色器格式并不完全相同</span>
+                </div>
+              </Show>
               <div class="market-filter-row">
                 <span class="market-filter-row__label">分类</span>
                 <CategoryChips type={viewType()} />
@@ -340,7 +420,7 @@ export function MarketplacePage() {
               <div class="market-filter-row">
                 <span class="market-filter-row__label">排序</span>
                 <SortSelect />
-                <span class="market-filter-row__hint">Modrinth 的排序在空关键词下即为分类榜单</span>
+                <span class="market-filter-row__hint">{providerLabel()} 的排序在空关键词下即为分类榜单</span>
               </div>
             </div>
 
@@ -348,11 +428,11 @@ export function MarketplacePage() {
               <div class="market-import-banner">
                 <span class="market-import-banner__icon"><AppIcon name="package_2" size={17} /></span>
                 <div class="market-import-banner__text">
-                  <strong>整合包要作为新实例导入</strong>
-                  <p>市场暂不支持把整合包直接塞进已有实例。下载 .mrpack 后从实例页导入；仅含覆盖文件的整合包可直接完成导入。</p>
+                  <strong>整合包可一键安装为独立实例</strong>
+                  <p>详情页一键安装会下载 .mrpack、校验并下载客户端文件，再启动正常安装；也可以导入本地整合包。</p>
                 </div>
                 <Button size="sm" variant="soft" icon={<AppIcon name="upload_file" size={14} />} onClick={() => navigate("/instances?import=1")}>
-                  导入整合包
+                  导入本地包
                 </Button>
               </div>
             </Show>
@@ -367,24 +447,42 @@ export function MarketplacePage() {
               {(error) => <ErrorState error={error()} onRetry={() => void search.refetch()} title={`无法载入${activeTypeLabel()}内容`} />}
             </Show>
 
-            <Show when={!search.isLoading && !search.error && (search.data?.length ?? 0) === 0}>
+            <Show when={viewType() === "world" && typeProviders().length === 0}>
               <EmptyState
-                icon={<AppIcon name="search_off" size={26} />}
-                title="这个筛选下没有内容"
-                description="减少分类或版本限制，或切换到其他资源类型。"
-                action={<Button variant="soft" size="sm" onClick={() => st.resetFilters()}>清除筛选条件</Button>}
+                icon={<AppIcon name="public" size={26} />}
+                title="世界存档需要 CurseForge"
+                description="Modrinth 不提供世界存档类型。在后端配置 CURSEFORGE_API_KEY 后即可浏览、安装存档；也可以先导入本地整合包。"
+                action={<Button variant="soft" size="sm" onClick={() => navigate("/settings")}>前往设置</Button>}
               />
             </Show>
 
-            <Show when={(search.data?.length ?? 0) > 0}>
+            <Show when={!(viewType() === "world" && typeProviders().length === 0)}>
+              <Show when={!search.isLoading && !search.error && (search.data?.total ?? 0) === 0}>
+                <EmptyState
+                  icon={<AppIcon name="search_off" size={26} />}
+                  title="这个筛选下没有内容"
+                  description="减少分类或版本限制，或切换到其他资源类型。"
+                  action={<Button variant="soft" size="sm" onClick={() => st.resetFilters()}>清除筛选条件</Button>}
+                />
+              </Show>
+            </Show>
+
+            <Show when={(search.data?.total ?? 0) > 0}>
               <div class="market-results-head">
                 <h2>{activeTypeLabel()} · 全部项目</h2>
-                <span>{search.data!.length} 项</span>
+                <span>{search.data!.total} 项</span>
                 <Badge size="sm" tone="outline">按{st.sort === "relevance" ? "相关度" : st.sort === "downloads" ? "下载量" : "更新时间"}</Badge>
               </div>
               <div class="market-grid market-grid--results">
-                <For each={search.data ?? []}>{(item) => <MarketItemCard item={item} />}</For>
+                <For each={search.data?.items ?? []}>{(item) => <MarketItemCard item={item} />}</For>
               </div>
+              <MarketPager
+                page={page()}
+                total={search.data?.total ?? 0}
+                limit={PAGE_SIZE}
+                loading={search.isFetching}
+                onPage={(next) => setPage(next)}
+              />
             </Show>
           </Show>
 
@@ -408,10 +506,18 @@ export function MarketplacePage() {
             </Show>
           </Show>
 
-          <Show when={view() !== "favorites" && (view() === "all" ? uniqueHomeItems() > 0 : (search.data?.length ?? 0) > 0)}>
+          <Show when={view() !== "favorites" && (view() === "all" ? uniqueHomeItems() > 0 : (search.data?.total ?? 0) > 0)}>
             <div class="market-foot">
-              <Badge size="sm" tone="outline"><AppIcon name="info" size={11} />内容来自 Modrinth</Badge>
-              <span>{view() === "modpack" ? "整合包需先下载并导入为实例。" : "安装内容会写入所选实例的对应文件夹。"}</span>
+              <Badge size="sm" tone="outline"><AppIcon name="info" size={11} />内容来自 {providerLabel()}</Badge>
+              <span>
+                {view() === "modpack"
+                  ? "整合包会创建独立实例并自动开始安装。"
+                  : view() === "datapack"
+                    ? "数据包需要选择一个已有世界存档。"
+                    : view() === "world"
+                      ? "存档会作为新的世界保存到实例中。"
+                      : "安装内容会写入所选实例的对应文件夹。"}
+              </span>
             </div>
           </Show>
         </div>

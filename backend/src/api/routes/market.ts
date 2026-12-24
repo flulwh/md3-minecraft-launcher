@@ -12,11 +12,22 @@ const providerSchema = z.enum(["modrinth", "curseforge"]).default("modrinth");
 /** Single source of truth for the market type query parameter. */
 const contentTypeSchema = z.enum(MARKET_CONTENT_TYPES);
 
+const shaderLoaderSchema = z.enum(["iris", "optifine"]);
+
 const installSchema = z.object({
   instanceId: z.string().min(1),
   provider: providerSchema,
   projectId: z.string().min(1),
   versionId: z.string().min(1),
+  /** Data packs install into a specific world save. */
+  worldName: z.string().min(1).max(200).optional(),
+});
+
+const modpackInstallSchema = z.object({
+  provider: providerSchema,
+  projectId: z.string().min(1),
+  versionId: z.string().min(1),
+  name: z.string().min(1).max(80).optional(),
 });
 
 const uninstallSchema = z.object({
@@ -26,13 +37,15 @@ const uninstallSchema = z.object({
 });
 
 const searchQuerySchema = z.object({
-  q: z.string().min(1).max(200).default(""),
+  q: z.string().max(200).default(""),
   type: contentTypeSchema.optional(),
   loader: z.string().max(50).optional(),
   mcVersion: z.string().max(20).optional(),
   categories: z.string().max(200).optional(),
   index: z.enum(["relevance", "downloads", "updated"]).default("relevance"),
+  offset: z.coerce.number().int().min(0).max(100_000).default(0),
   limit: z.coerce.number().int().min(1).max(50).default(20),
+  shaderLoader: shaderLoaderSchema.optional(),
 });
 
 /** "a,b,c" → ["a","b","c"], compacting empties. */
@@ -46,12 +59,13 @@ export async function marketRoutes(app: FastifyInstance, c: AppContainer): Promi
   /** GET /api/v2/market/home — featured / popular / updated feeds (optionally scoped by type/instance) */
   app.get("/api/v2/market/home", async (req, reply) => {
     const query = req.query as Record<string, string | undefined>;
-    const { provider, type } = parseBody(
-      z.object({ provider: providerSchema, type: contentTypeSchema.optional() }),
-      { provider: query.provider ?? "modrinth", type: query.type },
+    const { provider, type, shaderLoader } = parseBody(
+      z.object({ provider: providerSchema, type: contentTypeSchema.optional(), shaderLoader: shaderLoaderSchema.optional() }),
+      { provider: query.provider ?? "modrinth", type: query.type, shaderLoader: query.shaderLoader },
     );
-    const options: { type?: z.infer<typeof contentTypeSchema>; mcVersion?: string; loader?: string; categories?: string[] } = {};
+    const options: { type?: z.infer<typeof contentTypeSchema>; mcVersion?: string; loader?: string; categories?: string[]; shaderLoader?: z.infer<typeof shaderLoaderSchema> } = {};
     if (type) options.type = type;
+    if (shaderLoader) options.shaderLoader = shaderLoader;
     if (query.mcVersion) options.mcVersion = query.mcVersion;
     if (query.loader) options.loader = query.loader;
     const homeCategories = splitList(query.categories);
@@ -59,18 +73,25 @@ export async function marketRoutes(app: FastifyInstance, c: AppContainer): Promi
     return ok(reply, await c.market.home(provider as MarketProviderId, options));
   });
 
-  /** GET /api/v2/market/search?q=&type=&loader=&mcVersion=&index=&limit= */
+  /** GET /api/v2/market/search?q=&provider=&type=&loader=&mcVersion=&index=&offset=&limit=&shaderLoader= */
   app.get("/api/v2/market/search", async (req, reply) => {
-    const q = parseBody(searchQuerySchema, req.query);
+    const raw = (req.query ?? {}) as Record<string, string | undefined>;
+    const { provider } = parseBody(
+      z.object({ provider: providerSchema }),
+      { provider: raw.provider ?? "modrinth" },
+    );
+    const q = parseBody(searchQuerySchema, raw);
     return ok(
       reply,
-      await c.market.search("modrinth" as MarketProviderId, {
+      await c.market.search(provider as MarketProviderId, {
         query: q.q,
         ...(q.type !== undefined ? { type: q.type } : {}),
         ...(q.loader ? { loader: q.loader } : {}),
         ...(q.mcVersion ? { mcVersion: q.mcVersion } : {}),
         ...(splitList(q.categories) ? { categories: splitList(q.categories)! } : {}),
+        ...(q.shaderLoader ? { shaderLoader: q.shaderLoader } : {}),
         index: q.index,
+        offset: q.offset,
         limit: q.limit,
       }),
     );
@@ -103,8 +124,8 @@ export async function marketRoutes(app: FastifyInstance, c: AppContainer): Promi
   });
 
   app.get("/api/v2/market/providers", async (_req, reply) => {
-    // Capability probe: only list providers that are actually implemented, so
-    // UIs never offer a "CurseForge" option that would 501 on every request.
+    // Capability probe: only list providers that are configured, so UIs never
+    // offer a "CurseForge" option that would 501 on every request.
     return ok(reply, c.market.availableProviders());
   });
 
@@ -116,8 +137,27 @@ export async function marketRoutes(app: FastifyInstance, c: AppContainer): Promi
       body.provider as MarketProviderId,
       body.projectId,
       body.versionId,
+      body.worldName ? { worldName: body.worldName } : {},
     );
     return ok(reply, result, 201);
+  });
+
+  /** POST /api/v2/market/install-modpack — create the instance, download files, start install. */
+  app.post("/api/v2/market/install-modpack", async (req, reply) => {
+    const body = parseBody(modpackInstallSchema, req.body);
+    const result = await c.modpacks.install(
+      body.provider as MarketProviderId,
+      body.projectId,
+      body.versionId,
+      body.name ? { name: body.name } : {},
+    );
+    return ok(reply, result, 201);
+  });
+
+  /** GET /api/v2/instances/:id/worlds — destinations for data packs. */
+  app.get("/api/v2/instances/:id/worlds", async (req, reply) => {
+    const params = parseBody(z.object({ id: z.string().min(1) }), req.params);
+    return ok(reply, await c.content.listWorlds(params.id));
   });
 
   /** POST /api/v2/market/uninstall — remove an installed market project from an instance */

@@ -351,7 +351,7 @@ export function HomePage(): JSX.Element {
               </button>
               <A class="home-quick__item" href="/marketplace">
                 <span class="home-quick__icon"><AppIcon name="explore" size={17} /></span>
-                <span><strong>内容市场</strong><small>Mod、资源包与光影</small></span>
+                <span><strong>内容市场</strong><small>Mod、整合包、资源包、光影、数据包与存档</small></span>
                 <AppIcon name="chevron_right" size={15} />
               </A>
               <A class="home-quick__item" href="/studio">

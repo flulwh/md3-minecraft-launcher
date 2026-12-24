@@ -4,8 +4,12 @@ import type {
   MarketHome,
   MarketItemSummary,
   MarketProviderId,
+  MarketSearchResult,
+  MarketShaderLoader,
   MarketSortIndex,
   MarketVersion,
+  MarketWorld,
+  ModpackInstallResult,
 } from "./types";
 
 export interface MarketInstallResult {
@@ -13,7 +17,7 @@ export interface MarketInstallResult {
   projectId: string;
   projectName: string;
   type: MarketContentType;
-  kind: "mod" | "resourcepack" | "shaderpack";
+  kind: "mod" | "resourcepack" | "shaderpack" | "datapack" | "world";
   fileName: string;
   versionName: string;
   installed: string[];
@@ -33,20 +37,25 @@ export interface MarketInstalledEntry {
 
 export interface MarketSearchParams {
   q: string;
+  provider?: MarketProviderId;
   type?: MarketContentType;
   loader?: string;
   mcVersion?: string;
   categories?: string[];
   index?: MarketSortIndex;
+  offset?: number;
   limit?: number;
+  shaderLoader?: MarketShaderLoader;
 }
 
 export interface MarketHomeParams {
-  /** Omit to get a mixed feed across all four supported resource types. */
+  /** Omit to get a mixed feed across all supported resource types. */
+  provider?: MarketProviderId;
   type?: MarketContentType;
   mcVersion?: string;
   loader?: string;
   categories?: string[];
+  shaderLoader?: MarketShaderLoader;
 }
 
 function joinList(values?: string[]): string | undefined {
@@ -64,9 +73,9 @@ function query(params: object): string {
 
 export const marketApi = {
   home: (params?: MarketHomeParams, provider: MarketProviderId = "modrinth"): Promise<MarketHome> =>
-    http.get(`/api/v2/market/home${query({ provider, type: params?.type, mcVersion: params?.mcVersion, loader: params?.loader, categories: joinList(params?.categories) })}`),
-  search: (params: MarketSearchParams): Promise<MarketItemSummary[]> =>
-    http.get(`/api/v2/market/search${query(params)}`),
+    http.get(`/api/v2/market/home${query({ provider: params?.provider ?? provider, type: params?.type, mcVersion: params?.mcVersion, loader: params?.loader, categories: joinList(params?.categories), shaderLoader: params?.shaderLoader })}`),
+  search: (params: MarketSearchParams): Promise<MarketSearchResult> =>
+    http.get(`/api/v2/market/search${query({ ...params, categories: joinList(params.categories) })}`),
   item: (
     id: string,
     provider: MarketProviderId = "modrinth",
@@ -81,7 +90,16 @@ export const marketApi = {
     provider: MarketProviderId;
     projectId: string;
     versionId: string;
+    worldName?: string;
   }): Promise<MarketInstallResult> => http.post("/api/v2/market/install", input),
+  installModpack: (input: {
+    provider: MarketProviderId;
+    projectId: string;
+    versionId: string;
+    name?: string;
+  }): Promise<ModpackInstallResult> => http.post("/api/v2/market/install-modpack", input),
+  worlds: (instanceId: string): Promise<MarketWorld[]> =>
+    http.get(`/api/v2/instances/${encodeURIComponent(instanceId)}/worlds`),
   uninstall: (input: {
     instanceId: string;
     provider: MarketProviderId;

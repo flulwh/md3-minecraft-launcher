@@ -1,5 +1,5 @@
 import { For, Show, createMemo, createSignal } from "solid-js";
-import type { MarketContentType, MarketSortIndex } from "../api/types";
+import type { MarketContentType, MarketProviderId, MarketShaderLoader, MarketSortIndex } from "../api/types";
 import { useInstances } from "../hooks/queries";
 import { marketStore } from "../stores/marketStore";
 import { AppIcon } from "../design-system/AppIcon";
@@ -11,6 +11,7 @@ export interface EffectiveMarketFilters {
   mcVersion?: string;
   categories: string[];
   sort: MarketSortIndex;
+  shaderLoader?: MarketShaderLoader;
 }
 
 /** Loaders usable as Modrinth `categories` facets; '' = "auto (follow the instance)". */
@@ -72,6 +73,26 @@ export const MARKET_CATEGORIES_BY_TYPE: Record<MarketContentType, MarketCategory
     { value: "audio", label: "声音" },
     { value: "fonts", label: "字体" },
   ],
+  datapack: [
+    { value: "adventure", label: "冒险" },
+    { value: "utility", label: "实用" },
+    { value: "worldgen", label: "世界生成" },
+    { value: "technology", label: "科技" },
+    { value: "magic", label: "魔法" },
+    { value: "storage", label: "存储" },
+    { value: "mobs", label: "生物" },
+    { value: "decoration", label: "装饰" },
+  ],
+  world: [
+    { value: "adventure", label: "冒险" },
+    { value: "survival", label: "生存" },
+    { value: "parkour", label: "跑酷" },
+    { value: "puzzle", label: "解谜" },
+    { value: "minigame", label: "小游戏" },
+    { value: "horror", label: "恐怖" },
+    { value: "building", label: "建筑" },
+    { value: "skyblock", label: "空岛" },
+  ],
   shader: [
     { value: "realistic", label: "写实" },
     { value: "semi-realistic", label: "半写实" },
@@ -128,6 +149,8 @@ export function useMarketFilters(type?: MarketContentType | "all"): EffectiveMar
     if (st.clearVersion) return st.version || undefined;
     return st.version || instance()?.minecraftVersion || undefined;
   };
+  const shaderLoader = (): MarketShaderLoader | undefined =>
+    type === "shader" && st.shaderLoader ? st.shaderLoader : undefined;
 
   return {
     get instanceId() {
@@ -144,6 +167,9 @@ export function useMarketFilters(type?: MarketContentType | "all"): EffectiveMar
     },
     get sort() {
       return st.sort;
+    },
+    get shaderLoader() {
+      return shaderLoader();
     },
   };
 }
@@ -276,18 +302,77 @@ export function VersionControls() {
 }
 
 /** Multi-select Modrinth `categories` facet, scoped to the active type. */
+export function ShaderLoaderChips() {
+  const st = marketStore();
+  // CurseForge exposes one categoryId per search and treats the shader loader as
+  // a category, so there it is either/or with the category chips.
+  const choose = (value: "" | "iris" | "optifine"): void => {
+    if (st.provider === "curseforge" && value !== "") st.setCategories([]);
+    st.setShaderLoader(value);
+  };
+  return (
+    <div class="market-chips" role="group" aria-label="光影加载器">
+      <ChipToggle active={st.shaderLoader === ""} onClick={() => choose("")}>不限</ChipToggle>
+      <ChipToggle active={st.shaderLoader === "iris"} onClick={() => choose("iris")}>Iris</ChipToggle>
+      <ChipToggle active={st.shaderLoader === "optifine"} onClick={() => choose("optifine")}>OptiFine</ChipToggle>
+    </div>
+  );
+}
+
+export function MarketProviderChips(props: {
+  providers: MarketProviderId[];
+  value: MarketProviderId;
+  onChange: (provider: MarketProviderId) => void;
+  /** Restrict the visible sources when a content type only exists upstream. */
+  allowed?: MarketProviderId[];
+}) {
+  const all = (): MarketProviderId[] => props.allowed ?? ["modrinth", "curseforge"];
+  return (
+    <div class="market-chips" role="group" aria-label="内容来源">
+      <For each={all()}>
+        {(provider) => {
+          const available = () => props.providers.includes(provider);
+          return (
+            <ChipToggle
+              active={props.value === provider}
+              disabled={!available()}
+              title={available()
+                ? provider === "curseforge" ? "CurseForge 来源" : "Modrinth 来源"
+                : provider === "curseforge" ? "需要在后端配置 CURSEFORGE_API_KEY" : "此内容类型仅支持 CurseForge"}
+              onClick={() => { if (available()) props.onChange(provider); }}
+            >
+              {provider === "modrinth" ? "Modrinth" : "CurseForge"}
+            </ChipToggle>
+          );
+        }}
+      </For>
+    </div>
+  );
+}
+
 export function CategoryChips(props: { type?: MarketContentType | "all" }) {
   const st = marketStore();
   const categories = () => categoriesForType(props.type);
   return (
     <Show
       when={categories().length > 0}
-      fallback={<span class="market-filter-row__hint">选择 Mod、整合包、资源包或光影后可按分类筛选</span>}
+      fallback={<span class="market-filter-row__hint">选择资源类型后可按分类筛选</span>}
     >
       <div class="market-chips" role="group" aria-label="分类筛选">
         <For each={categories()}>
           {(category) => (
-            <ChipToggle active={st.categories.includes(category.value)} onClick={() => st.toggleCategory(category.value)}>
+            <ChipToggle
+              active={st.categories.includes(category.value)}
+              onClick={() => {
+                if (st.provider === "curseforge") {
+                  // CurseForge search accepts a single categoryId.
+                  st.setShaderLoader("");
+                  st.setCategories(st.categories.includes(category.value) ? [] : [category.value]);
+                } else {
+                  st.toggleCategory(category.value);
+                }
+              }}
+            >
               {category.label}
             </ChipToggle>
           )}
@@ -328,6 +413,12 @@ export function ActiveFilterChips(props: { type?: MarketContentType | "all" }) {
         label: CATEGORY_LABELS.get(category) ?? category,
         onDelete: () => st.toggleCategory(category),
       });
+    if (props.type === "shader" && st.shaderLoader)
+      list.push({
+        key: "shader-loader",
+        label: `${st.shaderLoader === "iris" ? "Iris" : "OptiFine"} 兼容`,
+        onDelete: () => st.setShaderLoader(""),
+      });
     if (st.sort !== "relevance")
       list.push({
         key: "sort",
@@ -356,5 +447,35 @@ export function ActiveFilterChips(props: { type?: MarketContentType | "all" }) {
         <button type="button" class="market-active__clear" onClick={st.resetFilters}>清除全部</button>
       </div>
     </Show>
+  );
+}
+
+/** Real server-side pagination controls driven by offset/total from the provider. */
+export function MarketPager(props: {
+  page: number;
+  total: number;
+  limit: number;
+  loading?: boolean;
+  onPage: (page: number) => void;
+}) {
+  const pages = () => Math.max(1, Math.ceil(props.total / props.limit));
+  const from = () => (props.total === 0 ? 0 : (props.page - 1) * props.limit + 1);
+  const to = () => Math.min(props.page * props.limit, props.total);
+  return (
+    <div class="market-pager" role="navigation" aria-label="结果分页">
+      <span class="market-pager__summary">
+        {props.total === 0 ? "0 项" : `${from()}–${to()} / 共 ${props.total} 项`}
+        <span class="home-hero__dot" />
+        第 {props.page} / {pages()} 页
+      </span>
+      <div class="market-pager__actions">
+        <Button size="sm" variant="ghost" disabled={props.page <= 1 || props.loading} onClick={() => props.onPage(props.page - 1)}>
+          上一页
+        </Button>
+        <Button size="sm" variant="soft" disabled={props.page >= pages() || props.loading} onClick={() => props.onPage(props.page + 1)}>
+          下一页
+        </Button>
+      </div>
+    </div>
   );
 }

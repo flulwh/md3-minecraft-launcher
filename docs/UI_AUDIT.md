@@ -25,3 +25,12 @@
 - 390px 下载行「资源文件」因空间不足折成两行：类型标题禁止换行。
 
 修复后 390px 下 `/marketplace`、`/instances/inst-survival`、`/downloads`、`/studio?tab=presets`、`/settings?tab=java` 的 `.fk-main` 均满足 `scrollWidth == clientWidth`。市场结构与 PCL-CE 对照见 `docs/MARKET_UPDATE.md`，前后截图见 `docs/screenshots/market-update/`。
+
+## 市场扩展复核（2026-12-24）
+
+新增存档/数据包、来源选择、分页条与实例「世界」标签后再次走查：
+
+- 1440×1000：来源条只在世界类型显示 CurseForge，头部来源、排序提示与底部徽标均随当前来源变化；分页条与结果列表对齐。
+- 390×844：市场分类导航 8 项按三列换行；来源条提示换行；数据包详情的版本动作移到下一行；`.fk-main` 的 `scrollWidth == clientWidth == 314`。
+- 实例详情「世界」标签在 390px 下列表行保持名称、大小/时间/数据包数量与「打开」按钮，无横向裁切。
+- 存档页在 CurseForge 未配置时显示解释空态与「前往设置」，不显示空的「下一页」或不可用的 Modrinth 入口。

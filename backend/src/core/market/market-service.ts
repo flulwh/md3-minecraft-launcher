@@ -6,7 +6,7 @@ import { MemoryCache, DiskCache } from "../../infrastructure/cache/cache.js";
 import { NotFoundError } from "../../errors/index.js";
 import type { MarketContentType, MarketItemSummary, MarketProviderId } from "./models/market-item.js";
 import type { MarketVersion } from "./models/market-version.js";
-import { MarketHome, MarketHomeOptions, MarketProvider, MarketSearchParams, MarketSortIndex } from "./providers/provider.interface.js";
+import type { MarketHome, MarketHomeOptions, MarketProvider, MarketSearchParams, MarketSearchResult, MarketSortIndex } from "./providers/provider.interface.js";
 import { ModrinthProvider } from "./providers/modrinth.provider.js";
 import { CurseForgeProvider } from "./providers/curseforge.provider.js";
 
@@ -27,7 +27,7 @@ export class MarketService {
   ) {
     this.disk = new DiskCache(path.join(config.cacheDir, "market"));
     this.providers.set("modrinth", new ModrinthProvider(http, logger.child({ module: "modrinth" })));
-    this.providers.set("curseforge", new CurseForgeProvider(logger.child({ module: "curseforge" })));
+    this.providers.set("curseforge", new CurseForgeProvider(http, logger.child({ module: "curseforge" }), config.env.CURSEFORGE_API_KEY));
   }
 
   provider(id: MarketProviderId): MarketProvider {
@@ -46,7 +46,7 @@ export class MarketService {
   async search(
     id: MarketProviderId,
     params: MarketSearchParams,
-  ): Promise<MarketItemSummary[]> {
+  ): Promise<MarketSearchResult> {
     const key = cacheKey("search", id, [
       params.query,
       params.type ?? "*",
@@ -54,17 +54,20 @@ export class MarketService {
       params.mcVersion ?? "*",
       (params.categories ?? []).join(","),
       params.index ?? "*",
+      String(params.offset ?? 0),
       String(params.limit ?? 20),
+      params.shaderLoader ?? "*",
     ]);
     return this.fetch(key, 5 * 60_000, () => this.provider(id).search(params));
   }
 
   async home(id: MarketProviderId, options?: MarketHomeOptions): Promise<MarketHome> {
-    const key = cacheKey("home-v2", id, [
+    const key = cacheKey("home-v3", id, [
       options?.type ?? "*",
       options?.loader ?? "*",
       options?.mcVersion ?? "*",
       (options?.categories ?? []).join(","),
+      options?.shaderLoader ?? "*",
     ]);
     return this.fetch(key, 10 * 60_000, () => this.provider(id).getHome(options));
   }

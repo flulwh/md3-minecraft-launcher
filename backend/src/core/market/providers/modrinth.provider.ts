@@ -7,6 +7,8 @@ import {
   MarketHomeOptions,
   MarketProvider,
   MarketSearchParams,
+  MarketSearchResult,
+  MarketShaderLoader,
   MarketSortIndex,
 } from "./provider.interface.js";
 
@@ -18,6 +20,16 @@ const TYPE_MAP: Record<MarketContentType, string> = {
   modpack: "modpack",
   resourcepack: "resourcepack",
   shader: "shader",
+  // Modrinth reports data packs as `mod` projects whose loaders include
+  // `datapack`; they are separated with a category facet (loaders are exposed as
+  // categories in search). Worlds are not a Modrinth project type at all.
+  datapack: "mod",
+  world: "world",
+};
+
+const SHADER_LOADER_FACET: Record<MarketShaderLoader, string> = {
+  iris: "iris",
+  optifine: "optifine",
 };
 
 interface ModrinthSearchHit {
@@ -29,8 +41,9 @@ interface ModrinthSearchHit {
   downloads: number;
   icon_url: string | null;
   author: string;
+  categories?: string[];
 }
-interface ModrinthSearchResponse { hits: ModrinthSearchHit[]; }
+interface ModrinthSearchResponse { hits: ModrinthSearchHit[]; offset?: number; limit?: number; total_hits?: number; }
 interface ModrinthProject {
   id: string;
   slug: string | null;
@@ -41,6 +54,8 @@ interface ModrinthProject {
   icon_url: string | null;
   project_link: string | null;
   author: string;
+  categories?: string[];
+  loaders?: string[];
 }
 interface ModrinthVersionFile {
   url: string;
@@ -70,31 +85,52 @@ export class ModrinthProvider implements MarketProvider {
     private readonly logger: Logger,
   ) {}
 
-  async search(params: MarketSearchParams): Promise<MarketItemSummary[]> {
+  async search(params: MarketSearchParams): Promise<MarketSearchResult> {
+    const limit = params.limit ?? 20;
+    const offset = params.offset ?? 0;
+    // Modrinth has no world project type. Returning an empty page is more honest
+    // than issuing a facet the API rejects, while the UI can still offer
+    // CurseForge for worlds when that provider is configured.
+    if (params.type === "world") {
+      return { items: [], total: 0, offset, limit, hasMore: false };
+    }
     const qs = new URLSearchParams({
       query: params.query,
-      limit: String(params.limit ?? 20),
+      limit: String(limit),
+      offset: String(offset),
       // index is a Modrinth-specific sort knob; safe to set even for relevance.
       index: params.index ?? "relevance",
-      facets: this.facets(params.type, params.mcVersion, params.loader, params.categories),
+      facets: this.facets(params.type, params.mcVersion, params.loader, params.categories, params.shaderLoader),
     });
     const res = await this.http.getJson<ModrinthSearchResponse>(`${BASE}/search?${qs.toString()}`);
-    return (res.hits ?? []).map((h) => this.toSummary(h));
+    const total = res.total_hits ?? res.hits?.length ?? 0;
+    return {
+      items: (res.hits ?? []).map((h) => this.toSummary(h, params.type)),
+      total,
+      offset: res.offset ?? offset,
+      limit: res.limit ?? limit,
+      hasMore: (res.offset ?? offset) + (res.hits?.length ?? 0) < total,
+    };
   }
 
-  async getProject(id: string): Promise<MarketItemSummary> {
+  async getProject(id: string, expectedType?: MarketContentType): Promise<MarketItemSummary> {
     const p = await this.http.getJson<ModrinthProject>(`${BASE}/project/${encodeURIComponent(id)}`);
+    const mapped = this.mapType(p.project_type, p.categories, p.loaders);
     return {
       id: p.id,
       provider: this.id,
       name: p.title,
-      type: this.mapType(p.project_type),
+      // Only data packs need the URL hint: Modrinth reports them as `mod`.
+      // Every other type is derived from upstream metadata, so a forged
+      // `?type=` can never relabel a project for compatibility checks.
+      type: expectedType === "datapack" ? "datapack" : mapped,
       slug: p.slug ?? null,
       description: p.description || null,
       author: p.author || null,
       iconUrl: p.icon_url ?? null,
       website: p.project_link ?? null,
       downloads: p.downloads,
+      categories: p.categories ?? p.loaders ?? [],
     };
   }
 
@@ -119,28 +155,31 @@ export class ModrinthProvider implements MarketProvider {
     if (options?.loader) base.loader = options.loader;
     if (options?.mcVersion) base.mcVersion = options.mcVersion;
     if (options?.categories && options.categories.length > 0) base.categories = options.categories;
+    if (options?.shaderLoader) base.shaderLoader = options.shaderLoader;
     const [featured, popular, updated] = await Promise.all([
       this.search({ ...base, index: "relevance", limit: 10 }),
       this.search({ ...base, index: "downloads", limit: 10 }),
       this.search({ ...base, index: "updated", limit: 10 }),
     ]);
-    return { featured, popular, updated };
+    return { featured: featured.items, popular: popular.items, updated: updated.items };
   }
 
   // ---- mapping helpers -----------------------------------------------------
 
-  private toSummary(h: ModrinthSearchHit): MarketItemSummary {
+  private toSummary(h: ModrinthSearchHit, expectedType?: MarketContentType): MarketItemSummary {
+    const type = expectedType ?? this.mapType(h.project_type, h.categories, h.categories);
     return {
       id: h.project_id,
       provider: this.id,
       name: h.title,
-      type: this.mapType(h.project_type),
+      type,
       slug: h.slug || null,
       description: h.description || null,
       author: h.author || null,
       iconUrl: h.icon_url ?? null,
       website: null,
       downloads: h.downloads,
+      categories: h.categories ?? [],
     };
   }
 
@@ -179,12 +218,15 @@ export class ModrinthProvider implements MarketProvider {
     mcVersion?: string,
     loader?: string,
     categories?: string[],
+    shaderLoader?: MarketShaderLoader,
   ): string {
     const facets: string[][] = [];
     if (type) facets.push([`project_type:${this.facetType(type)}`]);
+    if (type === "datapack") facets.push(["categories:datapack"]);
     if (mcVersion) facets.push([`versions:${mcVersion}`]);
     if (loader) facets.push([`categories:${loader}`]);
     if (categories && categories.length > 0) facets.push(categories.map((c) => `categories:${c}`));
+    if (shaderLoader) facets.push([`categories:${SHADER_LOADER_FACET[shaderLoader]}`]);
     return JSON.stringify(facets);
   }
 
@@ -192,7 +234,9 @@ export class ModrinthProvider implements MarketProvider {
     return TYPE_MAP[type];
   }
 
-  private mapType(projectType: string): MarketContentType {
+  private mapType(projectType: string, categories?: string[], loaders?: string[]): MarketContentType {
+    const tags = [...(categories ?? []), ...(loaders ?? [])].map((tag) => tag.toLowerCase());
+    if (tags.includes("datapack")) return "datapack";
     return (Object.keys(TYPE_MAP) as MarketContentType[]).find((t) => TYPE_MAP[t] === projectType) ?? "mod";
   }
 }

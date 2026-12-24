@@ -1,8 +1,8 @@
 import { For, Show, createMemo, createSignal } from "solid-js";
 import { A, useNavigate, useParams, useSearchParams } from "@solidjs/router";
-import type { MarketVersion } from "../api/types";
+import type { MarketContentType, MarketProviderId, MarketVersion } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
-import { useInstances, useMarketInstall, useMarketInstalled, useMarketItem, useMarketVersions } from "../hooks/queries";
+import { useInstances, useMarketInstall, useMarketInstallModpack, useMarketInstalled, useMarketItem, useMarketVersions, useMarketWorlds } from "../hooks/queries";
 import { supportsInstance } from "../lib/marketCompatibility";
 import { fmtBytes, fmtDateTime, loaderLabel } from "../lib/format";
 import { marketStore } from "../stores/marketStore";
@@ -27,6 +27,8 @@ const TYPE_TONES: Record<string, BadgeTone> = {
   modpack: "accent",
   resourcepack: "outline",
   shader: "outline",
+  datapack: "neutral",
+  world: "accent",
 };
 
 const compact = new Intl.NumberFormat("zh-CN", { notation: "compact", maximumFractionDigits: 1 });
@@ -45,15 +47,18 @@ function VersionRow(props: {
   disabled: boolean;
   incompatible: boolean;
   modpack?: boolean;
+  modpackInstalling?: boolean;
+  onInstallModpack?: (version: MarketVersion) => void;
 }) {
   const loaders = () => props.version.loaders ?? (props.version.loader ? [props.version.loader] : []);
+  const modpackOneClick = () => Boolean(props.version.fileUrl && props.version.fileName.toLowerCase().endsWith(".mrpack"));
   return (
     <div class="version-row" data-installed={props.installed || undefined} data-disabled={(props.disabled && !props.modpack) || undefined}>
       <div class="version-row__main">
         <div class="version-row__title">
           <strong>{props.version.versionName}</strong>
           <Show when={props.installed}><Badge size="sm" tone="success"><AppIcon name="check_circle" size={10} />已安装</Badge></Show>
-          <Show when={props.modpack}><Badge size="sm" tone="outline">下载后导入</Badge></Show>
+          <Show when={props.modpack}><Badge size="sm" tone="outline">创建新实例</Badge></Show>
           <Show when={props.disabled && !props.installed && !props.modpack}><Badge size="sm" tone="warning">{props.incompatible ? "不兼容所选实例" : "暂不支持"}</Badge></Show>
           <Show when={props.updating && !props.installed}><Badge size="sm" tone="outline">可更新</Badge></Show>
         </div>
@@ -84,16 +89,29 @@ function VersionRow(props: {
             </Button>
           }
         >
-          <Button
-            size="sm"
-            variant="soft"
-            disabled={!props.version.fileUrl}
-            title="在浏览器下载 .mrpack，然后在实例页导入"
-            icon={<AppIcon name="download" size={14} />}
-            onClick={() => openExternal(props.version.fileUrl)}
-          >
-            获取文件
-          </Button>
+          <div class="version-row__side-actions">
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={!modpackOneClick() || props.modpackInstalling}
+              loading={props.modpackInstalling}
+              title={modpackOneClick() ? "下载 .mrpack、创建独立实例并自动开始安装" : "一键安装目前仅支持 .mrpack；请使用旁边的下载按钮"}
+              icon={<AppIcon name="rocket" size={14} />}
+              onClick={() => { if (modpackOneClick()) props.onInstallModpack?.(props.version); }}
+            >
+              {props.modpackInstalling ? "安装中…" : "一键安装"}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={!props.version.fileUrl}
+              title={props.version.fileName.toLowerCase().endsWith(".mrpack") ? "只下载 .mrpack，之后可手动导入" : "下载整合包文件" }
+              icon={<AppIcon name="download" size={14} />}
+              onClick={() => openExternal(props.version.fileUrl)}
+            >
+              文件
+            </Button>
+          </div>
         </Show>
       </div>
     </div>
@@ -102,28 +120,50 @@ function VersionRow(props: {
 
 export function MarketDetailPage() {
   const params = useParams<{ id: string }>();
-  const [searchParams] = useSearchParams<{ from?: string }>();
+  const [searchParams] = useSearchParams<{ from?: string; provider?: string }>();
   const id = () => params.id;
   const navigate = useNavigate();
   const store = marketStore();
+  const provider = (): MarketProviderId => {
+    if (searchParams.provider === "curseforge") return "curseforge";
+    if (searchParams.provider === "modrinth") return "modrinth";
+    return store.provider;
+  };
   const instancesQ = useInstances();
-  const itemQ = useMarketItem(id);
-  const versionsQ = useMarketVersions(id);
+  // The list link carries `from=<type>`; pass it as a hint so Modrinth projects
+  // that report data packs as generic mods are classified consistently.
+  const fromType = (): MarketContentType | undefined => {
+    const from = searchParams.from;
+    return from === "mod" || from === "modpack" || from === "resourcepack" || from === "shader" || from === "datapack" || from === "world"
+      ? from
+      : undefined;
+  };
+  const itemQ = useMarketItem(id, provider, fromType);
+  const versionsQ = useMarketVersions(id, provider);
 
   const installMutation = useMarketInstall();
+  const modpackMutation = useMarketInstallModpack();
   const installedQ = useMarketInstalled(() => store.instanceId ?? undefined);
   const adapterInstance = () => instancesQ.data?.find((i) => i.id === store.instanceId);
 
   const [showAll, setShowAll] = createSignal(false);
   const [pickerOpen, setPickerOpen] = createSignal(false);
   const [pending, setPending] = createSignal<MarketVersion | null>(null);
+  const [pendingInstance, setPendingInstance] = createSignal<{ id: string; name: string } | null>(null);
+  const [worldPickerOpen, setWorldPickerOpen] = createSignal(false);
+  const worldsQ = useMarketWorlds(() => pendingInstance()?.id);
   const [iconFailed, setIconFailed] = createSignal(false);
-  const favorite = workspaceStore((state) => state.marketFavorites.some((entry) => entry.id === id()));
+  const favorite = workspaceStore((state) => state.marketFavorites.some((entry) => entry.id === id() && entry.provider === provider()));
   const returnView = (): string => {
     const from = typeof searchParams.from === "string" ? searchParams.from : "";
-    return from === "favorites" || from === "mod" || from === "modpack" || from === "resourcepack" || from === "shader"
+    return from === "favorites" || from === "mod" || from === "modpack" || from === "resourcepack" ||
+      from === "shader" || from === "datapack" || from === "world"
       ? from
       : "all";
+  };
+  const detailLink = (): string => {
+    const suffix = provider() !== "modrinth" ? `&provider=${provider()}` : "";
+    return returnView() === "all" ? `/marketplace${provider() !== "modrinth" ? `?provider=${provider()}` : ""}` : `/marketplace?type=${returnView()}${suffix}`;
   };
 
   const item = () => itemQ.data;
@@ -131,15 +171,20 @@ export function MarketDetailPage() {
   const installed = () => installedQ.data;
 
   // Derive the effective version/loader for filtering, mirroring the market bar.
+  // A modpack creates its own instance, so the currently selected instance must
+  // not filter it away.
   const isLoaderDriven = createMemo(() => item()?.type === "mod" || item()?.type === "modpack");
+  const isModpack = createMemo(() => item()?.type === "modpack");
   const mcVersion = createMemo(() =>
-    store.clearVersion ? store.version || undefined : store.version || adapterInstance()?.minecraftVersion || undefined,
+    store.clearVersion
+      ? store.version || undefined
+      : store.version || (isModpack() ? undefined : adapterInstance()?.minecraftVersion || undefined),
   );
   const loader = createMemo(
     () =>
       (store.loader !== ""
         ? store.loader
-        : isLoaderDriven() && adapterInstance() && adapterInstance()!.loader !== "vanilla"
+        : !isModpack() && isLoaderDriven() && adapterInstance() && adapterInstance()!.loader !== "vanilla"
           ? adapterInstance()!.loader
           : "") || undefined,
   );
@@ -152,37 +197,40 @@ export function MarketDetailPage() {
         list = list.filter((version) => (version.loaders ?? (version.loader ? [version.loader] : [])).includes(loader()!));
       }
       const instance = adapterInstance();
-      if (instance && (item()?.type === "mod" || item()?.type === "modpack")) {
+      if (instance && item()?.type === "mod") {
         list = list.filter((version) => supportsInstance(version, item()!.type, instance));
       }
     }
     return list;
   });
   const hidingSome = createMemo(() => !showAll() && (versions() ?? []).length !== compatible().length);
+  // CurseForge modpacks are manifest .zip archives, not .mrpack. The one-click
+  // pipeline only understands .mrpack, so never present a button that fails.
+  const oneClickVersion = createMemo(() => compatible().find((version) => version.fileName.toLowerCase().endsWith(".mrpack")));
 
   const installedFiles = createMemo(
     () =>
       new Set(
         (installed() ?? [])
-          .filter((entry) => entry.provider === "modrinth" && entry.projectId === id())
+          .filter((entry) => entry.provider === provider() && entry.projectId === id())
           .map((entry) => entry.fileUrl),
       ),
   );
   // Installed-state matching is per-project (UX #2): browsing another version of
   // an installed project should offer "update to this version", not "install".
   const projectInstalled = createMemo(
-    () => id() !== undefined && (installed() ?? []).some((entry) => entry.provider === "modrinth" && entry.projectId === id()),
+    () => id() !== undefined && (installed() ?? []).some((entry) => entry.provider === provider() && entry.projectId === id()),
   );
   const compatibleCount = () => (versions() ?? []).length;
 
-  const runInstall = (version: MarketVersion, instanceId: string, instanceName: string): void => {
+  const runInstall = (version: MarketVersion, instanceId: string, instanceName: string, worldName?: string): void => {
     if (!id()) return;
     setPending(version);
     installMutation.mutate(
-      { instanceId, provider: "modrinth", projectId: id(), versionId: version.id },
+      { instanceId, provider: provider(), projectId: id(), versionId: version.id, ...(worldName ? { worldName } : {}) },
       {
         onSuccess: () => {
-          toast.success(`已安装到「${instanceName}」`);
+          toast.success(worldName ? `已安装到「${instanceName}」的世界「${worldName}」` : `已安装到「${instanceName}」`);
           setPending(null);
         },
         onError: (err) => {
@@ -199,6 +247,16 @@ export function MarketDetailPage() {
     );
   };
 
+  const beginTarget = (version: MarketVersion, instance: { id: string; name: string }): void => {
+    if (item()?.type === "datapack") {
+      setPending(version);
+      setPendingInstance(instance);
+      setWorldPickerOpen(true);
+      return;
+    }
+    runInstall(version, instance.id, instance.name);
+  };
+
   const onInstallClick = (version: MarketVersion): void => {
     const instance = adapterInstance();
     if (!instance) {
@@ -210,12 +268,33 @@ export function MarketDetailPage() {
       setPickerOpen(true);
       return;
     }
-    runInstall(version, instance.id, instance.name);
+    beginTarget(version, instance);
+  };
+
+  const installModpackVersion = (version: MarketVersion | undefined): void => {
+    if (!version || !id()) {
+      toast.warning("没有可一键安装的 .mrpack 文件");
+      return;
+    }
+    if (!version.fileName.toLowerCase().endsWith(".mrpack")) {
+      toast.warning("此整合包是 .zip 格式；一键安装仅支持 .mrpack，请先下载文件");
+      return;
+    }
+    modpackMutation.mutate(
+      { provider: provider(), projectId: id(), versionId: version.id },
+      {
+        onSuccess: (result) => {
+          toast.success(`已创建「${result.instance.name}」并开始安装`);
+          navigate(`/instances/${result.instance.id}`);
+        },
+        onError: (err) => toast.error(err instanceof Error ? err.message : "整合包安装失败"),
+      },
+    );
   };
 
   return (
     <div class="fabric-page page page--market-detail">
-      <A class="detail-back" href={returnView() === "all" ? "/marketplace" : `/marketplace?type=${returnView()}`}>
+      <A class="detail-back" href={detailLink()}>
         <AppIcon name="arrow_back" size={14} />
         返回{returnView() === "all" ? "市场" : returnView() === "favorites" ? "收藏夹" : `${typeLabel(returnView())}分类`}
       </A>
@@ -246,7 +325,7 @@ export function MarketDetailPage() {
               <div class="market-detail-hero__identity">
                 <div class="market-detail-hero__eyebrow">
                   <Badge size="sm" tone={TYPE_TONES[current().type] ?? "neutral"}>{typeLabel(current().type)}</Badge>
-                  <span class="market-source"><span class="market-source__dot" />Modrinth</span>
+                  <span class="market-source"><span class="market-source__dot" />{provider() === "curseforge" ? "CurseForge" : "Modrinth"}</span>
                 </div>
                 <h1>{current().name}</h1>
                 <p>
@@ -262,8 +341,9 @@ export function MarketDetailPage() {
                   <IconButton
                     label={favorite() ? "取消收藏" : "收藏到工作室"}
                     onClick={() => {
+                      const wasFavorite = favorite();
                       workspaceStore.getState().toggleMarketFavorite(current());
-                      toast.success(favorite() ? "已加入收藏" : "已取消收藏");
+                      toast.success(wasFavorite ? "已取消收藏" : "已加入收藏");
                     }}
                   >
                     <AppIcon name="star" size={16} filled={favorite()} />
@@ -273,7 +353,7 @@ export function MarketDetailPage() {
                   <IconButton
                     label="复制项目链接"
                     onClick={() => {
-                      const url = current().website ?? `https://modrinth.com/project/${encodeURIComponent(current().id)}`;
+                      const url = current().website ?? (provider() === "curseforge" ? `https://www.curseforge.com/minecraft/mc-mods/${encodeURIComponent(current().id)}` : `https://modrinth.com/project/${encodeURIComponent(current().id)}`);
                       void copyText(url).then((ok) => ok ? toast.success("项目链接已复制") : toast.error("复制失败"));
                     }}
                   >
@@ -284,7 +364,7 @@ export function MarketDetailPage() {
                   <IconButton
                     label="在浏览器中打开"
                     onClick={() => {
-                      const url = current().website ?? `https://modrinth.com/project/${encodeURIComponent(current().id)}`;
+                      const url = current().website ?? (provider() === "curseforge" ? `https://www.curseforge.com/minecraft/mc-mods/${encodeURIComponent(current().id)}` : `https://modrinth.com/project/${encodeURIComponent(current().id)}`);
                       openExternal(url);
                     }}
                   >
@@ -310,9 +390,21 @@ export function MarketDetailPage() {
                     </Show>
                   }
                 >
-                  <Button variant="primary" icon={<AppIcon name="upload_file" size={15} />} onClick={() => navigate("/instances?import=1")}>
-                    导入本地整合包
-                  </Button>
+                  <div class="market-detail-hero__cta">
+                    <Button
+                      variant="primary"
+                      disabled={!oneClickVersion() || modpackMutation.isPending}
+                      loading={modpackMutation.isPending}
+                      title={oneClickVersion() ? "下载 .mrpack、创建独立实例并自动开始安装" : "此来源的整合包不是 .mrpack；请使用下载按钮"}
+                      icon={<AppIcon name="rocket" size={15} />}
+                      onClick={() => installModpackVersion(oneClickVersion())}
+                    >
+                      一键安装
+                    </Button>
+                    <Button variant="soft" icon={<AppIcon name="upload_file" size={15} />} onClick={() => navigate("/instances?import=1")}>
+                      导入本地包
+                    </Button>
+                  </div>
                 </Show>
               </div>
             </header>
@@ -331,12 +423,19 @@ export function MarketDetailPage() {
               <div class="market-import-panel">
                 <span class="market-import-panel__icon"><AppIcon name="package_2" size={18} /></span>
                 <div class="market-import-panel__text">
-                  <strong>整合包作为独立实例导入</strong>
-                  <p>市场不会把整合包直接装入已有实例。先从版本列表获取 .mrpack，再到实例页导入；仅含覆盖文件的包可完整导入，引用外部文件的包目前会提示不支持。</p>
+                  <strong>整合包会创建独立实例并自动安装</strong>
+                  <p>
+                    {oneClickVersion()
+                      ? "一键安装会下载 .mrpack、校验并下载索引中的全部客户端文件、写入覆盖文件，然后启动正常的游戏/加载器安装。也可以只下载 .mrpack 手动导入。"
+                      : "此来源提供的是 .zip 整合包，当前一键安装仅支持 .mrpack；可下载文件后手动处理，或打开项目页查看安装说明。"}
+                  </p>
                 </div>
                 <div class="market-import-panel__actions">
-                  <Button size="sm" variant="primary" icon={<AppIcon name="upload_file" size={14} />} onClick={() => navigate("/instances?import=1")}>
-                    去导入
+                  <Button size="sm" variant="primary" icon={<AppIcon name="rocket" size={14} />} disabled={!oneClickVersion() || modpackMutation.isPending} loading={modpackMutation.isPending} title={oneClickVersion() ? "下载 .mrpack 并创建实例" : "该整合包不是 .mrpack"} onClick={() => installModpackVersion(oneClickVersion())}>
+                    一键安装
+                  </Button>
+                  <Button size="sm" variant="soft" icon={<AppIcon name="upload_file" size={14} />} onClick={() => navigate("/instances?import=1")}>
+                    本地导入
                   </Button>
                   <Show when={current().website}>
                     <Button size="sm" variant="ghost" icon={<AppIcon name="open_in_new" size={14} />} onClick={() => openExternal(current().website!)}>
@@ -357,7 +456,7 @@ export function MarketDetailPage() {
                       : adapterInstance()
                         ? `${compatible().length} 个适配${current().type === "modpack" ? "文件" : "版本"}`
                         : `${compatible().length} 个${current().type === "modpack" ? "文件" : "版本"}`}
-                    <Show when={adapterInstance() && !showAll() && (mcVersion() || loader())}>
+                    <Show when={!isModpack() && adapterInstance() && !showAll() && (mcVersion() || loader())}>
                       <span class="home-hero__dot" />
                       已按实例「{adapterInstance()!.name}」适配
                     </Show>
@@ -403,7 +502,7 @@ export function MarketDetailPage() {
                     const instance = adapterInstance();
                     const incompatible = Boolean(instance && item() && !supportsInstance(version, item()!.type, instance));
                     const modpack = item()?.type === "modpack";
-                    const disabled = Boolean(item() && (modpack || incompatible));
+                    const disabled = Boolean(item() && incompatible);
                     return (
                       <VersionRow
                         version={version}
@@ -413,6 +512,8 @@ export function MarketDetailPage() {
                         disabled={disabled}
                         incompatible={incompatible}
                         modpack={modpack}
+                        modpackInstalling={modpack && modpackMutation.isPending}
+                        onInstallModpack={installModpackVersion}
                         onInstall={onInstallClick}
                       />
                     );
@@ -428,7 +529,15 @@ export function MarketDetailPage() {
         open={pickerOpen()}
         onClose={() => setPickerOpen(false)}
         title="选择要安装到的实例"
-        description={item()?.type === "mod" || item()?.type === "modpack" ? "只显示支持该版本的游戏版本与加载器" : "只显示支持该版本的游戏版本（资源包/光影不区分加载器）"}
+        description={
+          item()?.type === "datapack"
+            ? "数据包会写入所选世界存档的 datapacks 目录，下一步选择世界"
+            : item()?.type === "world"
+              ? "存档会作为新的世界保存到所选实例（不覆盖已有存档）"
+              : item()?.type === "mod" || item()?.type === "modpack"
+                ? "只显示支持该版本的游戏版本与加载器"
+                : "只显示支持该版本的游戏版本（资源包/光影不区分加载器）"
+        }
         size="md"
         actions={<Button variant="ghost" onClick={() => setPickerOpen(false)}>取消</Button>}
       >
@@ -446,7 +555,7 @@ export function MarketDetailPage() {
                     if (!version) return;
                     setPickerOpen(false);
                     store.setInstance(instance.id);
-                    runInstall(version, instance.id, instance.name);
+                    beginTarget(version, instance);
                   }}
                 >
                   <span class="instance-picker__icon"><AppIcon name="widgets" size={16} /></span>
@@ -458,6 +567,54 @@ export function MarketDetailPage() {
                 </button>
               );
             }}
+          </For>
+        </div>
+      </Dialog>
+
+      <Dialog
+        open={worldPickerOpen()}
+        onClose={() => setWorldPickerOpen(false)}
+        title="选择要安装数据包的世界"
+        description="只会写入所选世界的 datapacks 目录，不会影响其他存档。"
+        size="md"
+        actions={<Button variant="ghost" onClick={() => setWorldPickerOpen(false)}>取消</Button>}
+      >
+        <Show when={worldsQ.isLoading}>
+          <div class="instance-picker" aria-busy="true">
+            <div class="instance-picker__row"><Skeleton width="55%" height={14} /><Skeleton width="30%" height={10} /></div>
+          </div>
+        </Show>
+        <Show when={!worldsQ.isLoading && (worldsQ.data?.length ?? 0) === 0}>
+          <EmptyState
+            compact
+            icon={<AppIcon name="public" size={24} />}
+            title="这个实例还没有世界"
+            description="先启动游戏创建一个世界，再回来安装数据包。"
+          />
+        </Show>
+        <div class="instance-picker">
+          <For each={worldsQ.data ?? []}>
+            {(world) => (
+              <button
+                type="button"
+                class="instance-picker__row"
+                disabled={installMutation.isPending}
+                onClick={() => {
+                  const version = pending();
+                  const instance = pendingInstance();
+                  if (!version || !instance) return;
+                  setWorldPickerOpen(false);
+                  runInstall(version, instance.id, instance.name, world.name);
+                }}
+              >
+                <span class="instance-picker__icon"><AppIcon name="public" size={16} /></span>
+                <span class="instance-picker__text">
+                  <strong>{world.name}</strong>
+                  <small>{fmtBytes(world.sizeBytes)} · {fmtDateTime(world.lastModified)} · {world.datapackCount ?? 0} 个数据包</small>
+                </span>
+                <AppIcon name="chevron_right" size={15} />
+              </button>
+            )}
           </For>
         </div>
       </Dialog>

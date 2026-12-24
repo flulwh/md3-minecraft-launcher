@@ -6,7 +6,7 @@ import { LoaderChip } from "../design-system/LoaderChip";
 import { LogViewer } from "../components/LogViewer";
 import { LaunchButton } from "../components/LaunchButton";
 import { AccountChip } from "../components/AccountChip";
-import { ContentListPanel } from "../components/ContentListPanel";
+import { ContentListPanel, WorldsPanel } from "../components/ContentListPanel";
 import { InstallProgressPanel } from "../components/InstallProgressPanel";
 import { BackupPanel } from "../components/BackupPanel";
 import { HealthCard } from "../components/HealthCard";
@@ -52,10 +52,10 @@ import {
   type TabItem,
 } from "../fabrickit";
 
-type DetailTab = "overview" | "mods" | "resourcepacks" | "log" | "settings";
+type DetailTab = "overview" | "mods" | "resourcepacks" | "worlds" | "log" | "settings";
 
 function parseDetailTab(value: string | undefined): DetailTab {
-  return value === "settings" || value === "log" || value === "mods" || value === "resourcepacks"
+  return value === "settings" || value === "log" || value === "mods" || value === "resourcepacks" || value === "worlds"
     ? value
     : "overview";
 }
@@ -64,6 +64,7 @@ const TABS: TabItem<DetailTab>[] = [
   { value: "overview", label: "概览", icon: <AppIcon name="info" size={15} /> },
   { value: "mods", label: "Mods", icon: <AppIcon name="extension" size={15} /> },
   { value: "resourcepacks", label: "资源包", icon: <AppIcon name="grid_view" size={15} /> },
+  { value: "worlds", label: "世界", icon: <AppIcon name="public" size={15} /> },
   { value: "log", label: "日志", icon: <AppIcon name="terminal" size={15} /> },
   { value: "settings", label: "设置", icon: <AppIcon name="tune" size={15} /> },
 ];
@@ -261,6 +262,9 @@ export function InstanceDetailPage() {
                 subtitle="纹理、音效与界面美化资源包"
                 emptyHint="该实例尚未安装任何资源包"
               />
+            </Show>
+            <Show when={tab() === "worlds"}>
+              <WorldsPanel instanceId={inst().id} gameDir={inst().gameDir} />
             </Show>
             <Show when={tab() === "log"}>
               <LogViewer instanceId={inst().id} />
