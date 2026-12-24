@@ -254,7 +254,9 @@ export async function instanceRoutes(app: FastifyInstance, c: AppContainer): Pro
   /** POST /api/v1/instances/:id/export — write a self-contained .zip package. */
   app.post("/api/v1/instances/:id/export", async (req, reply) => {
     const params = parseBody(idParamSchema as unknown as z.ZodType<{ id: string }>, req.params);
-    return ok(reply, await c.exports.exportInstance(params.id));
+    const body = (req.body ?? {}) as { format?: unknown };
+    const format = body.format === "mrpack" ? "mrpack" : "md3";
+    return ok(reply, await c.exports.exportInstance(params.id, { format }));
   });
 
   /** POST /api/v1/instances/import — upload a MD3 `.zip` or Modrinth `.mrpack`. */

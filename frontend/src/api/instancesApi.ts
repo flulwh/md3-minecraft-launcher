@@ -66,8 +66,8 @@ export const instancesApi = {
     http.post(`/api/v1/instances/${id}/backups/${backupId}/restore`),
   removeBackup: (id: string, backupId: string): Promise<{ deleted: true }> =>
     http.del(`/api/v1/instances/${id}/backups/${backupId}`),
-  exportInstance: (id: string): Promise<ExportResult> =>
-    http.post(`/api/v1/instances/${id}/export`),
+  exportInstance: (id: string, format: "md3" | "mrpack" = "md3"): Promise<ExportResult> =>
+    http.post(`/api/v1/instances/${id}/export`, { format }),
   duplicate: (id: string, name?: string): Promise<InstanceDto> =>
     http.post(`/api/v1/instances/${id}/duplicate`, name ? { name } : {}),
   importInstance: (file: File): Promise<ImportResult> => {

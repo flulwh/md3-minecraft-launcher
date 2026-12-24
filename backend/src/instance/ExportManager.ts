@@ -36,6 +36,8 @@ export interface ExportOptions {
   maxEntries?: number;
   /** Override the aggregate uncompressed-byte cap (tests / advanced callers). */
   maxBytes?: number;
+  /** Export Modrinth .mrpack instead of the default MD3 .zip. */
+  format?: "md3" | "mrpack";
 }
 
 /** Directory names skipped at any depth: logs, crash reports, screenshots and
@@ -140,7 +142,8 @@ export class ExportManager {
     const maxEntries = opts.maxEntries ?? MAX_EXPORT_ENTRIES;
     const maxBytes = opts.maxBytes ?? MAX_EXPORT_BYTES;
 
-    const fileName = `${sanitizeFileName(inst.name)}-${stamp()}.zip`;
+    const isMrpack = opts.format === "mrpack";
+    const fileName = `${sanitizeFileName(inst.name)}-${stamp()}.${isMrpack ? "mrpack" : "zip"}`;
     const destDir = path.join(this.config.exportsDir, instanceId);
     assertInside(this.config.exportsDir, destDir);
     fs.mkdirSync(destDir, { recursive: true });
@@ -150,6 +153,8 @@ export class ExportManager {
     this.logger.info({ instanceId, fileName, includeSaves }, "export starting");
 
     const collected = await collectFiles(src, includeSaves, maxEntries, maxBytes);
+
+    if (isMrpack) return this.writeMrpack(instanceId, inst, collected, dest, fileName, opts);
 
     const manifest: ExportManifest = {
       format: "md3-instance",
@@ -191,6 +196,57 @@ export class ExportManager {
       },
       "export completed",
     );
+    return { fileName, sizeBytes: stat.size, path: dest };
+  }
+
+  /** Writes a Modrinth .mrpack: index + overrides/<instance files>. */
+  private async writeMrpack(
+    instanceId: string,
+    inst: { name: string; minecraftVersion: string; loader: string; loaderVersion: string | null },
+    collected: CollectResult,
+    dest: string,
+    fileName: string,
+    opts: ExportOptions,
+  ): Promise<ExportResult> {
+    const loaderKey: Record<string, string> = {
+      fabric: "fabric-loader",
+      quilt: "quilt-loader",
+      forge: "forge",
+      neoforge: "neoforge",
+    };
+    const dependencies: Record<string, string> = {
+      minecraft: inst.minecraftVersion,
+    };
+    if (inst.loader !== "vanilla" && loaderKey[inst.loader] && inst.loaderVersion) {
+      dependencies[loaderKey[inst.loader]!] = inst.loaderVersion;
+    }
+    const index = {
+      formatVersion: 1,
+      game: "minecraft",
+      versionId: "1.0.0",
+      name: inst.name,
+      summary: `Exported by ${this.config.env.LAUNCHER_NAME || "Launcher"}`,
+      files: [] as Array<Record<string, unknown>>,
+      dependencies,
+    };
+    const tmp = `${dest}.${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.tmp`;
+    try {
+      const yazl = await import("yazl");
+      const zip = new yazl.ZipFile();
+      zip.addBuffer(Buffer.from(JSON.stringify(index, null, 2), "utf8"), "modrinth.index.json");
+      for (const file of collected.files) {
+        const rel = file.rel.startsWith(".minecraft/") ? file.rel.slice(".minecraft/".length) : file.rel;
+        zip.addFile(file.realPath, `overrides/${rel}`);
+      }
+      await writeZipToFile(zip, tmp);
+      await fs.promises.rename(tmp, dest);
+    } catch (err) {
+      await fs.promises.rm(tmp, { force: true }).catch(() => undefined);
+      this.logger.error({ err, instanceId, fileName }, "mrpack export failed");
+      throw err;
+    }
+    const stat = await fs.promises.stat(dest);
+    this.logger.info({ instanceId, fileName, sizeBytes: stat.size, format: "mrpack" }, "mrpack export completed");
     return { fileName, sizeBytes: stat.size, path: dest };
   }
 }

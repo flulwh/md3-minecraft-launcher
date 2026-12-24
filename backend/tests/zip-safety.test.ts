@@ -228,6 +228,30 @@ describe("ExportManager", () => {
     expect(leftovers).toEqual([]);
   });
 
+  it("exports Modrinth mrpack with index and overrides", async () => {
+    const f = setup();
+    const result = await f.manager.exportInstance(f.instanceId, { format: "mrpack" });
+    expect(result.fileName.endsWith(".mrpack")).toBe(true);
+    expect(result.path.endsWith(".mrpack")).toBe(true);
+    const zip = new AdmZip(result.path);
+    const names = zip.getEntries().map((e) => e.entryName.replace(/\\/g, "/"));
+    expect(names).toContain("modrinth.index.json");
+    expect(names).toContain("overrides/mods/example.jar");
+    expect(names).toContain("overrides/config/game.cfg");
+    expect(names.some((n) => n.includes("saves/") || n.includes("logs/"))).toBe(false);
+    const index = JSON.parse(zip.readAsText("modrinth.index.json")) as {
+      formatVersion: number;
+      game: string;
+      dependencies: Record<string, string>;
+      name: string;
+    };
+    expect(index.formatVersion).toBe(1);
+    expect(index.game).toBe("minecraft");
+    expect(index.name).toBe("My Pack");
+    expect(index.dependencies.minecraft).toBe("1.20.1");
+    expect(index.dependencies["fabric-loader"]).toBe("0.15.0");
+  });
+
   it("rejects exports above the byte limit and leaves no partial file", async () => {
     const f = setup();
     await expect(f.manager.exportInstance(f.instanceId, { maxBytes: 10 })).rejects.toThrow(/过大/);

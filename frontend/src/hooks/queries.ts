@@ -233,7 +233,8 @@ export function useDuplicateInstance() {
 
 export function useExportInstance() {
   return useMutation(() => ({
-    mutationFn: (id: string) => instancesApi.exportInstance(id),
+    mutationFn: (vars: { id: string; format?: "md3" | "mrpack" }) =>
+      instancesApi.exportInstance(vars.id, vars.format ?? "md3"),
   }));
 }
 

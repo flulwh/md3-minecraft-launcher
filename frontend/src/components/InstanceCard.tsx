@@ -189,7 +189,7 @@ export function InstanceCard(props: InstanceCardProps) {
           icon={<AppIcon name="archive" size={16} />}
           onClick={() => {
             closeMenu();
-            exportInstance.mutate(props.instance.id, {
+            exportInstance.mutate({ id: props.instance.id }, {
               onSuccess: (r) => {
                 toast.success(`已导出 ${r.fileName}`);
                 void window.launcher?.revealItem(r.path);
@@ -199,6 +199,22 @@ export function InstanceCard(props: InstanceCardProps) {
           }}
         >
           导出为压缩包
+        </MenuItem>
+        <MenuItem
+          disabled={runningLike()}
+          icon={<AppIcon name="archive" size={16} />}
+          onClick={() => {
+            closeMenu();
+            exportInstance.mutate({ id: props.instance.id, format: "mrpack" }, {
+              onSuccess: (r) => {
+                toast.success(`已导出 ${r.fileName}`);
+                void window.launcher?.revealItem(r.path);
+              },
+              onError: (err) => toast.error(err instanceof Error ? err.message : "导出失败"),
+            });
+          }}
+        >
+          导出为 Modrinth 整合包
         </MenuItem>
         <MenuItem
           disabled={runningLike()}
