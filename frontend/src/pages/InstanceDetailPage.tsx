@@ -18,6 +18,7 @@ import {
   useHistorySessions,
   useInstance,
   useJavaRuntimes,
+  usePlaytime,
   useRepairInstance,
   useUpdateInstance,
 } from "../hooks/queries";
@@ -538,8 +539,10 @@ function InstanceNotes(props: { instanceId: string }) {
 
 function InstancePlaytime(props: { instanceId: string }) {
   const history = useHistorySessions(100);
+  const playtime = usePlaytime();
   const sessions = createMemo(() => (history.data?.sessions ?? []).filter((session) => session.instanceId === props.instanceId));
   const stats = createMemo(() => playtimeStats(sessions(), [], Date.now(), 7));
+  const allTime = createMemo(() => playtime.data?.instances.find((i) => i.instanceId === props.instanceId)?.totalSeconds);
   const last = createMemo(() => [...sessions()].sort((a, b) => b.startedAt.localeCompare(a.startedAt))[0]);
   return (
     <section class="fk-card detail-playtime" aria-label="游玩统计">
@@ -550,8 +553,8 @@ function InstancePlaytime(props: { instanceId: string }) {
         <A class="detail-card-head__link" href="/studio?tab=insights">全部统计<AppIcon name="chevron_right" size={13} /></A>
       </header>
       <dl class="detail-playtime__stats">
-        <div><dt>总时长</dt><dd>{fmtDuration(stats().totalMs)}</dd></div>
-        <div><dt>会话</dt><dd>{sessions().length}</dd></div>
+        <div><dt>总时长</dt><dd>{allTime() !== undefined ? fmtDuration(allTime()! * 1000) : fmtDuration(stats().totalMs)}</dd></div>
+        <div><dt>会话</dt><dd>{allTime() !== undefined ? playtime.data?.instances.find((i) => i.instanceId === props.instanceId)?.sessions ?? sessions().length : sessions().length}</dd></div>
         <div><dt>近 7 天</dt><dd>{fmtDuration(stats().days.reduce((sum, day) => sum + day.ms, 0))}</dd></div>
       </dl>
       <Show when={last()} fallback={<p class="studio-muted">还没有游玩记录。启动一次游戏后会开始累计。</p>}>

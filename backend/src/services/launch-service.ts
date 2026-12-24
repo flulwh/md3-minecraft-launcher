@@ -66,6 +66,12 @@ export interface LaunchResult {
   profile?: LaunchProfile;
 }
 
+/** Aggregated playtime statistics. */
+export interface PlaytimeStats {
+  totalSeconds: number;
+  instances: Array<{ instanceId: string; totalSeconds: number; sessions: number }>;
+}
+
 /**
  * The launch engine. Executes the canonical chain:
  *
@@ -513,6 +519,34 @@ export class LaunchService {
       exitCode: r.exitCode,
       crashReason: r.crashReason,
     }));
+  }
+
+  /**
+   * Aggregated playtime per instance: total seconds across all recorded
+   * sessions (ended sessions use startedAt..endedAt; a live session counts
+   * startedAt..now). Powers the instance detail "总游戏时长" row and the
+   * home page playtime card.
+   */
+  async playtimeStats(): Promise<PlaytimeStats> {
+    const now = new Date();
+    const rows = await this.db.client.launchSession.findMany({
+      select: { instanceId: true, startedAt: true, endedAt: true, status: true },
+    });
+    const totals = new Map<string, number>();
+    const counts = new Map<string, number>();
+    for (const r of rows) {
+      const end = r.endedAt ?? (r.status === "stopped" || r.status === "crashed" ? r.startedAt : now);
+      const seconds = Math.max(0, Math.floor((end.getTime() - r.startedAt.getTime()) / 1000));
+      totals.set(r.instanceId, (totals.get(r.instanceId) ?? 0) + seconds);
+      counts.set(r.instanceId, (counts.get(r.instanceId) ?? 0) + 1);
+    }
+    const instances = [...totals.entries()]
+      .map(([instanceId, totalSeconds]) => ({ instanceId, totalSeconds, sessions: counts.get(instanceId) ?? 0 }))
+      .sort((a, b) => b.totalSeconds - a.totalSeconds);
+    return {
+      totalSeconds: instances.reduce((sum, i) => sum + i.totalSeconds, 0),
+      instances,
+    };
   }
 
   /**

@@ -7,6 +7,7 @@ import type {
   LiveSession,
   SettingsPayload,
   UpdateCheckResult,
+  PlaytimeStats,
 } from "./types";
 
 export interface LaunchOptionsInput {
@@ -39,6 +40,10 @@ export const launchApi = {
     http.post(`/api/v1/launch/sessions/${sessionId}/kill`),
   incident: (sessionId: string): Promise<CrashIncidentResponse> =>
     http.get(`/api/v1/launch/sessions/${sessionId}/incident`),
+};
+
+export const playtimeApi = {
+  get: (): Promise<PlaytimeStats> => http.get("/api/v1/launch/playtime"),
 };
 
 export const settingsApi = {

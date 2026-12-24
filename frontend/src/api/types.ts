@@ -11,6 +11,12 @@ export interface UpdateCheckResult {
   checkedAt: string;
 }
 
+/** Aggregated playtime statistics from GET /api/v1/launch/playtime. */
+export interface PlaytimeStats {
+  totalSeconds: number;
+  instances: Array<{ instanceId: string; totalSeconds: number; sessions: number }>;
+}
+
 /** Directory-scoped instance content that can be listed/toggled/deleted. */
 export type ContentKind = "mod" | "resourcepack" | "shaderpack";
 

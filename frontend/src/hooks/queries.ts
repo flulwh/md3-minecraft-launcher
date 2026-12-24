@@ -11,7 +11,7 @@ import {
   type MarketHomeParams,
   type MarketSearchParams,
 } from "../api/marketApi";
-import { downloadsApi, healthApi, launchApi, settingsApi } from "../api/launcherApi";
+import { downloadsApi, healthApi, launchApi, playtimeApi, settingsApi } from "../api/launcherApi";
 import { javaApi, loadersApi, versionsApi, type VersionsFilter } from "../api/systemApi";
 import type {
   ContentKind,
@@ -40,6 +40,7 @@ export const qk = {
   downloads: ["downloads"] as const,
   liveSessions: ["sessions", "live"] as const,
   historySessions: ["sessions", "history"] as const,
+  playtime: ["playtime"] as const,
   settings: ["settings"] as const,
   content: (id: string, kind: ContentKind) => ["instances", id, "content", kind] as const,
   contentDir: (id: string, kind: ContentKind) => ["instances", id, "content", kind, "dir"] as const,
@@ -375,6 +376,10 @@ export function useHistorySessions(limit = 50) {
     queryKey: [...qk.historySessions, limit],
     queryFn: () => launchApi.historySessions(limit),
   }));
+}
+
+export function usePlaytime() {
+  return useQuery(() => ({ queryKey: qk.playtime, queryFn: () => playtimeApi.get(), refetchInterval: 60_000 }));
 }
 
 export function useSettings() {

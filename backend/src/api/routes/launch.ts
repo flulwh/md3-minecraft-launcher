@@ -56,6 +56,10 @@ export async function launchRoutes(app: FastifyInstance, c: AppContainer): Promi
   });
 
   /** GET /api/v1/launch/sessions/:sessionId/incident — Process-Supervisor diagnosis */
+  app.get("/api/v1/launch/playtime", async (_req, reply) => {
+    return ok(reply, await c.launch.playtimeStats());
+  });
+
   app.get("/api/v1/launch/sessions/:sessionId/incident", async (req, reply) => {
     const params = parseBody(sessionActionSchema, req.params);
     const proc = c.processes.get(params.sessionId);
