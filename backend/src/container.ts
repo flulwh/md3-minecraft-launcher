@@ -30,6 +30,7 @@ import { BackupManager } from "./instance/BackupManager.js";
 import { DuplicateManager } from "./instance/DuplicateManager.js";
 import { ExportManager } from "./instance/ExportManager.js";
 import { ImportManager } from "./instance/ImportManager.js";
+import { WorldManager } from "./instance/WorldManager.js";
 import { ContentManager } from "./core/content/content-service.js";
 import { AutoDependencyService } from "./core/content/auto-dependency.js";
 import { MarketService } from "./core/market/market-service.js";
@@ -80,6 +81,7 @@ export class AppContainer {
   readonly duplicates: DuplicateManager;
   readonly exports: ExportManager;
   readonly imports: ImportManager;
+  readonly worlds: WorldManager;
   readonly health: HealthChecker;
   readonly content: ContentManager;
   readonly market: MarketService;
@@ -216,6 +218,7 @@ export class AppContainer {
       this.logger.child({ module: "duplicates" }),
     );
     this.exports = new ExportManager(config, this.instances, this.logger.child({ module: "exports" }));
+    this.worlds = new WorldManager(config, this.instances, this.logger.child({ module: "worlds" }));
     this.imports = new ImportManager(
       config,
       this.instances,

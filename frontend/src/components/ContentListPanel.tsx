@@ -235,6 +235,9 @@ export function WorldsPanel(props: { instanceId: string; gameDir: string }) {
   const [renameTarget, setRenameTarget] = createSignal<string | null>(null);
   const [renameText, setRenameText] = createSignal("");
   const [busy, setBusy] = createSignal(false);
+  const [exporting, setExporting] = createSignal<string | null>(null);
+  const [importing, setImporting] = createSignal(false);
+  let worldInputRef: HTMLInputElement | undefined;
 
   const invalidate = (): void => {
     void worlds.refetch();
@@ -273,8 +276,47 @@ export function WorldsPanel(props: { instanceId: string; gameDir: string }) {
     }
   };
 
+  const exportWorld = async (name: string): Promise<void> => {
+    if (exporting() || busy()) return;
+    setExporting(name);
+    try {
+      const result = await marketApi.exportWorld(props.instanceId, name);
+      toast.success(`已导出「${result.fileName}」`);
+      void window.launcher?.revealItem(result.path);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "导出世界失败");
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  const importWorld = async (file: File | undefined): Promise<void> => {
+    if (!file || importing()) return;
+    setImporting(true);
+    try {
+      const result = await marketApi.importWorld(props.instanceId, file);
+      toast.success(`已导入世界「${result.name}」`);
+      invalidate();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "导入世界失败");
+    } finally {
+      setImporting(false);
+    }
+  };
+
   return (
     <section class="fk-card content-panel" aria-label="世界与数据包">
+      <input
+        ref={worldInputRef}
+        type="file"
+        accept=".zip,application/zip"
+        hidden
+        onChange={(event) => {
+          const input = event.currentTarget;
+          void importWorld(input.files?.[0]);
+          input.value = "";
+        }}
+      />
       <header class="content-panel__head">
         <span class="detail-card-head__icon"><AppIcon name="public" size={16} /></span>
         <div class="content-panel__title">
@@ -284,6 +326,16 @@ export function WorldsPanel(props: { instanceId: string; gameDir: string }) {
         </div>
         <Badge size="sm" tone="outline">{entries().length} 个世界</Badge>
         <div class="content-panel__actions">
+          <Button
+            size="sm"
+            variant="soft"
+            icon={<AppIcon name="upload_file" size={14} />}
+            loading={importing()}
+            disabled={importing()}
+            onClick={() => worldInputRef?.click()}
+          >
+            {importing() ? "导入中…" : "导入世界"}
+          </Button>
           <Button
             size="sm"
             variant="ghost"
@@ -340,6 +392,16 @@ export function WorldsPanel(props: { instanceId: string; gameDir: string }) {
                   onClick={() => { void window.launcher?.revealItem(`${props.gameDir}/saves/${world.name}`); }}
                 >
                   打开
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon={<AppIcon name="download" size={14} />}
+                  loading={exporting() === world.name}
+                  disabled={busy() || exporting() !== null}
+                  onClick={() => { void exportWorld(world.name); }}
+                >
+                  导出
                 </Button>
                 <Button
                   size="sm"

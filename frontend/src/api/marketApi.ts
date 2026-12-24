@@ -116,6 +116,13 @@ export const marketApi = {
     http.del(`/api/v2/instances/${encodeURIComponent(instanceId)}/worlds/${encodeURIComponent(name)}`),
   renameWorld: (instanceId: string, name: string, newName: string): Promise<MarketWorld> =>
     http.post(`/api/v2/instances/${encodeURIComponent(instanceId)}/worlds/${encodeURIComponent(name)}/rename`, { newName }),
+  exportWorld: (instanceId: string, name: string): Promise<{ fileName: string; path: string; sizeBytes: number }> =>
+    http.post(`/api/v2/instances/${encodeURIComponent(instanceId)}/worlds/${encodeURIComponent(name)}/export`),
+  importWorld: (instanceId: string, file: File): Promise<{ name: string }> => {
+    const body = new FormData();
+    body.append("file", file, file.name);
+    return http.upload(`/api/v2/instances/${encodeURIComponent(instanceId)}/worlds/import`, body);
+  },
   uninstall: (input: {
     instanceId: string;
     provider: MarketProviderId;

@@ -1,4 +1,8 @@
 import type { FastifyInstance } from "fastify";
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { pipeline } from "node:stream/promises";
 import { z } from "zod";
 import { AppContainer } from "../../container.js";
 import { ok } from "../respond.js";
@@ -178,6 +182,31 @@ export async function marketRoutes(app: FastifyInstance, c: AppContainer): Promi
     );
     const body = parseBody(z.object({ newName: z.string().min(1).max(200) }), req.body);
     return ok(reply, await c.content.renameWorld(params.id, params.name, body.newName));
+  });
+
+  /** POST /api/v2/instances/:id/worlds/:name/export — pack one world save into a zip. */
+  app.post("/api/v2/instances/:id/worlds/:name/export", async (req, reply) => {
+    const params = parseBody(
+      z.object({ id: z.string().min(1), name: z.string().min(1) }),
+      req.params,
+    );
+    return ok(reply, await c.worlds.exportWorld(params.id, params.name));
+  });
+
+  /** POST /api/v2/instances/:id/worlds/import — upload a world zip into saves/. */
+  app.post("/api/v2/instances/:id/worlds/import", async (req, reply) => {
+    const params = parseBody(z.object({ id: z.string().min(1) }), req.params);
+    const data = await req.file();
+    if (!data) throw new ValidationError("未上传文件");
+    const tmp = path.join(c.config.dataDir, ".imports", `${crypto.randomUUID()}${path.extname(data.filename)}`);
+    fs.mkdirSync(path.dirname(tmp), { recursive: true });
+    try {
+      await pipeline(data.file, fs.createWriteStream(tmp, { flags: "wx" }));
+      const name = await c.worlds.importWorldFrom(params.id, tmp, data.filename);
+      return ok(reply, { name }, 201);
+    } finally {
+      await fs.promises.rm(tmp, { force: true });
+    }
   });
 
   /** POST /api/v2/market/uninstall — remove an installed market project from an instance */
