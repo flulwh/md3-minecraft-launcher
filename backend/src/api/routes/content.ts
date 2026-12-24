@@ -1,4 +1,6 @@
 import type { FastifyInstance } from "fastify";
+import fs from "node:fs";
+import { Readable } from "node:stream";
 import { z } from "zod";
 import { AppContainer } from "../../container.js";
 import { ok } from "../respond.js";
@@ -57,6 +59,25 @@ export async function contentRoutes(app: FastifyInstance, c: AppContainer): Prom
     if (!data) throw new ValidationError("No file uploaded");
     const savedName = await c.content.import(id, requireKind(kind), data.filename, data.file);
     return ok(reply, { imported: savedName });
+  });
+
+  /** GET /instances/:id/screenshots — list PNG screenshots saved by the game */
+  app.get("/api/v1/instances/:id/screenshots", async (req, reply) => {
+    const { id } = parseBody(contentParamsSchema.omit({ kind: true }), req.params);
+    return ok(reply, await c.content.listScreenshots(id));
+  });
+
+  /** GET /instances/:id/screenshots/:file — serve one screenshot PNG */
+  app.get("/api/v1/instances/:id/screenshots/:file", async (req, reply) => {
+    const { id, file } = parseBody(
+      contentParamsSchema.omit({ kind: true }).extend({ file: z.string().min(1) }),
+      req.params,
+    );
+    const path = await c.content.screenshotPath(id, file);
+    return reply
+      .type("image/png")
+      .header("cache-control", "private, max-age=60")
+      .send(Readable.toWeb(fs.createReadStream(path)) as unknown as NodeJS.ReadableStream);
   });
 }
 

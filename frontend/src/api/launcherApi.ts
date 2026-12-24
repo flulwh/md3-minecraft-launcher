@@ -47,6 +47,19 @@ export const launchApi = {
     http.get(`/api/v1/launch/sessions/${sessionId}/incident`),
 };
 
+export interface ScreenshotEntry {
+  name: string;
+  sizeBytes: number;
+  lastModified: string;
+}
+
+export const screenshotsApi = {
+  list: (instanceId: string): Promise<ScreenshotEntry[]> =>
+    http.get(`/api/v1/instances/${encodeURIComponent(instanceId)}/screenshots`),
+  url: (instanceId: string, name: string): string =>
+    `/api/v1/instances/${encodeURIComponent(instanceId)}/screenshots/${encodeURIComponent(name)}`,
+};
+
 export const playtimeApi = {
   get: (): Promise<PlaytimeStats> => http.get("/api/v1/launch/playtime"),
 };

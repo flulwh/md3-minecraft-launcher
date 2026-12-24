@@ -1193,3 +1193,34 @@ html[data-theme="dark"] {
   .market-pager { align-items: flex-start; flex-direction: column; }
   .version-row__side-actions { justify-content: flex-end; }
 }
+
+/* 截图画廊 */
+.shot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.shot-grid__item {
+  display: block;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--fabric-outline, rgba(0,0,0,.12));
+  aspect-ratio: 16 / 9;
+  background: var(--fabric-surface-2, rgba(127,127,127,.08));
+}
+
+.shot-grid__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform .15s ease;
+}
+
+.shot-grid__item:hover .shot-grid__img { transform: scale(1.04); }
+
+@media (prefers-reduced-motion: reduce) {
+  .shot-grid__img { transition: none; }
+  .shot-grid__item:hover .shot-grid__img { transform: none; }
+}

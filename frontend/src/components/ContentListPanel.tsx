@@ -11,6 +11,7 @@ import {
 } from "../hooks/queries";
 import { fmtBytes, fmtDateTime } from "../lib/format";
 import { startLaunch } from "../lib/actions";
+import { screenshotsApi, type ScreenshotEntry } from "../api/launcherApi";
 import { toast } from "../stores/toastStore";
 import { Badge, Button, Confirm, EmptyState, ErrorState, IconButton, Skeleton, Switch } from "../fabrickit";
 
@@ -314,6 +315,90 @@ export function WorldsPanel(props: { instanceId: string; gameDir: string }) {
             )}
           </For>
         </ul>
+      </Show>
+    </section>
+  );
+}
+
+export function ScreenshotsPanel(props: { instanceId: string; gameDir: string }) {
+  const [shots, setShots] = createSignal<ScreenshotEntry[] | null>(null);
+  const [error, setError] = createSignal(false);
+  const load = (): void => {
+    screenshotsApi
+      .list(props.instanceId)
+      .then((list) => { setShots(list); setError(false); })
+      .catch(() => setError(true));
+  };
+  load();
+  const entries = () => shots() ?? [];
+
+  return (
+    <section class="fk-card content-panel" aria-label="游戏截图">
+      <header class="content-panel__head">
+        <span class="detail-card-head__icon"><AppIcon name="image" size={16} /></span>
+        <div class="content-panel__title">
+          <h2>游戏截图</h2>
+          <p>按 F2 保存的截图位于实例的 screenshots 目录。</p>
+        </div>
+        <Badge size="sm" tone="outline">{entries().length} 张</Badge>
+        <div class="content-panel__actions">
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<AppIcon name="refresh" size={14} />}
+            onClick={load}
+          >
+            刷新
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<AppIcon name="folder_open" size={14} />}
+            onClick={() => { void window.launcher?.revealItem(`${props.gameDir}/screenshots`); }}
+          >
+            打开目录
+          </Button>
+        </div>
+      </header>
+
+      <Show when={error()}>
+        <EmptyState
+          compact
+          icon={<AppIcon name="image" size={24} />}
+          title="无法读取截图"
+          description="请确认实例目录存在后重试。"
+        />
+      </Show>
+      <Show when={!error() && entries().length === 0}>
+        <EmptyState
+          compact
+          icon={<AppIcon name="image" size={24} />}
+          title="还没有截图"
+          description="游戏中按 F2 截图后会出现在这里。"
+        />
+      </Show>
+      <Show when={!error() && entries().length > 0}>
+        <div class="shot-grid" role="list">
+          <For each={entries()}>
+            {(shot) => (
+              <a
+                class="shot-grid__item"
+                role="listitem"
+                href={screenshotsApi.url(props.instanceId, shot.name)}
+                target="_blank"
+                rel="noreferrer"
+                title={`${shot.name} · ${fmtBytes(shot.sizeBytes)} · ${fmtDateTime(shot.lastModified)}`}
+              >
+                <img
+                  class="shot-grid__img"
+                  src={screenshotsApi.url(props.instanceId, shot.name)}
+                  alt={shot.name}
+                  loading="lazy"
+                />
+              </a>
+            )}
+          </For>
+        </div>
       </Show>
     </section>
   );

@@ -71,7 +71,7 @@ function newHarness() {
   } as unknown as import("../src/core/download/download-manager.js").DownloadManager;
   const market = {} as unknown as import("../src/core/market/market-service.js").MarketService;
   const manager = new ContentManager(makeConfig({ instancesDir: root }), db, instances, bus, makeLogger(), downloads, market);
-  return { manager, modsDir, packsDir, overrides };
+  return { manager, modsDir, packsDir, overrides, gameDir };
 }
 
 afterEach(() => {
@@ -211,6 +211,35 @@ describe("ContentManager", () => {
     expect(results.filter((r) => r.status === "rejected")).toHaveLength(1);
     expect(["one", "two"]).toContain(fs.readFileSync(path.join(h.modsDir, "same.jar"), "utf8"));
     expect(fs.readdirSync(h.modsDir)).toEqual(["same.jar"]);
+  });
+
+  it("lists screenshots sorted by newest first and ignores non-png files", async () => {
+    const h = newHarness();
+    const shots = path.join(h.gameDir, "screenshots");
+    fs.mkdirSync(shots, { recursive: true });
+    fs.writeFileSync(path.join(shots, "2026-01-01_10.png"), "png-a");
+    fs.writeFileSync(path.join(shots, "2026-01-02_10.png"), "png-b");
+    fs.writeFileSync(path.join(shots, "notes.txt"), "not a screenshot");
+    fs.utimesSync(path.join(shots, "2026-01-01_10.png"), new Date(Date.now() - 60000), new Date(Date.now() - 60000));
+    const list = await h.manager.listScreenshots("inst-1");
+    expect(list.map((s) => s.name)).toEqual(["2026-01-02_10.png", "2026-01-01_10.png"]);
+    expect(list[0]?.sizeBytes).toBe(5);
+  });
+
+  it("returns an empty list when the screenshots folder is missing", async () => {
+    const h = newHarness();
+    expect(await h.manager.listScreenshots("inst-1")).toEqual([]);
+  });
+
+  it("resolves a screenshot inside the folder and rejects traversal", async () => {
+    const h = newHarness();
+    const shots = path.join(h.gameDir, "screenshots");
+    fs.mkdirSync(shots, { recursive: true });
+    fs.writeFileSync(path.join(shots, "shot.png"), "png");
+    const p = await h.manager.screenshotPath("inst-1", "shot.png");
+    expect(fs.readFileSync(p, "utf8")).toBe("png");
+    await expect(h.manager.screenshotPath("inst-1", "..\\mods\\a.jar")).rejects.toThrow(/无效/);
+    await expect(h.manager.screenshotPath("inst-1", "missing.png")).rejects.toThrow(/不存在/);
   });
 
 });

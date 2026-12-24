@@ -90,6 +90,13 @@ export interface WorldEntry {
   datapackCount: number;
 }
 
+/** A PNG screenshot in <gameDir>/screenshots. */
+export interface ScreenshotEntry {
+  name: string;
+  sizeBytes: number;
+  lastModified: string;
+}
+
 export interface MarketInstalledEntry {
   projectId: string;
   provider: MarketProviderId;
@@ -458,6 +465,40 @@ export class ContentManager {
       } catch { /* not a world save */ }
     }
     return out.sort((a, b) => b.lastModified.localeCompare(a.lastModified));
+  }
+
+  /** Screenshots saved by the game in <gameDir>/screenshots. */
+  async listScreenshots(instanceId: string): Promise<ScreenshotEntry[]> {
+    await this.instances.require(instanceId);
+    const dir = path.join(this.instances.gameDirectory(instanceId), "screenshots");
+    let entries: fs.Dirent[];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); }
+    catch { return []; }
+    const out: ScreenshotEntry[] = [];
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.toLowerCase().endsWith(".png")) continue;
+      try {
+        const stat = fs.statSync(path.join(dir, entry.name));
+        out.push({
+          name: entry.name,
+          sizeBytes: stat.size,
+          lastModified: new Date(stat.mtimeMs).toISOString(),
+        });
+      } catch { /* file vanished mid-listing */ }
+    }
+    return out.sort((a, b) => b.lastModified.localeCompare(a.lastModified));
+  }
+
+  /** Absolute path of a screenshot after validating it stays inside the folder. */
+  async screenshotPath(instanceId: string, name: string): Promise<string> {
+    await this.instances.require(instanceId);
+    if (!/^[A-Za-z0-9][A-Za-z0-9 ._\-()\[\]]{0,128}\.png$/i.test(name)) {
+      throw new ValidationError("截图文件名无效");
+    }
+    const dir = path.join(this.instances.gameDirectory(instanceId), "screenshots");
+    const file = resolveInside(dir, name);
+    if (!fs.existsSync(file)) throw new ValidationError("截图不存在");
+    return file;
   }
 
   private async installDatapack(
