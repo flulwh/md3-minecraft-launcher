@@ -23,3 +23,24 @@ export function redactProcessLine(line: string, secrets: string[]): string {
     .replace(/(--(?:accessToken|clientToken|authSession)(?:=|\s+))[^\s]+/gi, "$1[REDACTED]")
     .replace(/((?:access[_-]?token|client[_-]?token|password)["']?\s*[=:]\s*["']?)[^\s,"'}]+/gi, "$1[REDACTED]");
 }
+
+/** Redact a structured argv array while keeping its token boundaries intact. */
+export function redactLaunchArgs(args: string[]): string[] {
+  const secrets = launchSecrets(args);
+  const out: string[] = [];
+  let redactNext = false;
+  for (const arg of args) {
+    if (redactNext) {
+      out.push("[REDACTED]");
+      redactNext = false;
+      continue;
+    }
+    if (/^--(?:accessToken|clientToken|authSession)$/i.test(arg)) {
+      out.push(arg);
+      redactNext = true;
+      continue;
+    }
+    out.push(redactProcessLine(arg, secrets));
+  }
+  return out;
+}

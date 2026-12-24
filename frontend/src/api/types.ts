@@ -155,9 +155,19 @@ export interface DeleteSummary {
   breakdown: DiskBreakdown[];
 }
 
+export interface ProfileTexture {
+  url: string;
+  model?: string;
+}
+
 export interface MinecraftProfileInfo {
   id: string;
   name: string;
+  /** LittleSkin head avatar (Yggdrasil accounts only). */
+  avatarUrl?: string;
+  skins?: ProfileTexture[];
+  capes?: ProfileTexture[];
+  isActive?: boolean;
 }
 
 export interface PublicAccount {

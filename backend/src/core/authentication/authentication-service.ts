@@ -5,7 +5,48 @@ import { Database } from "../../infrastructure/database/database.js";
 import { AuthError, AuthNetworkError, AccountNotFoundError } from "../../errors/index.js";
 import { TokenCipher } from "./token-cipher.js";
 import { YggdrasilAuthService, YggdrasilProfile } from "./yggdrasil-auth-service.js";
-import { MinecraftProfileInfo, offlineUuidFor, normalizeUuid } from "./auth-types.js";
+import { MinecraftProfileInfo, offlineUuidFor, normalizeUuid, type ProfileTexture } from "./auth-types.js";
+
+type ProfileRow = {
+  id: string;
+  name: string;
+  isActive?: boolean | null;
+  skins?: string | null;
+  capes?: string | null;
+};
+type AccountWithProfiles = Account & { profiles: ProfileRow[] };
+
+interface ProfileTextures {
+  skins: ProfileTexture[];
+  capes: ProfileTexture[];
+}
+
+function parseStoredTextures(value: string | null | undefined): ProfileTexture[] | undefined {
+  if (value == null) return undefined;
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    if (!Array.isArray(parsed)) return undefined;
+    const textures: ProfileTexture[] = [];
+    for (const entry of parsed) {
+      if (!entry || typeof entry !== "object") continue;
+      const raw = entry as { url?: unknown; model?: unknown };
+      if (typeof raw.url !== "string") continue;
+      try {
+        const url = new URL(raw.url);
+        if (url.protocol !== "https:" && url.protocol !== "http:") continue;
+      } catch {
+        continue;
+      }
+      textures.push({
+        url: raw.url,
+        ...(raw.model === "slim" || raw.model === "default" ? { model: raw.model } : {}),
+      });
+    }
+    return textures;
+  } catch {
+    return undefined;
+  }
+}
 
 export interface PublicAccount {
   id: string;
@@ -40,6 +81,7 @@ export class AuthenticationService {
 
   async listAccounts(): Promise<PublicAccount[]> {
     const rows = await this.db.client.account.findMany({ include: { profiles: true } });
+    await this.enrichMissingTextures(rows);
     return rows.map((row) => this.toPublic(row));
   }
 
@@ -85,6 +127,10 @@ export class AuthenticationService {
       throw new AuthError("此账户名下没有可用的游戏角色，请先在 LittleSkin 创建角色");
     }
     const profile = this.selectProfile(auth.profiles, profileName);
+    const textures = await this.fetchProfileTextures(profile.id, 5000);
+    const textureData = textures
+      ? { skins: JSON.stringify(textures.skins), capes: JSON.stringify(textures.capes) }
+      : {};
 
     const existing = await this.db.client.account.findFirst({
       where: { profiles: { some: { id: normalizeUuid(profile.id) } } },
@@ -99,10 +145,11 @@ export class AuthenticationService {
             clientToken: this.cipher.encrypt(auth.clientToken),
             accessTokenExpiresAt: null,
             profiles: {
+              updateMany: { where: { accountId: existing.id }, data: { isActive: false } },
               upsert: {
                 where: { accountId_name: { accountId: existing.id, name: profile.name } },
-                create: { id: normalizeUuid(profile.id), name: profile.name },
-                update: { id: normalizeUuid(profile.id), name: profile.name },
+                create: { id: normalizeUuid(profile.id), name: profile.name, isActive: true, ...textureData },
+                update: { id: normalizeUuid(profile.id), name: profile.name, isActive: true, ...textureData },
               },
             },
           },
@@ -116,7 +163,7 @@ export class AuthenticationService {
             clientToken: this.cipher.encrypt(auth.clientToken),
             accessTokenExpiresAt: null,
             profiles: {
-              create: [{ id: normalizeUuid(profile.id), name: profile.name }],
+              create: [{ id: normalizeUuid(profile.id), name: profile.name, isActive: true, ...textureData }],
             },
           },
           include: { profiles: true },
@@ -131,6 +178,34 @@ export class AuthenticationService {
     if (!row) throw new AccountNotFoundError(id);
     await this.db.client.account.delete({ where: { id } });
     this.logger.info({ account: id }, "account logged out");
+  }
+
+  /** Refresh cached Yggdrasil skin/cape textures for an existing account. */
+  async refreshYggdrasilAccount(id: string): Promise<PublicAccount> {
+    const row = await this.db.client.account.findUnique({
+      where: { id },
+      include: { profiles: true },
+    });
+    if (!row) throw new AccountNotFoundError(id);
+    if (row.type !== "yggdrasil") return this.toPublic(row);
+    await Promise.all(
+      row.profiles.map(async (profile) => {
+        const textures = await this.fetchProfileTextures(profile.id, 6000);
+        if (!textures) return;
+        const data = { skins: JSON.stringify(textures.skins), capes: JSON.stringify(textures.capes) };
+        profile.skins = data.skins;
+        profile.capes = data.capes;
+        try {
+          await this.db.client.minecraftProfile.update({
+            where: { accountId_name: { accountId: row.id, name: profile.name } },
+            data,
+          });
+        } catch (err) {
+          this.logger.warn({ err, account: row.id }, "failed to persist profile textures");
+        }
+      }),
+    );
+    return this.toPublic(row);
   }
 
   // ---------------------------------------------------------------- tokens
@@ -273,17 +348,80 @@ export class AuthenticationService {
     }
   }
 
-  private toPublic(
-    row: Account & { profiles: Array<{ id: string; name: string }> },
-  ): PublicAccount {
+  private async fetchProfileTextures(
+    profileId: string,
+    timeoutMs: number,
+  ): Promise<ProfileTextures | null> {
+    if (typeof this.yggdrasil.getProfile !== "function") return null;
+    try {
+      const detailed = await this.yggdrasil.getProfile(profileId, timeoutMs);
+      if (!detailed) return null;
+      return { skins: detailed.skins ?? [], capes: detailed.capes ?? [] };
+    } catch (err) {
+      this.logger.warn({ err, profileId }, "failed to fetch yggdrasil profile textures");
+      return null;
+    }
+  }
+
+  /** Best-effort backfill for accounts saved before textures were introduced. */
+  private async enrichMissingTextures(rows: AccountWithProfiles[]): Promise<void> {
+    const tasks: Array<Promise<void>> = [];
+    for (const row of rows) {
+      if (row.type !== "yggdrasil") continue;
+      for (const profile of row.profiles) {
+        if (profile.skins != null && profile.capes != null) continue;
+        tasks.push((async () => {
+          const textures = await this.fetchProfileTextures(profile.id, 3000);
+          if (!textures) return;
+          const data = { skins: JSON.stringify(textures.skins), capes: JSON.stringify(textures.capes) };
+          profile.skins = data.skins;
+          profile.capes = data.capes;
+          try {
+            await this.db.client.minecraftProfile.update({
+              where: { accountId_name: { accountId: row.id, name: profile.name } },
+              data,
+            });
+          } catch (err) {
+            this.logger.warn({ err, account: row.id }, "failed to persist profile textures");
+          }
+        })());
+      }
+    }
+    await Promise.all(tasks);
+  }
+
+  private avatarUrl(name: string): string | undefined {
+    try {
+      const auth = new URL(this.config.env.YGG_BASE_URL);
+      if (!auth.pathname.replace(/\/+$/, "").endsWith("/api/yggdrasil")) return undefined;
+      return `${auth.origin}/avatar/player/${encodeURIComponent(name)}?png&size=128`;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private toPublic(row: AccountWithProfiles): PublicAccount {
     const display = row.username.replace(/^(yggdrasil|offline):/, "");
+    const yggdrasil = row.type === "yggdrasil";
     return {
       id: row.id,
       type: row.type,
       username: display,
       authServer: this.config.env.YGG_BASE_URL,
       hasStoredCredentials: row.accessToken !== null,
-      profiles: row.profiles.map((p) => ({ id: p.id, name: p.name })),
+      profiles: row.profiles.map((p) => {
+        const avatarUrl = yggdrasil ? this.avatarUrl(p.name) : undefined;
+        const skins = p.skins != null ? parseStoredTextures(p.skins) : undefined;
+        const capes = p.capes != null ? parseStoredTextures(p.capes) : undefined;
+        return {
+          id: p.id,
+          name: p.name,
+          isActive: p.isActive ?? false,
+          ...(avatarUrl ? { avatarUrl } : {}),
+          ...(skins ? { skins } : {}),
+          ...(capes ? { capes } : {}),
+        };
+      }),
     };
   }
 }

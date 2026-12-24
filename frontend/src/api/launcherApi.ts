@@ -12,7 +12,6 @@ export interface LaunchOptionsInput {
   instanceId: string;
   accountId: string;
   dryRun?: boolean;
-  skipPreflight?: boolean;
 }
 
 export const downloadsApi = {

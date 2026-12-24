@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 import { AppConfig } from "../config/env.js";
 import { Logger } from "../config/logger.js";
 import { Database } from "../infrastructure/database/database.js";
@@ -60,7 +61,7 @@ export class BackupManager {
     fs.mkdirSync(dir, { recursive: true });
     const ts = stamp();
     const label = opts.label ? sanitizeLabel(opts.label) : "";
-    const fileName = `${ts}${label ? `-${label}` : ""}.zip`;
+    const fileName = `${ts}-${crypto.randomUUID().slice(0, 8)}${label ? `-${label}` : ""}.zip`;
     const dest = path.join(dir, fileName);
     assertInside(this.config.backupsDir, dest);
 
@@ -110,7 +111,6 @@ export class BackupManager {
 
     const target = path.join(this.config.instancesDir, instanceId);
     assertInside(this.config.instancesDir, target);
-    fs.mkdirSync(target, { recursive: true });
 
     this.logger.info({ instanceId, backupId, fileName: row.fileName }, "restore starting");
 
@@ -119,18 +119,78 @@ export class BackupManager {
     const entries = zip.getEntries();
     let fileEntries = 0;
     const budget = new ExtractBudget();
-    for (const entry of entries) {
-      budget.reserve(entry);
-      const safe = resolveInside(target, entry.entryName);
-      if (entry.isDirectory) {
-        fs.mkdirSync(safe, { recursive: true });
-        continue;
+    const staging = path.join(
+      this.config.instancesDir,
+      `.restore-${instanceId}-${crypto.randomUUID()}`,
+    );
+    assertInside(this.config.instancesDir, staging);
+    fs.mkdirSync(staging, { recursive: true });
+    try {
+      for (const entry of entries) {
+        budget.reserve(entry);
+        const safe = resolveInside(staging, entry.entryName);
+        if (entry.isDirectory) {
+          fs.mkdirSync(safe, { recursive: true });
+          continue;
+        }
+        fileEntries += 1;
+        fs.mkdirSync(path.dirname(safe), { recursive: true });
+        const data = entry.getData();
+        budget.commit(entry, data.length);
+        fs.writeFileSync(safe, data);
       }
-      fileEntries += 1;
-      fs.mkdirSync(path.dirname(safe), { recursive: true });
-      const data = entry.getData();
-      budget.commit(entry, data.length);
-      fs.writeFileSync(safe, data);
+    } catch (err) {
+      try {
+        fs.rmSync(staging, { recursive: true, force: true });
+      } catch {
+        /* best-effort cleanup of the staging directory */
+      }
+      throw err;
+    }
+
+    // Swap the prepared tree into place. The previous tree is retained until
+    // the replacement rename succeeds, so a failed restore leaves it intact.
+    const previous = path.join(
+      this.config.instancesDir,
+      `.restore-old-${instanceId}-${crypto.randomUUID()}`,
+    );
+    assertInside(this.config.instancesDir, previous);
+    const hadPrevious = fs.existsSync(target);
+    if (hadPrevious) {
+      try {
+        fs.renameSync(target, previous);
+      } catch (err) {
+        try {
+          fs.rmSync(staging, { recursive: true, force: true });
+        } catch {
+          /* best-effort cleanup */
+        }
+        throw err;
+      }
+    }
+    try {
+      fs.renameSync(staging, target);
+    } catch (err) {
+      if (hadPrevious && !fs.existsSync(target) && fs.existsSync(previous)) {
+        try {
+          fs.renameSync(previous, target);
+        } catch (rollbackError) {
+          this.logger.error({ err: rollbackError, instanceId, backupId }, "restore rollback failed");
+        }
+      }
+      try {
+        fs.rmSync(staging, { recursive: true, force: true });
+      } catch {
+        /* best-effort cleanup */
+      }
+      throw err;
+    }
+    if (hadPrevious) {
+      try {
+        fs.rmSync(previous, { recursive: true, force: true });
+      } catch (err) {
+        this.logger.warn({ err, instanceId, backupId }, "failed to remove previous instance tree after restore");
+      }
     }
 
     this.logger.info({ instanceId, backupId, fileEntries }, "restore completed");
@@ -138,14 +198,11 @@ export class BackupManager {
     return { restored: true, fileCount: fileEntries };
   }
 
-  async remove(backupId: string): Promise<void> {
+  async remove(instanceId: string, backupId: string): Promise<void> {
     const row = await this.requireBackup(backupId);
+    if (row.instanceId !== instanceId) throw new NotFoundError("Backup", backupId);
     const src = this.backupPath(row);
-    try {
-      await fs.promises.rm(src, { force: true });
-    } catch {
-      /* best effort — the row is still removed */
-    }
+    await fs.promises.rm(src, { force: true });
     await this.db.client.instanceBackup.delete({ where: { id: backupId } });
     this.bus.publish(Events.INSTANCE_UPDATED, { id: row.instanceId, action: "backup.deleted" }, row.instanceId);
   }

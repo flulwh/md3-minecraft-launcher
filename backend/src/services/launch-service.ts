@@ -24,6 +24,7 @@ import { AppError, LaunchError } from "../errors/index.js";
 import { applyJvmArgumentRules } from "../core/java/jvm-argument-rules.js";
 import { checkJavaCompatibility, requiredMajorForVersion } from "../core/java/java-compatibility-engine.js";
 import { buildLaunchProfile, LaunchProfile } from "../core/launch/launch-profile.js";
+import { redactLaunchArgs } from "../core/process/log-redaction.js";
 
 export interface LaunchOptions {
   instanceId: string;
@@ -197,6 +198,14 @@ export class LaunchService {
         nativesDir,
         mirrorVersionId: instance.minecraftVersion,
       });
+      if (provisioned.paused > 0) {
+        throw new AppError(
+          "DOWNLOAD_FAILED",
+          `启动已暂停：${provisioned.paused} 个文件正在等待恢复，请先到下载页面继续这些文件`, 
+          409,
+          { paused: provisioned.paused },
+        );
+      }
     }
 
     // ---- Loader installation verification (binary-patched client marker)
@@ -351,6 +360,7 @@ export class LaunchService {
     }
 
     const sessionId = crypto.randomUUID();
+    const displayArgs = redactLaunchArgs(command.args);
 
     // ---- Structured launch profile (preview / "view command" tooling)
     const profile: LaunchProfile = buildLaunchProfile({
@@ -374,7 +384,7 @@ export class LaunchService {
     if (opts.dryRun === true) {
       return {
         sessionId: null,
-        command: { javaPath: command.javaPath, args: command.args, cwd: command.cwd },
+        command: { javaPath: command.javaPath, args: displayArgs, cwd: command.cwd },
         preflight: report,
         compatibility: {
           minecraftVersion: instance.minecraftVersion,
@@ -396,7 +406,7 @@ export class LaunchService {
         instanceId: instance.id,
         accountId: account.id,
         status: "starting",
-        commandJson: JSON.stringify({ javaPath: command.javaPath, args: command.args }),
+        commandJson: JSON.stringify({ javaPath: command.javaPath, args: displayArgs }),
       },
     });
 
@@ -437,7 +447,7 @@ export class LaunchService {
     return {
       sessionId,
       ...(proc.pid !== null ? { pid: proc.pid } : {}),
-      command: { javaPath: command.javaPath, args: command.args, cwd: command.cwd },
+      command: { javaPath: command.javaPath, args: displayArgs, cwd: command.cwd },
       preflight: report,
       compatibility: {
         minecraftVersion: instance.minecraftVersion,
@@ -518,7 +528,7 @@ export class LaunchService {
     if (!client) {
       preflight.add(
         "Loader patched client",
-        true,
+        false,
         "no locally-produced client artifact in classpath",
       );
       return;
@@ -565,6 +575,7 @@ export class LaunchService {
     extraVars: Record<string, string>;
   }): VariableMap {
     return {
+      ...input.extraVars,
       auth_player_name: input.playerName,
       auth_uuid: input.playerUuid,
       auth_access_token: input.accessToken,
@@ -587,7 +598,6 @@ export class LaunchService {
       library_directory: this.config.librariesDir,
       classpath_separator: process.platform === "win32" ? ";" : ":",
       user_properties: "{}",
-      ...input.extraVars,
     };
   }
 

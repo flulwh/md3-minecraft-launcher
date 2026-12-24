@@ -10,6 +10,35 @@ export interface HttpResult<T = unknown> {
 
 const USER_AGENT = "NodeLauncher/0.1.0 (+https://github.com/node-launcher)";
 const MAX_REDIRECTS = 5;
+const SENSITIVE_REDIRECT_HEADERS = new Set([
+  "authorization",
+  "proxy-authorization",
+  "cookie",
+  "x-api-key",
+  "x-auth-token",
+  "x-access-token",
+]);
+
+function headersForRedirect(
+  from: string,
+  to: string,
+  headers: Record<string, string>,
+): Record<string, string> {
+  let fromOrigin: string;
+  let toOrigin: string;
+  try {
+    fromOrigin = new URL(from).origin;
+    toOrigin = new URL(to).origin;
+  } catch {
+    return headers;
+  }
+  if (fromOrigin === toOrigin) return headers;
+  const filtered: Record<string, string> = {};
+  for (const [key, value] of Object.entries(headers)) {
+    if (!SENSITIVE_REDIRECT_HEADERS.has(key.toLowerCase())) filtered[key] = value;
+  }
+  return filtered;
+}
 /**
  * Hard cap on buffered JSON response bodies. Enforced both with an early
  * content-length check and while streaming the body, so missing/forged
@@ -97,7 +126,7 @@ export class HttpClient {
     const res = await request(url, {
       method: "GET",
       headersTimeout: this.timeoutMs,
-      bodyTimeout: 0,
+      bodyTimeout: this.timeoutMs,
       headers,
       ...(signal !== undefined ? { signal } : {}),
     });
@@ -109,7 +138,7 @@ export class HttpClient {
     ) {
       await res.body.dump();
       const next = new URL(res.headers["location"], url).toString();
-      return this.getWithRedirects(next, headers, signal, depth + 1);
+      return this.getWithRedirects(next, headersForRedirect(url, next, headers), signal, depth + 1);
     }
     return res;
   }
@@ -181,7 +210,7 @@ export class HttpClient {
   async openStream(
     url: string,
     opts?: { rangeStart?: number; signal?: AbortSignal; headers?: Record<string, string> },
-  ): Promise<{ status: number; acceptsRanges: boolean; stream: Readable; contentLength: number | null }> {
+  ): Promise<{ status: number; acceptsRanges: boolean; stream: Readable; contentLength: number | null; contentRange: string | null }> {
     const headers: Record<string, string> = {
       "user-agent": USER_AGENT,
       ...opts?.headers,
@@ -194,6 +223,10 @@ export class HttpClient {
     const contentLength =
       typeof contentLengthHeader === "string" ? Number(contentLengthHeader) : null;
     const acceptRanges = res.headers["accept-ranges"];
+    const contentRangeHeader = res.headers["content-range"];
+    const contentRange = Array.isArray(contentRangeHeader)
+      ? (contentRangeHeader[0] ?? null)
+      : (contentRangeHeader ?? null);
     return {
       status: res.statusCode,
       acceptsRanges: Array.isArray(acceptRanges)
@@ -203,6 +236,7 @@ export class HttpClient {
       // must NOT be wrapped with Readable.fromWeb() — that expects a web stream.
       stream: res.body as unknown as Readable,
       contentLength: Number.isFinite(contentLength) ? contentLength : null,
+      contentRange,
     };
   }
 

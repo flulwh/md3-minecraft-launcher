@@ -93,7 +93,7 @@ function VersionRow(props: {
             <Button
               size="sm"
               variant="primary"
-              disabled={!modpackOneClick() || props.modpackInstalling}
+              disabled={!modpackOneClick() || props.modpackInstalling || props.disabled}
               loading={props.modpackInstalling}
               title={modpackOneClick() ? "下载 .mrpack、创建独立实例并自动开始安装" : "一键安装目前仅支持 .mrpack；请使用旁边的下载按钮"}
               icon={<AppIcon name="rocket" size={14} />}
@@ -149,6 +149,7 @@ export function MarketDetailPage() {
   const [showAll, setShowAll] = createSignal(false);
   const [pickerOpen, setPickerOpen] = createSignal(false);
   const [pending, setPending] = createSignal<MarketVersion | null>(null);
+  const [modpackPendingId, setModpackPendingId] = createSignal<string | null>(null);
   const [pendingInstance, setPendingInstance] = createSignal<{ id: string; name: string } | null>(null);
   const [worldPickerOpen, setWorldPickerOpen] = createSignal(false);
   const worldsQ = useMarketWorlds(() => pendingInstance()?.id);
@@ -207,6 +208,7 @@ export function MarketDetailPage() {
   // CurseForge modpacks are manifest .zip archives, not .mrpack. The one-click
   // pipeline only understands .mrpack, so never present a button that fails.
   const oneClickVersion = createMemo(() => compatible().find((version) => version.fileName.toLowerCase().endsWith(".mrpack")));
+  const oneClickPending = () => modpackMutation.isPending && modpackPendingId() === oneClickVersion()?.id;
 
   const installedFiles = createMemo(
     () =>
@@ -280,6 +282,7 @@ export function MarketDetailPage() {
       toast.warning("此整合包是 .zip 格式；一键安装仅支持 .mrpack，请先下载文件");
       return;
     }
+    setModpackPendingId(version.id);
     modpackMutation.mutate(
       { provider: provider(), projectId: id(), versionId: version.id },
       {
@@ -288,6 +291,7 @@ export function MarketDetailPage() {
           navigate(`/instances/${result.instance.id}`);
         },
         onError: (err) => toast.error(err instanceof Error ? err.message : "整合包安装失败"),
+        onSettled: () => setModpackPendingId(null),
       },
     );
   };
@@ -394,7 +398,7 @@ export function MarketDetailPage() {
                     <Button
                       variant="primary"
                       disabled={!oneClickVersion() || modpackMutation.isPending}
-                      loading={modpackMutation.isPending}
+                      loading={oneClickPending()}
                       title={oneClickVersion() ? "下载 .mrpack、创建独立实例并自动开始安装" : "此来源的整合包不是 .mrpack；请使用下载按钮"}
                       icon={<AppIcon name="rocket" size={15} />}
                       onClick={() => installModpackVersion(oneClickVersion())}
@@ -431,7 +435,7 @@ export function MarketDetailPage() {
                   </p>
                 </div>
                 <div class="market-import-panel__actions">
-                  <Button size="sm" variant="primary" icon={<AppIcon name="rocket" size={14} />} disabled={!oneClickVersion() || modpackMutation.isPending} loading={modpackMutation.isPending} title={oneClickVersion() ? "下载 .mrpack 并创建实例" : "该整合包不是 .mrpack"} onClick={() => installModpackVersion(oneClickVersion())}>
+                  <Button size="sm" variant="primary" icon={<AppIcon name="rocket" size={14} />} disabled={!oneClickVersion() || modpackMutation.isPending} loading={oneClickPending()} title={oneClickVersion() ? "下载 .mrpack 并创建实例" : "该整合包不是 .mrpack"} onClick={() => installModpackVersion(oneClickVersion())}>
                     一键安装
                   </Button>
                   <Button size="sm" variant="soft" icon={<AppIcon name="upload_file" size={14} />} onClick={() => navigate("/instances?import=1")}>
@@ -509,10 +513,10 @@ export function MarketDetailPage() {
                         installing={installMutation.isPending && pending()?.id === version.id}
                         installed={installedFiles().has(version.fileUrl)}
                         updating={projectInstalled() && !installedFiles().has(version.fileUrl)}
-                        disabled={disabled}
+                        disabled={disabled || Boolean(modpack && modpackMutation.isPending)}
                         incompatible={incompatible}
                         modpack={modpack}
-                        modpackInstalling={modpack && modpackMutation.isPending}
+                        modpackInstalling={modpack && modpackMutation.isPending && modpackPendingId() === version.id}
                         onInstallModpack={installModpackVersion}
                         onInstall={onInstallClick}
                       />

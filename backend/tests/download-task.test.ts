@@ -16,7 +16,7 @@ function fakeHttp(serve: Buffer, callbacks?: { onRange?: (start: number) => void
     openStream: async (
       _url: string,
       opts?: { rangeStart?: number },
-    ): Promise<{ status: number; acceptsRanges: boolean; stream: Readable; contentLength: number | null }> => {
+    ): Promise<{ status: number; acceptsRanges: boolean; stream: Readable; contentLength: number | null; contentRange: string | null }> => {
       const start = opts?.rangeStart ?? 0;
       callbacks?.onRange?.(start);
       const remaining = serve.subarray(start);
@@ -24,6 +24,7 @@ function fakeHttp(serve: Buffer, callbacks?: { onRange?: (start: number) => void
         status: start > 0 ? 206 : 200,
         acceptsRanges: true,
         contentLength: remaining.length,
+        contentRange: start > 0 ? `bytes ${start}-${serve.length - 1}/${serve.length}` : null,
         stream: Readable.from(remaining),
       };
     },
@@ -134,5 +135,63 @@ describe("DownloadTask .part resume", () => {
     await task.run(new EventEmitter());
     expect(fs.readFileSync(dest)).toEqual(DATA);
     expect(ranges).toContain(cut); // resumed from the partial offset
+  });
+
+  it("ignores a non-empty existing file without checksum or size metadata", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "dl-untrusted-"));
+    tmpDirs.push(root);
+    const dest = path.join(root, "lib.jar");
+    fs.writeFileSync(dest, "unverified stale bytes");
+    const task = new DownloadTask(
+      crypto.randomUUID(),
+      { urls: ["http://mirror.test/lib.jar"], dest, kind: "other" } as never,
+      { http: fakeHttp(DATA), config: makeConfig({ dataDir: root }), logger: makeLogger() },
+    );
+    await task.run(new EventEmitter());
+    expect(fs.readFileSync(dest)).toEqual(DATA);
+  });
+
+  it("discards a partial file and restarts from zero when Content-Range mismatches", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "dl-range-"));
+    tmpDirs.push(root);
+    const dest = path.join(root, "big.jar");
+    const cut = Math.floor(DATA.length * 0.4);
+    fs.writeFileSync(`${dest}.part`, DATA.subarray(0, cut));
+    const ranges: number[] = [];
+    let badRange = true;
+    const http = {
+      openStream: async (_url: string, opts?: { rangeStart?: number }) => {
+        const start = opts?.rangeStart ?? 0;
+        ranges.push(start);
+        const remaining = DATA.subarray(start);
+        const wrong = start > 0 && badRange;
+        if (wrong) badRange = false;
+        return {
+          status: start > 0 ? 206 : 200,
+          acceptsRanges: true,
+          contentLength: remaining.length,
+          contentRange: start > 0
+            ? (wrong
+                ? `bytes 0-${DATA.length - 1}/${DATA.length}`
+                : `bytes ${start}-${DATA.length - 1}/${DATA.length}`)
+            : null,
+          stream: Readable.from(remaining),
+        };
+      },
+    } as unknown as HttpClient;
+    const task = new DownloadTask(
+      crypto.randomUUID(),
+      {
+        urls: ["http://mirror.test/big.jar"],
+        dest,
+        kind: "other",
+        checksum: { algorithm: "sha512", value: crypto.createHash("sha512").update(DATA).digest("hex") },
+        size: DATA.length,
+      },
+      { http, config: makeConfig({ dataDir: root }), logger: makeLogger() },
+    );
+    await task.run(new EventEmitter());
+    expect(ranges).toEqual([cut, 0]);
+    expect(fs.readFileSync(dest)).toEqual(DATA);
   });
 });

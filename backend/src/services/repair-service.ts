@@ -3,7 +3,7 @@ import { AppConfig } from "../config/env.js";
 import { Logger } from "../config/logger.js";
 import { EventBus, Events } from "../websocket/events.js";
 import { VersionService } from "./version-service.js";
-import { DownloadService } from "./download-service.js";
+import { DownloadPausedError, DownloadService } from "./download-service.js";
 import { InstanceService } from "./instance-service.js";
 import { AssetService } from "../core/assets/asset-service.js";
 import { LibraryResolver } from "../core/libraries/library-resolver.js";
@@ -111,8 +111,14 @@ export class RepairService {
         fs.rmSync(`${f}.part`, { force: true });
       }
       redownloaded = badClass.length + badNatives.length;
-      if (badClass.length > 0) await this.downloads.ensureLibraries(badClass);
-      if (badNatives.length > 0) await this.downloads.ensureNativeJars(badNatives);
+      if (badClass.length > 0) {
+        const paused = await this.downloads.ensureLibraries(badClass);
+        if (paused > 0) throw new DownloadPausedError(paused);
+      }
+      if (badNatives.length > 0) {
+        const paused = await this.downloads.ensureNativeJars(badNatives);
+        if (paused > 0) throw new DownloadPausedError(paused);
+      }
     }
 
     // ---- assets
@@ -125,7 +131,8 @@ export class RepairService {
     }
     this.progress(instanceId, "assets", 0, 1);
     if (index !== null) {
-      await this.downloads.ensureAssets(index, resolved.assetIndex!.id);
+      const assetStats = await this.downloads.ensureAssets(index, resolved.assetIndex!.id);
+      if (assetStats.paused > 0) throw new DownloadPausedError(assetStats.paused);
     }
     this.progress(instanceId, "assets", 1, 1);
 

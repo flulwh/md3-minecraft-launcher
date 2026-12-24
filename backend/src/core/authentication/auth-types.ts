@@ -15,11 +15,21 @@ export function offlineUuidFor(name: string): string {
   ].join("-");
 }
 
+/** A skin or cape texture decoded from a Yggdrasil `textures` property. */
+export interface ProfileTexture {
+  url: string;
+  /** Skin model: `slim` (Alex) or `default` (Steve). Only present for skins. */
+  model?: string;
+}
+
 export interface MinecraftProfileInfo {
   id: string;
   name: string;
-  skins?: unknown[];
-  capes?: unknown[];
+  /** LittleSkin/Blessing Skin head avatar URL (Yggdrasil profiles only). */
+  avatarUrl?: string;
+  skins?: ProfileTexture[];
+  capes?: ProfileTexture[];
+  isActive?: boolean;
 }
 
 /** Normalize a UUID to the undashed, lowercased form expected by Mojang clients. */

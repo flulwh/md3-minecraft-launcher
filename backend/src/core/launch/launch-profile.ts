@@ -1,4 +1,5 @@
 import { LaunchCommand } from "./launch-command-builder.js";
+import { redactLaunchArgs, launchSecrets, redactProcessLine } from "../process/log-redaction.js";
 
 /**
  * LaunchProfile — a structured, human-readable description of a resolved launch,
@@ -41,21 +42,37 @@ export interface LaunchProfileInput extends Omit<LaunchCommand, "args"> {
  * args and game args inside the flat argv vector.
  */
 export function buildLaunchProfile(input: LaunchProfileInput): LaunchProfile {
+  const safeJvmArgs = redactLaunchArgs(input.jvmArgs);
+  const safeGameArgs = redactLaunchArgs(input.gameArgs);
+  const safeFullCommand = redactLaunchArgs([
+    input.javaPath,
+    ...input.jvmArgs,
+    input.mainClass,
+    ...input.gameArgs,
+  ]);
+  const secrets = launchSecrets([
+    input.javaPath,
+    ...input.jvmArgs,
+    input.mainClass,
+    ...input.gameArgs,
+  ]);
   const profile: LaunchProfile = {
     java: { path: input.javaPath, majorVersion: input.javaMajor, ...(input.javaVendor ? { vendor: input.javaVendor } : {}) },
-    jvmArgs: [...input.jvmArgs],
+    jvmArgs: safeJvmArgs,
     classpathEntryCount: input.classpathEntryCount,
     mainClass: input.mainClass,
-    gameArgs: [...input.gameArgs],
+    gameArgs: safeGameArgs,
     workingDirectory: input.cwd,
     minecraft: { version: input.minecraftVersion },
     loader: { type: input.loaderType, ...(input.loaderVersion ? { version: input.loaderVersion } : {}) },
     ...(input.memoryMaxMb !== undefined ? { memory: { minMb: input.memoryMinMb ?? null, maxMb: input.memoryMaxMb } } : {}),
-    fullCommand: [input.javaPath, ...input.jvmArgs, input.mainClass, ...input.gameArgs],
+    fullCommand: safeFullCommand,
   };
 
   if (input.env) {
-    profile.environment = { ...input.env };
+    profile.environment = Object.fromEntries(
+      Object.entries(input.env).map(([key, value]) => [key, redactProcessLine(value, secrets)]),
+    );
   }
   return profile;
 }

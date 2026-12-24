@@ -294,6 +294,14 @@ export function useYggdrasilLogin() {
   }));
 }
 
+export function useRefreshAccount() {
+  const qc = useQueryClient();
+  return useMutation(() => ({
+    mutationFn: (id: string) => accountsApi.refresh(id),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.accounts }),
+  }));
+}
+
 export function useJavaRuntimes() {
   return useQuery(() => ({ queryKey: qk.java, queryFn: () => javaApi.runtimes(), staleTime: 60_000 }));
 }

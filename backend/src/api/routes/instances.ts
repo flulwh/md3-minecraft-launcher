@@ -218,7 +218,7 @@ export async function instanceRoutes(app: FastifyInstance, c: AppContainer): Pro
       (z.object({ id: z.string().min(1), backupId: z.string().min(1) })) as unknown as z.ZodType<{ id: string; backupId: string }>,
       req.params,
     );
-    await c.backups.remove(params.backupId);
+    await c.backups.remove(params.id, params.backupId);
     return ok(reply, { deleted: true });
   });
 

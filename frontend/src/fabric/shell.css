@@ -35,6 +35,12 @@
   border-bottom: 1px solid var(--fabric-line);
   user-select: none;
 }
+/* Electron treats the whole header as a drag region; every control inside it
+   must opt back out or the native drag layer swallows its clicks. */
+.tb button,
+.tb a,
+.tb input,
+.tb [role="button"] { -webkit-app-region: no-drag; }
 .tb__brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .tb__wordmark { font-size: 15px; font-weight: 720; letter-spacing: -.05em; line-height: 1; color: var(--fabric-text); }
 .tb__wordmark span { color: var(--fabric-accent); }

@@ -14,6 +14,7 @@ import { prepareNatives } from "../core/natives/native-extractor.js";
 import { urlCandidates, clientJarMirrorUrls, MirrorMode } from "../infrastructure/mirror/mirrors.js";
 import { assertInside } from "../utils/paths.js";
 import type { SettingsService } from "./settings-service.js";
+import { AppError } from "../errors/index.js";
 
 export interface ProvisionResult {
   clientJar: string;
@@ -25,6 +26,18 @@ export interface ProvisionResult {
   failed: number;
   /** Asset objects the user paused mid-download; install must wait for resume. */
   paused: number;
+}
+
+export class DownloadPausedError extends AppError {
+  constructor(public readonly paused: number) {
+    super(
+      "DOWNLOAD_FAILED",
+      `下载已暂停：${paused} 个文件等待恢复`,
+      409,
+      { paused },
+    );
+    this.name = "DownloadPausedError";
+  }
 }
 
 /**
@@ -82,7 +95,7 @@ export class DownloadService {
     if (!latest.download_url) {
       throw new Error("authlib-injector: latest.json did not provide download_url");
     }
-    await this.runBatch([
+    const paused = await this.runBatch([
       {
         urls: [latest.download_url],
         dest,
@@ -90,6 +103,10 @@ export class DownloadService {
         context: { name: "authlib-injector" },
       },
     ]);
+    if (paused > 0) throw new DownloadPausedError(paused);
+    if (!fs.existsSync(dest)) {
+      throw new Error(`authlib-injector download did not produce ${dest}`);
+    }
     return dest;
   }
 
@@ -102,10 +119,10 @@ export class DownloadService {
    *   because their client jar IS the vanilla game body; leaving it undefined
    *   falls back to `resolved.id`.
    */
-  async ensureClientJar(
+  private async ensureClientJarResult(
     resolved: ResolvedVersion,
     opts?: { mirrorVersionId?: string },
-  ): Promise<string> {
+  ): Promise<{ path: string; paused: number }> {
     const artifact = resolved.downloads.client;
     const dest = this.clientJarPath(resolved);
     const mirrorId = opts?.mirrorVersionId ?? resolved.id;
@@ -115,7 +132,7 @@ export class DownloadService {
       // its client jar is the underlying vanilla game body, so fetch it via the
       // mirror's /version/<id>/client endpoint.
       if (mirrorId) {
-        await this.runBatch([
+        const paused = await this.runBatch([
           {
             urls: clientJarMirrorUrls(mirrorId),
             dest,
@@ -123,9 +140,9 @@ export class DownloadService {
             context: { version: resolved.id },
           },
         ]);
-        return dest;
+        return { path: dest, paused };
       }
-      if (fs.existsSync(dest)) return dest;
+      if (fs.existsSync(dest)) return { path: dest, paused: 0 };
       throw new Error(`Version '${resolved.id}' provides no client download metadata`);
     }
 
@@ -138,7 +155,7 @@ export class DownloadService {
     const mirrored = clientJarMirrorUrls(mirrorId);
     const urls =
       mirrorMode === "bmclapi" ? [...mirrored, ...official] : [...official, ...mirrored];
-    await this.runBatch([
+    const paused = await this.runBatch([
       {
         urls,
         dest,
@@ -149,10 +166,22 @@ export class DownloadService {
       },
     ]);
 
-    return dest;
+    return { path: dest, paused };
   }
 
-  async ensureLibraries(libraries: ResolvedLibrary[]): Promise<void> {
+  async ensureClientJar(
+    resolved: ResolvedVersion,
+    opts?: { mirrorVersionId?: string },
+  ): Promise<string> {
+    const result = await this.ensureClientJarResult(resolved, opts);
+    if (result.paused > 0) throw new DownloadPausedError(result.paused);
+    if (!fs.existsSync(result.path)) {
+      throw new Error(`Client jar download did not produce ${result.path}`);
+    }
+    return result.path;
+  }
+
+  async ensureLibraries(libraries: ResolvedLibrary[]): Promise<number> {
     const mirrorMode = await this.getMirrorMode();
     const requests: DownloadRequest[] = libraries
       .filter((lib) => lib.artifact.urls.length > 0)
@@ -164,10 +193,10 @@ export class DownloadService {
         kind: "library" as const,
         context: { name: lib.name },
       }));
-    await this.runBatch(requests);
+    return this.runBatch(requests);
   }
 
-  async ensureNativeJars(natives: ResolvedNativeLibrary[]): Promise<void> {
+  async ensureNativeJars(natives: ResolvedNativeLibrary[]): Promise<number> {
     const mirrorMode = await this.getMirrorMode();
     const requests: DownloadRequest[] = natives.map((n) => ({
       urls: n.artifact.urls.flatMap((u) => urlCandidates(u, mirrorMode)),
@@ -177,7 +206,7 @@ export class DownloadService {
       kind: "native" as const,
       context: { name: n.name },
     }));
-    await this.runBatch(requests);
+    return this.runBatch(requests);
   }
 
   async extractNatives(
@@ -217,15 +246,27 @@ export class DownloadService {
     resolved: ResolvedVersion,
     opts: { nativesDir: string; deepVerifyAssets?: boolean; mirrorVersionId?: string },
   ): Promise<ProvisionResult> {
-    const clientJar = await this.ensureClientJar(resolved, {
-      mirrorVersionId: opts.mirrorVersionId ?? resolved.id,
-    });
-
     const resolver = new LibraryResolver(this.config);
     const resolution = resolver.resolve(resolved.libraries, currentRuntime());
+    const pausedResult = (clientJar: string, paused: number): ProvisionResult => ({
+      clientJar,
+      classpathLibraries: resolution.classpath,
+      nativeLibraries: resolution.natives,
+      nativesDir: opts.nativesDir,
+      assetIndex: null,
+      downloaded: 0,
+      failed: 0,
+      paused,
+    });
+    const client = await this.ensureClientJarResult(resolved, {
+      mirrorVersionId: opts.mirrorVersionId ?? resolved.id,
+    });
+    if (client.paused > 0) return pausedResult(client.path, client.paused);
 
-    await this.ensureLibraries(resolution.classpath);
-    await this.ensureNativeJars(resolution.natives);
+    const libraryPaused = await this.ensureLibraries(resolution.classpath);
+    if (libraryPaused > 0) return pausedResult(client.path, libraryPaused);
+    const nativePaused = await this.ensureNativeJars(resolution.natives);
+    if (nativePaused > 0) return pausedResult(client.path, nativePaused);
     await this.extractNatives(resolution.natives, opts.nativesDir);
 
     const assetIndex = await this.ensureAssetIndex(resolved);
@@ -240,7 +281,7 @@ export class DownloadService {
         : { completed: 0, failed: 0, paused: 0 };
 
     return {
-      clientJar,
+      clientJar: client.path,
       classpathLibraries: resolution.classpath,
       nativeLibraries: resolution.natives,
       nativesDir: opts.nativesDir,

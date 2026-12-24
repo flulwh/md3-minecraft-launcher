@@ -36,6 +36,12 @@ export async function authRoutes(app: FastifyInstance, c: AppContainer): Promise
     return ok(reply, await c.auth.getPublicAccount(params.id));
   });
 
+  /** POST /api/v1/accounts/:id/refresh — refresh public Yggdrasil skin/cape data */
+  app.post("/api/v1/accounts/:id/refresh", async (req, reply) => {
+    const params = parseBody(accountIdParamSchema, req.params);
+    return ok(reply, await c.auth.refreshYggdrasilAccount(params.id));
+  });
+
   /** DELETE /api/v1/accounts/:id — logout & remove stored credentials */
   app.delete("/api/v1/accounts/:id", async (req, reply) => {
     const params = parseBody(accountIdParamSchema, req.params);

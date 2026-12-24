@@ -490,11 +490,13 @@ export class InstallationManager {
     // DOWNLOADING: client jar + libraries + natives + assets + extraction.
     this.setPhase(instanceId, s, instance.id, "DOWNLOADING");
     const nativesDir = this.instances.nativesDirectory(instanceId, resolved.id);
+    let provisionedPaused = 0;
     try {
-      await this.downloads.provision(resolved, {
+      const provisioned = await this.downloads.provision(resolved, {
         nativesDir,
         mirrorVersionId: instance.minecraftVersion,
       });
+      provisionedPaused = provisioned.paused;
     } catch (err) {
       if (s.control === "cancel") {
         this.setPhase(instanceId, s, instance.id, "CANCELLED");
@@ -508,7 +510,8 @@ export class InstallationManager {
     }
     // A file the user paused from the Downloads page must hold the install:
     // resume those files (or click 继续) before we may proceed to READY.
-    const pausedAfterProvision = this.pausedPendingCount(s);
+    const pausedAfterProvision =
+      provisionedPaused > 0 ? provisionedPaused : this.pausedPendingCount(s);
     if (pausedAfterProvision > 0) {
       this.setStage(
         s,

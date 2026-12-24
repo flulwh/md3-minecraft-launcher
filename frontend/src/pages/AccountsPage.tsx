@@ -4,7 +4,8 @@ import { AccountCard } from "../components/AccountCard";
 import { LittleSkinDialog } from "../components/LittleSkinDialog";
 import { OfflineAccountDialog } from "../components/OfflineAccountDialog";
 import { AppIcon } from "../design-system/AppIcon";
-import { useAccounts, useDeleteAccount } from "../hooks/queries";
+import { useAccounts, useDeleteAccount, useRefreshAccount } from "../hooks/queries";
+import { toast } from "../stores/toastStore";
 import { uiStore } from "../stores/uiStore";
 import { resolveAccount } from "../lib/actions";
 import { Button, Confirm, EmptyState, ErrorState, PageHeader, Skeleton } from "../fabrickit";
@@ -12,9 +13,11 @@ import { Button, Confirm, EmptyState, ErrorState, PageHeader, Skeleton } from ".
 export function AccountsPage() {
   const accounts = useAccounts();
   const deleteAccount = useDeleteAccount();
+  const refreshAccount = useRefreshAccount();
   const [littleSkinOpen, setLittleSkinOpen] = createSignal(false);
   const [offlineOpen, setOfflineOpen] = createSignal(false);
   const [removing, setRemoving] = createSignal<PublicAccount | null>(null);
+  const [refreshingId, setRefreshingId] = createSignal<string | null>(null);
   const currentAccountId = uiStore((s) => s.currentAccountId);
   const setCurrentAccount = uiStore((s) => s.setCurrentAccount);
 
@@ -26,6 +29,15 @@ export function AccountsPage() {
   const currentName = () => current()?.username;
   const onlineCount = () => accounts.data?.filter((a) => a.type === "yggdrasil").length ?? 0;
   const offlineCount = () => (accounts.data?.length ?? 0) - onlineCount();
+  const refreshProfile = (account: PublicAccount) => {
+    if (refreshingId() !== null) return;
+    setRefreshingId(account.id);
+    refreshAccount.mutate(account.id, {
+      onSuccess: () => toast.success(`已刷新「${account.username}」的头像与皮肤资料`),
+      onError: (error) => toast.error(error instanceof Error ? error.message : "刷新皮肤资料失败"),
+      onSettled: () => setRefreshingId((current) => (current === account.id ? null : current)),
+    });
+  };
 
   return (
     <div class="fabric-page page page--accounts">
@@ -109,6 +121,8 @@ export function AccountsPage() {
                 account={account}
                 onSwitch={() => setCurrentAccount(account.id)}
                 onRemove={() => setRemoving(account)}
+                onRefresh={() => refreshProfile(account)}
+                refreshing={refreshingId() === account.id}
               />
             )}
           </For>

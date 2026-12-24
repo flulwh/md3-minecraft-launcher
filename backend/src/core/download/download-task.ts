@@ -20,6 +20,25 @@ const MAX_ATTEMPTS_PER_URL = 3;
 /** Abort a download that stops receiving bytes (server keeps socket open). */
 const STALL_TIMEOUT_MS = 30_000;
 
+interface ContentRange {
+  start: number;
+  end: number;
+  total: number | null;
+}
+
+function parseContentRange(header: string | null | undefined): ContentRange | null {
+  if (!header) return null;
+  const match = /^bytes\s+(\d+)-(\d+)\/(\d+|\*)$/i.exec(header.trim());
+  if (!match) return null;
+  const start = Number(match[1]);
+  const end = Number(match[2]);
+  const total = match[3] === "*" ? null : Number(match[3]);
+  if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) return null;
+  if (total !== null && (!Number.isSafeInteger(total) || total < end + 1)) return null;
+  if (end < start) return null;
+  return { start, end, total };
+}
+
 export class DownloadInterruptedError extends Error {
   constructor(public readonly reason: "paused" | "cancelled") {
     super(reason);
@@ -294,6 +313,25 @@ export class DownloadTask {
         throw new Error(`HTTP ${res.status} for ${url}`);
       }
 
+      if (res.status === 206) {
+        const range = parseContentRange(res.contentRange);
+        if (!range || range.start !== offset) {
+          throw new DownloadVerificationError(
+            `Invalid Content-Range for ${path.basename(this.request.dest)}: expected byte ${offset}, got ${res.contentRange ?? "missing"}`,
+          );
+        }
+        if (this.request.size !== undefined && range.total !== null && range.total !== this.request.size) {
+          throw new DownloadVerificationError(
+            `Content-Range total mismatch for ${path.basename(this.request.dest)}: expected ${this.request.size}, got ${range.total}`,
+          );
+        }
+        if (res.contentLength !== null && range.end - range.start + 1 !== res.contentLength) {
+          throw new DownloadVerificationError(
+            `Content-Length disagrees with Content-Range for ${path.basename(this.request.dest)}`,
+          );
+        }
+      }
+
       const resumed = res.status === 206 && offset > 0;
       const expected = this.expectedChecksum();
       const hash: crypto.Hash | null = expected ? crypto.createHash(expected.algorithm) : null;
@@ -423,11 +461,12 @@ export class DownloadTask {
     try {
       const st = fs.statSync(this.request.dest);
       if (st.size === 0) return false;
-      if (this.request.size !== undefined && st.size !== this.request.size) return false;
-      // A size match alone is not enough: a file can be corrupted but same length.
-      // Only trust an existing file when we can verify its checksum (when one is
-      // expected), mirroring the verification done on the download path.
+      // Existing bytes are trusted only when an integrity contract is present.
+      // With neither a checksum nor a size, the only safe action is to fetch
+      // the artifact again instead of treating any non-empty file as valid.
       const expected = this.expectedChecksum();
+      if (!expected && this.request.size === undefined) return false;
+      if (this.request.size !== undefined && st.size !== this.request.size) return false;
       if (expected) {
         const actual = await hashFile(this.request.dest, expected.algorithm);
         if (actual.toLowerCase() !== expected.value.toLowerCase()) return false;

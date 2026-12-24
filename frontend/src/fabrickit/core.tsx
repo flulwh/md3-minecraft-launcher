@@ -1,4 +1,4 @@
-import { For, Show, splitProps, type JSX } from "solid-js";
+import { For, Show, createSignal, splitProps, type JSX } from "solid-js";
 import { Dynamic } from "solid-js/web";
 import { A } from "@solidjs/router";
 import { AppIcon } from "../design-system/AppIcon";
@@ -212,10 +212,14 @@ export function Kbd(props: { children: JSX.Element }): JSX.Element {
 
 export function Avatar(props: {
   name: string;
+  /** Optional remote avatar image (e.g. LittleSkin head). Falls back to initials. */
+  src?: string;
   size?: "sm" | "md" | "lg" | "xl";
   tone?: "accent" | "neutral" | "skin";
   class?: string;
 }): JSX.Element {
+  const [failedSrc, setFailedSrc] = createSignal<string | null>(null);
+  const showImage = () => Boolean(props.src) && failedSrc() !== props.src;
   const initials = () => {
     const name = props.name.trim();
     if (!name) return "?";
@@ -234,7 +238,16 @@ export function Avatar(props: {
       style={props.tone === "skin" ? { "--fg-avatar-hue": String(hue()) } : undefined}
       aria-hidden="true"
     >
-      <span>{initials()}</span>
+      <Show when={showImage()} fallback={<span>{initials()}</span>}>
+        <img
+          class="fk-avatar__img"
+          src={props.src}
+          alt=""
+          draggable={false}
+          referrerPolicy="no-referrer"
+          onError={() => setFailedSrc(props.src ?? null)}
+        />
+      </Show>
     </span>
   );
 }

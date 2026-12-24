@@ -10,4 +10,6 @@ export const accountsApi = {
     http.post("/api/v1/auth/offline", { username }),
   loginYggdrasil: (input: YggdrasilLoginInput): Promise<PublicAccount> =>
     http.post("/api/v1/auth/yggdrasil", input),
+  refresh: (id: string): Promise<PublicAccount> =>
+    http.post(`/api/v1/accounts/${encodeURIComponent(id)}/refresh`),
 };

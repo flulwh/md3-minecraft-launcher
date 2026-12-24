@@ -70,7 +70,6 @@ export const launchRequestSchema = z.object({
   instanceId: z.string().min(1),
   accountId: z.string().min(1),
   dryRun: z.boolean().optional(),
-  skipPreflight: z.boolean().optional(),
 });
 
 export const sessionIdParamSchema = z.object({

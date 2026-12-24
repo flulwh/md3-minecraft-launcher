@@ -17,7 +17,6 @@ export async function launchRoutes(app: FastifyInstance, c: AppContainer): Promi
       instanceId: body.instanceId,
       accountId: body.accountId,
       ...(body.dryRun !== undefined ? { dryRun: body.dryRun } : {}),
-      ...(body.skipPreflight !== undefined ? { skipPreflight: body.skipPreflight } : {}),
     });
     return ok(reply, result);
   });
@@ -28,7 +27,6 @@ export async function launchRoutes(app: FastifyInstance, c: AppContainer): Promi
     const result = await c.launch.launch({
       instanceId: body.instanceId,
       accountId: body.accountId,
-      ...(body.skipPreflight !== undefined ? { skipPreflight: body.skipPreflight } : {}),
       dryRun: true,
     });
     return ok(reply, result);
@@ -36,16 +34,14 @@ export async function launchRoutes(app: FastifyInstance, c: AppContainer): Promi
 
   /** GET /api/v1/launch/profile?instanceId=&accountId= — structured launch profile */
   app.get("/api/v1/launch/profile", async (req, reply) => {
-    const q = req.query as { instanceId?: string; accountId?: string; skipPreflight?: string };
+    const q = req.query as { instanceId?: string; accountId?: string };
     if (typeof q.instanceId !== "string" || typeof q.accountId !== "string") {
       return reply.code(400).send({ error: "instanceId and accountId are required query params" });
     }
-    const skipPreflight = q.skipPreflight === "1" || q.skipPreflight === "true";
     const result = await c.launch.launch({
       instanceId: q.instanceId,
       accountId: q.accountId,
       dryRun: true,
-      ...(skipPreflight ? { skipPreflight } : {}),
     });
     return ok(reply, { profile: result.profile, compatibility: result.compatibility, removedJvmArgs: result.removedJvmArgs });
   });

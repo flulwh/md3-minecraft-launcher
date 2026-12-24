@@ -266,6 +266,10 @@ a { color: inherit; }
   background: hsl(var(--fg-avatar-hue) 18% 22%);
   color: hsl(var(--fg-avatar-hue) 34% 78%);
 }
+.fk-avatar__img {
+  display: block; width: 100%; height: 100%; object-fit: cover;
+  image-rendering: pixelated; pointer-events: none;
+}
 
 .fk-taglist { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; min-width: 0; }
 .fk-tag {

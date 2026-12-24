@@ -119,6 +119,6 @@ describe("datapacks and worlds as instance content", () => {
   it("rejects world archives without level.dat and never leaves a partial save", async () => {
     const h = harness("world", { "readme.txt": "no level here" });
     await expect(h.manager.installMarket("inst-1", "modrinth", "proj", "ver")).rejects.toThrow(/level\.dat/);
-    expect(fs.readdirSync(path.join(h.gameDir, "saves")).filter((n) => !n.startsWith("."))).toEqual(["World", "not-a-world"]);
+    expect(fs.readdirSync(path.join(h.gameDir, "saves")).filter((n) => !n.startsWith(".")).sort()).toEqual(["World", "not-a-world"].sort());
   });
 });

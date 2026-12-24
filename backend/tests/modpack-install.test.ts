@@ -58,7 +58,7 @@ describe("modpack one-click installer", () => {
     const original = f.market.versions.getMockImplementation()!;
     f.market.versions.mockImplementation(async () => {
       const versions = await original();
-      return versions.map((entry: { fileName: string }) => ({ ...entry, fileName: "pack.zip", fileUrl: "https://cdn.example/pack.zip" }));
+      return versions.map((entry) => ({ ...entry, fileName: "pack.zip", fileUrl: "https://cdn.example/pack.zip" }));
     });
     await expect(f.installer.install("modrinth", "proj", "ver")).rejects.toThrow(/not an \.mrpack/);
     expect(f.downloads.enqueue).not.toHaveBeenCalled();
