@@ -7,8 +7,8 @@
 | 实例 | 部分完成 | `services/instance-service.ts`、`instance/` 与 `routes/instances.ts` 实现创建、编辑、删除、复制、备份/恢复、导入导出和健康检查；模板、自定义封面等未确认。 |
 | 原版与 Loader | 部分完成 | `core/version/`、`installation/`、`core/loaders/loader-registry.ts` 注册 Fabric/Quilt/Forge/NeoForge；真实安装与启动未验收。Vanilla 是原版流程，不是注册的 adapter。 |
 | 下载 | 部分完成，仍有风险 | 本轮修复活动任务暂停后无法重新入队的问题；本地 HTTP 回归通过。重启恢复、暂停持久化与文件关闭竞态仍需单独验证。见架构文档。 |
-| 内容与市场 | 部分完成 | `content-types.ts` 包含 mod/resourcepack/shaderpack；市场有 Modrinth 与未实现的 CurseForge provider。数据包、全面依赖冲突分析/更新未完成。 |
-| 整合包 | 部分完成 | `instance/ImportManager.ts` 支持已有导入流程；不应推断所有第三方格式、升级与回滚均可用。 |
+| 内容与市场 | 部分完成 | `content-types.ts` 仍以 mod/resourcepack/shaderpack 为落盘类型；市场已接入 Modrinth + CurseForge（后者需 API Key），支持六类资源、offset/total 分页、Iris/OptiFine 光影筛选、数据包/世界安装与整合包一键安装。全面依赖冲突分析/更新仍未完成。 |
+| 整合包 | 部分完成 | `instance/ImportManager.ts` + `core/market/modpack-installer.ts` 支持 `.mrpack` 一键下载、客户端文件校验与实例创建；不应推断所有第三方格式（FTB/Technic 等）、升级与回滚均可用。 |
 | Java | 部分完成 | `core/java/`、`services/java-service.ts` 和 `/java` 支持扫描、验证及推荐；运行时下载和所有版本规则未完成验收。 |
 | 启动与进程 | 部分完成 | `launch-service.ts`、`core/launch/`、`core/process/` 构建参数、启动并记录进程/日志/退出；当前用进程存活 3 秒作为运行判定，不能证明已进入游戏；真实启动未验证。 |
 | 账号 | 部分完成 | `routes/auth.ts` 公开离线和 Yggdrasil，Microsoft 官方登录未实现。敏感数据管理不因本审计而宣称完成安全验收。 |
@@ -26,7 +26,7 @@
 
 ### 内容和整合包复核（2026-12-19）
 - 内容上传：已增加暂存和不覆盖发布；跨平台硬链接兼容及跨操作并发仍待验证。资源包/光影偏好不控制游戏内实际启用状态，UI 已明确提示。
-- 整合包：已修正 mrpack 的基础版本和加载器字段，当前仅支持无外部客户端文件的 overrides 包；其他 mrpack 明确拒绝，完整整合包下载仍未实现。MD3 导出不含共享游戏缓存，导入后需要安装而不是直接 READY。
+- 整合包（2026-12-24 复核）：mrpack 现在会下载并校验索引中的客户端文件，再由市场一键安装创建实例；非 `.mrpack` 或缺少下载地址的文件仍明确拒绝。MD3 导出不含共享游戏缓存，导入后需要安装而不是直接 READY。
 
 ### Java、账号与诊断复核（2026-12-19）
 - Java：手动失效条目标记为不可用，自动启动前重新探测；本环境未有真实 Java，切换和游戏启动未验收。

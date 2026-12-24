@@ -6,6 +6,7 @@ import type {
 import type { MarketVersion } from "../models/market-version.js";
 
 export type MarketSortIndex = "relevance" | "downloads" | "updated";
+export type MarketShaderLoader = "iris" | "optifine";
 
 export interface MarketSearchParams {
   query: string;
@@ -15,13 +16,29 @@ export interface MarketSearchParams {
   /** Content categories/tags, combined with OR semantics within the provider. */
   categories?: string[];
   index?: MarketSortIndex;
+  /** Zero-based result offset. Providers expose total hits for pagination. */
+  offset?: number;
   limit?: number;
+  /** Shader-only compatibility facet: Iris or OptiFine. */
+  shaderLoader?: MarketShaderLoader;
+}
+
+/** One page of search results plus the provider's total hit count. */
+export interface MarketSearchResult {
+  items: MarketItemSummary[];
+  total: number;
+  offset: number;
+  limit: number;
+  hasMore: boolean;
 }
 
 export interface MarketHomeOptions {
+  /** Restrict every home feed to one resource type; omitted = all types. */
+  type?: MarketContentType;
   mcVersion?: string;
   loader?: string;
   categories?: string[];
+  shaderLoader?: MarketShaderLoader;
 }
 
 export interface MarketHome {
@@ -39,7 +56,7 @@ export interface MarketProvider {
   readonly id: MarketProviderId;
   /** False when the provider is registered but not implemented/configured. */
   readonly available: boolean;
-  search(params: MarketSearchParams): Promise<MarketItemSummary[]>;
+  search(params: MarketSearchParams): Promise<MarketSearchResult>;
   getProject(id: string, type?: MarketContentType): Promise<MarketItemSummary>;
   getVersions(id: string): Promise<MarketVersion[]>;
   getVersion(id: string): Promise<MarketVersion>;

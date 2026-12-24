@@ -1,20 +1,25 @@
 import { For, Show, createEffect, createSignal } from "solid-js";
-import { useSearchParams } from "@solidjs/router";
-import type { MarketContentType } from "../api/types";
+import { useNavigate, useSearchParams } from "@solidjs/router";
+import type { MarketContentType, MarketProviderId } from "../api/types";
 import { MarketItemCard, MarketItemSkeleton } from "../components/MarketItemCard";
 import {
   ActiveFilterChips,
   CategoryChips,
   LoaderChips,
+  MarketPager,
+  MarketProviderChips,
+  ShaderLoaderChips,
   SortSelect,
+  VersionControls,
+  categoriesForType,
 } from "../components/MarketFilters";
 import { AppIcon } from "../design-system/AppIcon";
-import { useInstances, useMarketSearch } from "../hooks/queries";
+import { useInstances, useMarketProviders, useMarketSearch } from "../hooks/queries";
 import { marketStore } from "../stores/marketStore";
-import { Badge, Button, ChipToggle, EmptyState, ErrorState, Kbd, PageHeader, Segmented, TextInput } from "../fabrickit";
+import { Badge, Button, EmptyState, ErrorState, Kbd, PageHeader, Segmented } from "../fabrickit";
 
 function loaderEnabled(type: MarketContentType | "all"): boolean {
-  return type === "all" || type === "mod" || type === "modpack";
+  return type === "mod" || type === "modpack";
 }
 
 const TYPE_FILTERS: { value: MarketContentType | "all"; label: string }[] = [
@@ -23,67 +28,37 @@ const TYPE_FILTERS: { value: MarketContentType | "all"; label: string }[] = [
   { value: "modpack", label: "整合包" },
   { value: "resourcepack", label: "资源包" },
   { value: "shader", label: "光影" },
+  { value: "datapack", label: "数据包" },
+  { value: "world", label: "存档" },
 ];
 
-function VersionControls() {
-  const st = marketStore();
-  const [text, setText] = createSignal("");
-  const active = () => (st.clearVersion ? "all" : st.version ? "manual" : "auto");
-  const submit = (value: string): void => {
-    const next = value.trim();
-    if (!next) return;
-    st.setVersion(next);
-    st.setClearVersion(false);
-    setText("");
-  };
-  return (
-    <div class="market-filter-row">
-      <span class="market-filter-row__label">版本</span>
-      <div class="market-chips">
-        <ChipToggle active={active() === "auto"} onClick={() => { st.setClearVersion(false); st.setVersion(""); }}>随实例</ChipToggle>
-        <ChipToggle active={active() === "all"} onClick={() => { st.setClearVersion(true); st.setVersion(""); }}>全部版本</ChipToggle>
-        <Show when={active() === "manual" && st.version}>
-          <ChipToggle active onClick={() => { st.setVersion(""); st.setClearVersion(true); }} title="移除手动版本">
-            手动 · {st.version} <AppIcon name="close" size={11} />
-          </ChipToggle>
-        </Show>
-      </div>
-      <TextInput
-        class="market-version-input"
-        size="sm"
-        value={text()}
-        onInput={(event) => setText(event.currentTarget.value)}
-        onBlur={() => submit(text())}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            submit(text());
-            event.currentTarget.blur();
-          }
-        }}
-        placeholder={st.version || "输入版本，如 1.20.1"}
-        aria-label="手动指定游戏版本"
-      />
-    </div>
-  );
-}
-
 export function MarketSearchPage() {
-  const [sp, setSp] = useSearchParams<{ q?: string; type?: string }>();
+  const navigate = useNavigate();
+  const [sp, setSp] = useSearchParams<{ q?: string; type?: string; provider?: string }>();
   const q = () => (typeof sp.q === "string" ? sp.q : "") ?? "";
   const type = (): MarketContentType | undefined => {
     const t = typeof sp.type === "string" ? sp.type : undefined;
-    return t === "mod" || t === "modpack" || t === "resourcepack" || t === "shader" ? t : undefined;
+    return t === "mod" || t === "modpack" || t === "resourcepack" || t === "shader" || t === "datapack" || t === "world" ? t : undefined;
   };
+  const provider = (): MarketProviderId => (sp.provider === "curseforge" ? "curseforge" : "modrinth");
   const activeType = (): MarketContentType | "all" => type() ?? "all";
   const [input, setInput] = createSignal(q());
+  const [page, setPage] = createSignal(1);
+  const PAGE_SIZE = 24;
   createEffect(() => setInput(q()));
   const st = marketStore();
+  const providersQ = useMarketProviders();
+  const providers = () => providersQ.data ?? ["modrinth"];
+  // Modrinth has no "world" project type; saves are sourced from CurseForge.
+  const typeProviders = (): MarketProviderId[] =>
+    activeType() === "world" ? providers().filter((id) => id === "curseforge") : providers();
+  const activeProvider = () => (typeProviders().includes(provider()) ? provider() : typeProviders()[0] ?? provider());
   const instancesQuery = useInstances();
   const instance = () => instancesQuery.data?.find((i) => i.id === st.instanceId);
   const filters = {
     get loader(): string | undefined {
-      if (st.loader !== "") return st.loader;
       if (!loaderEnabled(activeType())) return undefined;
+      if (st.loader !== "") return st.loader;
       const inst = instance();
       return inst && inst.loader !== "vanilla" ? inst.loader : undefined;
     },
@@ -92,24 +67,66 @@ export function MarketSearchPage() {
       return st.version || instance()?.minecraftVersion || undefined;
     },
     get categories(): string[] {
-      return st.categories;
+      const valid = new Set(categoriesForType(activeType()).map((category) => category.value));
+      return st.categories.filter((category) => valid.has(category));
     },
     get sort() {
       return st.sort;
     },
+    get shaderLoader() {
+      return activeType() === "shader" && st.shaderLoader ? st.shaderLoader : undefined;
+    },
   };
   const search = useMarketSearch(() => ({
     q: q(),
+    provider: activeProvider(),
     ...(activeType() !== "all" ? { type: activeType() as MarketContentType } : {}),
     loader: filters.loader,
     mcVersion: filters.mcVersion,
     categories: filters.categories,
+    ...(filters.shaderLoader ? { shaderLoader: filters.shaderLoader } : {}),
     index: filters.sort,
-    limit: 24,
-  }));
+    offset: (page() - 1) * PAGE_SIZE,
+    limit: PAGE_SIZE,
+  }), () => typeProviders().includes(activeProvider()));
+
+  // A facet chosen on one type page must not silently survive on a type that
+  // does not define it, or the results become unexplainably empty.
+  createEffect(() => {
+    const valid = new Set(categoriesForType(activeType()).map((category) => category.value));
+    if (st.categories.some((category) => !valid.has(category))) {
+      st.setCategories(st.categories.filter((category) => valid.has(category)));
+    }
+    if (!loaderEnabled(activeType()) && st.loader !== "") st.setLoader("");
+    if (activeType() !== "shader" && st.shaderLoader !== "") st.setShaderLoader("");
+  });
+
+  // World saves only exist on CurseForge; keep the persisted source in sync so
+  // returning to another type does not silently flip providers.
+  createEffect(() => {
+    if (activeType() === "world" && providers().includes("curseforge") && st.provider !== "curseforge") {
+      st.setProvider("curseforge");
+    }
+  });
+
+  createEffect(() => {
+    void q();
+    void activeType();
+    void activeProvider();
+    void filters.loader;
+    void filters.mcVersion;
+    void st.categories.join("|");
+    void st.sort;
+    void st.shaderLoader;
+    setPage(1);
+  });
 
   const changeType = (next: MarketContentType | "all"): void => {
-    setSp({ q: q() || undefined, type: next === "all" ? undefined : next });
+    setSp({ q: q() || undefined, type: next === "all" ? undefined : next, provider: activeProvider() !== "modrinth" ? activeProvider() : undefined });
+  };
+  const changeProvider = (next: MarketProviderId): void => {
+    st.setProvider(next);
+    setSp({ q: q() || undefined, type: type(), provider: next !== "modrinth" ? next : undefined });
   };
 
   return (
@@ -120,9 +137,9 @@ export function MarketSearchPage() {
         description="匹配结果会结合实例的版本、加载器与所选分类。"
         meta={
           <span class="page-meta">
-            <strong>{search.data?.length ?? 0}</strong> 个结果
+            <strong>{search.data?.total ?? 0}</strong> 个结果
             <span class="home-hero__dot" />
-            <span class="market-source"><span class="market-source__dot" />Modrinth</span>
+            <span class="market-source"><span class="market-source__dot" />{activeProvider() === "curseforge" ? "CurseForge" : "Modrinth"}</span>
           </span>
         }
         actions={
@@ -137,7 +154,7 @@ export function MarketSearchPage() {
         role="search"
         onSubmit={(event) => {
           event.preventDefault();
-          if (input().trim()) setSp({ q: input().trim(), type: type() });
+          if (input().trim()) setSp({ q: input().trim(), type: type(), provider: activeProvider() !== "modrinth" ? activeProvider() : undefined });
         }}
       >
         <AppIcon name="search" size={19} class="market-search__icon" />
@@ -163,8 +180,26 @@ export function MarketSearchPage() {
       <div class="market-typebar">
         <Segmented options={TYPE_FILTERS.map((f) => ({ value: f.value, label: f.label }))} value={activeType()} onChange={changeType} ariaLabel="内容类型" size="sm" />
         <span class="market-typebar__hint">
-          {loaderEnabled(activeType()) ? "Mod / 整合包会按加载器过滤" : "资源包与光影不区分加载器"}
+          {loaderEnabled(activeType()) ? "Mod / 整合包会按加载器过滤" : "资源包、光影、数据包与存档不区分 Mod 加载器"}
         </span>
+      </div>
+
+      <div class="market-sourcebar">
+        <span class="market-sourcebar__label"><AppIcon name="public" size={13} />来源</span>
+        <MarketProviderChips
+          providers={typeProviders()}
+          value={activeProvider()}
+          allowed={activeType() === "world" ? ["curseforge"] : undefined}
+          onChange={changeProvider}
+        />
+        <Show when={activeType() === "world"}>
+          <span class="market-sourcebar__hint">
+            {providers().includes("curseforge") ? "世界存档来自 CurseForge" : "世界存档仅支持 CurseForge，请先配置 CURSEFORGE_API_KEY"}
+          </span>
+        </Show>
+        <Show when={activeType() !== "world" && !providers().includes("curseforge")}>
+          <span class="market-sourcebar__hint">CurseForge 未配置 API Key</span>
+        </Show>
       </div>
 
       <ActiveFilterChips type={activeType()} />
@@ -180,9 +215,15 @@ export function MarketSearchPage() {
           </Show>
         </div>
         <VersionControls />
+        <Show when={activeType() === "shader"}>
+          <div class="market-filter-row">
+            <span class="market-filter-row__label">光影加载器</span>
+            <ShaderLoaderChips />
+          </div>
+        </Show>
         <div class="market-filter-row">
           <span class="market-filter-row__label">分类</span>
-          <CategoryChips />
+          <CategoryChips type={activeType()} />
         </div>
         <div class="market-filter-row">
           <span class="market-filter-row__label">排序</span>
@@ -200,7 +241,16 @@ export function MarketSearchPage() {
         {(error) => <ErrorState error={error()} onRetry={() => void search.refetch()} title="搜索失败" />}
       </Show>
 
-      <Show when={!search.isLoading && !search.error && search.data?.length === 0}>
+      <Show when={activeType() === "world" && typeProviders().length === 0}>
+        <EmptyState
+          icon={<AppIcon name="public" size={26} />}
+          title="世界存档需要 CurseForge"
+          description="Modrinth 不提供世界存档类型。在后端配置 CURSEFORGE_API_KEY 后即可搜索并安装存档。"
+          action={<Button variant="soft" size="sm" onClick={() => navigate("/settings")}>前往设置</Button>}
+        />
+      </Show>
+
+      <Show when={!(activeType() === "world" && typeProviders().length === 0) && !search.isLoading && !search.error && (search.data?.total ?? 0) === 0}>
         <EmptyState
           icon={<AppIcon name="search_off" size={26} />}
           title="没有找到相关项目"
@@ -209,15 +259,22 @@ export function MarketSearchPage() {
         />
       </Show>
 
-      <Show when={(search.data?.length ?? 0) > 0}>
+      <Show when={(search.data?.total ?? 0) > 0}>
         <div class="market-results-head">
           <h2>{activeType() === "all" ? "全部结果" : `${TYPE_FILTERS.find((f) => f.value === activeType())?.label}结果`}</h2>
-          <span>{search.data!.length} 项</span>
+          <span>{search.data!.total} 项</span>
           <Badge size="sm" tone="outline">按{st.sort === "relevance" ? "相关度" : st.sort === "downloads" ? "下载量" : "更新时间"}</Badge>
         </div>
         <div class="market-grid market-grid--results">
-          <For each={search.data ?? []}>{(item) => <MarketItemCard item={item} />}</For>
+          <For each={search.data?.items ?? []}>{(item) => <MarketItemCard item={item} />}</For>
         </div>
+        <MarketPager
+          page={page()}
+          total={search.data?.total ?? 0}
+          limit={PAGE_SIZE}
+          loading={search.isFetching}
+          onPage={(next) => setPage(next)}
+        />
       </Show>
     </div>
   );

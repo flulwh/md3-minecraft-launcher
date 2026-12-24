@@ -150,7 +150,7 @@ model MarketItem {
   /// provider-internal id (e.g. Modrinth project slug/id)
   externalId String
   name       String
-  /// mod | modpack | resourcepack | shader | world
+  /// mod | modpack | resourcepack | shader | datapack | world
   type       String
   slug       String?
   description String?
@@ -206,7 +206,7 @@ model InstalledContent {
   instanceId   String?
   marketItemId String
   versionId    String
-  /// mod | modpack | resourcepack | shader | world
+  /// mod | modpack | resourcepack | shader | datapack | world
   type         String
   fileName     String
   enabled      Boolean    @default(true)

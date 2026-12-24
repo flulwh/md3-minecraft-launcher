@@ -4,11 +4,12 @@ import { AppIcon } from "../design-system/AppIcon";
 import {
   useContent,
   useContentDir,
+  useMarketWorlds,
   useRemoveContent,
   useToggleContent,
   useUploadContent,
 } from "../hooks/queries";
-import { fmtBytes } from "../lib/format";
+import { fmtBytes, fmtDateTime } from "../lib/format";
 import { toast } from "../stores/toastStore";
 import { Badge, Button, Confirm, EmptyState, ErrorState, IconButton, Skeleton, Switch } from "../fabrickit";
 
@@ -215,6 +216,92 @@ export function ContentListPanel(props: ContentListPanelProps) {
           });
         }}
       />
+    </section>
+  );
+}
+
+/**
+ * Saves are not a flat content folder: each world owns its own `datapacks/`
+ * directory. This panel makes worlds visible (and openable) in the instance so
+ * market-installed data packs have an observable destination.
+ */
+export function WorldsPanel(props: { instanceId: string; gameDir: string }) {
+  const worlds = useMarketWorlds(() => props.instanceId);
+  const entries = () => worlds.data ?? [];
+
+  return (
+    <section class="fk-card content-panel" aria-label="世界与数据包">
+      <header class="content-panel__head">
+        <span class="detail-card-head__icon"><AppIcon name="public" size={16} /></span>
+        <div class="content-panel__title">
+          <h2>世界与数据包</h2>
+          <p>存档位于实例的 saves 目录；数据包安装到所选世界的 datapacks 目录。</p>
+          <p class="content-panel__note">从市场安装存档或数据包后，这里会同步显示。</p>
+        </div>
+        <Badge size="sm" tone="outline">{entries().length} 个世界</Badge>
+        <div class="content-panel__actions">
+          <Button
+            size="sm"
+            variant="ghost"
+            icon={<AppIcon name="folder_open" size={14} />}
+            onClick={() => { void window.launcher?.revealItem(`${props.gameDir}/saves`); }}
+          >
+            打开存档目录
+          </Button>
+        </div>
+      </header>
+
+      <Show when={worlds.isPending}>
+        <div class="content-list" aria-busy="true">
+          <For each={[0, 1, 2]}>
+            {() => (
+              <div class="content-row">
+                <Skeleton width={28} height={28} radius={8} />
+                <div class="content-row__lines"><Skeleton width="42%" height={10} /><Skeleton width="24%" height={8} /></div>
+              </div>
+            )}
+          </For>
+        </div>
+      </Show>
+
+      <Show when={worlds.error}>
+        {(error) => <ErrorState error={error()} onRetry={() => void worlds.refetch()} title="无法读取世界列表" />}
+      </Show>
+
+      <Show when={!worlds.isPending && !worlds.error && entries().length === 0}>
+        <EmptyState
+          compact
+          icon={<AppIcon name="public" size={24} />}
+          title="还没有世界存档"
+          description="启动游戏创建一个世界，或从市场的「存档」分类安装一个。"
+        />
+      </Show>
+
+      <Show when={entries().length > 0}>
+        <ul class="content-list">
+          <For each={entries()}>
+            {(world) => (
+              <li class="content-row" data-enabled>
+                <span class="content-row__icon"><AppIcon name="public" size={15} /></span>
+                <div class="content-row__body">
+                  <span class="content-row__name" title={world.name}>{world.name}</span>
+                  <span class="content-row__meta">
+                    {fmtBytes(world.sizeBytes)} · {fmtDateTime(world.lastModified)} · {world.datapackCount ?? 0} 个数据包
+                  </span>
+                </div>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon={<AppIcon name="folder_open" size={14} />}
+                  onClick={() => { void window.launcher?.revealItem(`${props.gameDir}/saves/${world.name}`); }}
+                >
+                  打开
+                </Button>
+              </li>
+            )}
+          </For>
+        </ul>
+      </Show>
     </section>
   );
 }

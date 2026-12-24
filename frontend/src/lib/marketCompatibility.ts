@@ -7,5 +7,5 @@ export function supportsInstance(
 ): boolean {
   if (!version.minecraftVersions.includes(instance.minecraftVersion)) return false;
   const loaders = version.loaders ?? (version.loader ? [version.loader] : []);
-  return type !== "mod" || loaders.includes(instance.loader);
+  return (type !== "mod" && type !== "modpack") || loaders.includes(instance.loader);
 }

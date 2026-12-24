@@ -1,5 +1,5 @@
 /** Uniform content taxonomy across all market providers. */
-export const MARKET_CONTENT_TYPES = ["mod", "modpack", "resourcepack", "shader"] as const;
+export const MARKET_CONTENT_TYPES = ["mod", "modpack", "resourcepack", "shader", "datapack", "world"] as const;
 
 export type MarketContentType = (typeof MARKET_CONTENT_TYPES)[number];
 
@@ -18,4 +18,6 @@ export interface MarketItemSummary {
   iconUrl: string | null;
   website: string | null;
   downloads: number;
+  /** Provider tags/categories used to derive shader compatibility badges. */
+  categories?: string[];
 }

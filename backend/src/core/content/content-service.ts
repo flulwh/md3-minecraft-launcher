@@ -8,6 +8,8 @@ import { Database } from "../../infrastructure/database/database.js";
 import { EventBus, Events } from "../../websocket/events.js";
 import { InstanceService } from "../../services/instance-service.js";
 import { DownloadError, ValidationError } from "../../errors/index.js";
+import { ExtractBudget } from "../../utils/zip-safety.js";
+import { resolveInside } from "../../utils/paths.js";
 import { DownloadManager } from "../download/download-manager.js";
 import { MarketService } from "../market/market-service.js";
 import type {
@@ -53,6 +55,15 @@ export const MARKET_TYPE_TO_KIND: Partial<Record<MarketContentType, ContentKind>
 /** Market types that can be installed as a single drop-in file into an instance. */
 export const MARKET_INSTALLABLE_TYPES: readonly MarketContentType[] = Object.keys(MARKET_TYPE_TO_KIND) as MarketContentType[];
 
+/** Types that install through a dedicated world/datapack path instead of a content folder. */
+export const MARKET_WORLD_TYPES: readonly MarketContentType[] = ["datapack", "world"];
+
+/** Everything except modpacks can be installed into an existing instance. */
+export const MARKET_DIRECT_INSTALL_TYPES: readonly MarketContentType[] = [
+  ...MARKET_INSTALLABLE_TYPES,
+  ...MARKET_WORLD_TYPES,
+];
+
 const MARKET_KIND_EXTENSIONS: Partial<Record<ContentKind, string>> = {
   mod: "jar",
   resourcepack: "zip",
@@ -64,10 +75,19 @@ export interface MarketInstallResult {
   projectId: string;
   projectName: string;
   type: MarketContentType;
-  kind: ContentKind;
+  kind: ContentKind | "datapack" | "world";
   fileName: string;
   versionName: string;
   installed: string[];
+}
+
+/** A world save that can receive a data pack. */
+export interface WorldEntry {
+  name: string;
+  sizeBytes: number;
+  lastModified: string;
+  /** Number of .zip data packs currently in <world>/datapacks. */
+  datapackCount: number;
 }
 
 export interface MarketInstalledEntry {
@@ -235,26 +255,42 @@ export class ContentManager {
     provider: MarketProviderId,
     projectId: string,
     versionId: string,
+    opts: { worldName?: string } = {},
   ): Promise<MarketInstallResult> {
-    return this.withMarketLock(instanceId, () => this.installMarketUnlocked(instanceId, provider, projectId, versionId));
+    return this.withMarketLock(instanceId, () => this.installMarketUnlocked(instanceId, provider, projectId, versionId, opts));
   }
 
   private async installMarketUnlocked(
     instanceId: string, provider: MarketProviderId, projectId: string, versionId: string,
+    opts: { worldName?: string },
   ): Promise<MarketInstallResult> {
-    await this.instances.require(instanceId);
+    const instance = await this.instances.require(instanceId);
     const project = await this.market.project(provider, projectId);
-    const kind = MARKET_TYPE_TO_KIND[project.type];
-    if (!kind) {
-      throw new ValidationError(
-        `Market type '${project.type}' can't be dropped into an instance; only ${MARKET_INSTALLABLE_TYPES.join("/")} are supported`,
-      );
+    if (project.type === "modpack") {
+      throw new ValidationError("Modpacks create a new instance; use the modpack install endpoint");
     }
     const versions = await this.market.versions(provider, projectId);
     const version = versions.find((v) => v.id === versionId);
     if (!version) throw new ValidationError(`Market version '${versionId}' not found`);
+    this.assertMarketCompatible(instance, project.type, version);
 
-    this.assertMarketCompatible(await this.instances.require(instanceId), project.type, version);
+    if (project.type === "datapack") {
+      const result = await this.installDatapack(instanceId, provider, project, version, opts.worldName);
+      this.publishChanged(instanceId, "datapack");
+      return result;
+    }
+    if (project.type === "world") {
+      const result = await this.installWorld(instanceId, provider, project, version);
+      this.publishChanged(instanceId, "world");
+      return result;
+    }
+
+    const kind = MARKET_TYPE_TO_KIND[project.type];
+    if (!kind) {
+      throw new ValidationError(
+        `Market type '${project.type}' can't be dropped into an instance; only ${MARKET_DIRECT_INSTALL_TYPES.join("/")} are supported`,
+      );
+    }
     const visited = new Map<string, string>();
     const result = await this.installVersionChain(instanceId, provider, projectId, versionId, visited);
     this.publishChanged(instanceId, result.kind);
@@ -392,6 +428,209 @@ export class ContentManager {
     }
   }
 
+  /** World saves in an instance that can receive a data pack. */
+  async listWorlds(instanceId: string): Promise<WorldEntry[]> {
+    await this.instances.require(instanceId);
+    const dir = this.savesDir(instanceId);
+    let entries: fs.Dirent[];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); }
+    catch { return []; }
+    const out: WorldEntry[] = [];
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+      const worldDir = path.join(dir, entry.name);
+      try {
+        const level = fs.statSync(path.join(worldDir, "level.dat"));
+        if (!level.isFile()) continue;
+        const packsDir = path.join(worldDir, "datapacks");
+        let datapackCount = 0;
+        try {
+          datapackCount = fs.readdirSync(packsDir, { withFileTypes: true })
+            .filter((pack) => !pack.name.startsWith(".") &&
+              (pack.isDirectory() || pack.name.toLowerCase().endsWith(".zip"))).length;
+        } catch { /* no data packs yet */ }
+        out.push({
+          name: entry.name,
+          sizeBytes: directorySize(worldDir),
+          lastModified: new Date(level.mtimeMs).toISOString(),
+          datapackCount,
+        });
+      } catch { /* not a world save */ }
+    }
+    return out.sort((a, b) => b.lastModified.localeCompare(a.lastModified));
+  }
+
+  private async installDatapack(
+    instanceId: string,
+    provider: MarketProviderId,
+    project: MarketItemSummary,
+    version: MarketVersion,
+    rawWorldName?: string,
+  ): Promise<MarketInstallResult> {
+    if (!rawWorldName) throw new ValidationError("请选择要安装数据包的世界存档");
+    const worldName = assertSafeWorldName(rawWorldName);
+    const worldDir = path.join(this.savesDir(instanceId), worldName);
+    if (!fs.existsSync(path.join(worldDir, "level.dat"))) {
+      throw new ValidationError(`World '${worldName}' does not exist in this instance`);
+    }
+    const packsDir = path.join(worldDir, "datapacks");
+    fs.mkdirSync(packsDir, { recursive: true });
+    const staging = await fs.promises.mkdtemp(path.join(packsDir, ".market-install-"));
+    let destination: string | null = null;
+    try {
+      const fileName = await this.downloadArchive(instanceId, version, staging, ".zip");
+      const target = path.join(packsDir, fileName);
+      if (fs.existsSync(target)) throw new ValidationError(`Already installed '${fileName}' in this world`);
+      destination = target;
+      await fs.promises.rename(path.join(staging, fileName), target);
+      await this.db.client.$transaction(async (tx: MarketDbClient) => {
+        const versionRow = await this.upsertMarketRecords(provider, project, version, `${worldName}/datapacks/${fileName}`, tx);
+        await tx.installedContent.create({
+          data: {
+            instanceId,
+            marketItemId: versionRow.itemId,
+            versionId: versionRow.id,
+            type: "datapack",
+            fileName: `${worldName}/datapacks/${fileName}`,
+            enabled: true,
+          },
+        });
+      });
+      return {
+        instanceId, projectId: project.id, projectName: project.name, type: project.type,
+        kind: "datapack", fileName: `${worldName}/datapacks/${fileName}`,
+        versionName: version.versionName, installed: [fileName],
+      };
+    } catch (err) {
+      if (destination) await fs.promises.rm(destination, { force: true }).catch(() => undefined);
+      throw err;
+    } finally {
+      await fs.promises.rm(staging, { recursive: true, force: true });
+    }
+  }
+
+  private async installWorld(
+    instanceId: string,
+    provider: MarketProviderId,
+    project: MarketItemSummary,
+    version: MarketVersion,
+  ): Promise<MarketInstallResult> {
+    const savesDir = this.savesDir(instanceId);
+    fs.mkdirSync(savesDir, { recursive: true });
+    const stagingRoot = await fs.promises.mkdtemp(path.join(savesDir, ".market-world-"));
+    let destination: string | null = null;
+    try {
+      const archive = await this.downloadArchive(instanceId, version, stagingRoot, ".zip");
+      const extractRoot = path.join(stagingRoot, "extract");
+      fs.mkdirSync(extractRoot, { recursive: true });
+      const root = await this.extractWorld(path.join(stagingRoot, archive), extractRoot);
+      const saveName = uniqueWorldName(savesDir, sanitizeWorldName(project.name));
+      destination = path.join(savesDir, saveName);
+      await fs.promises.rename(root, destination);
+      await this.db.client.$transaction(async (tx: MarketDbClient) => {
+        const versionRow = await this.upsertMarketRecords(provider, project, version, saveName, tx);
+        await tx.installedContent.create({
+          data: {
+            instanceId,
+            marketItemId: versionRow.itemId,
+            versionId: versionRow.id,
+            type: "world",
+            fileName: saveName,
+            enabled: true,
+          },
+        });
+      });
+      return {
+        instanceId, projectId: project.id, projectName: project.name, type: project.type,
+        kind: "world", fileName: saveName, versionName: version.versionName, installed: [saveName],
+      };
+    } catch (err) {
+      if (destination) await fs.promises.rm(destination, { recursive: true, force: true }).catch(() => undefined);
+      throw err;
+    } finally {
+      await fs.promises.rm(stagingRoot, { recursive: true, force: true }).catch(() => undefined);
+    }
+  }
+
+  /**
+   * Extracts a world archive and returns the directory that actually contains
+   * `level.dat`. Some packs wrap the save in one extra top-level folder; only a
+   * single unambiguous wrapper is stripped.
+   */
+  private async extractWorld(archivePath: string, extractRoot: string): Promise<string> {
+    const AdmZip = (await import("adm-zip")).default;
+    const zip = new AdmZip(archivePath);
+    const entries = zip.getEntries() as unknown as Array<{ entryName: string; isDirectory: boolean; header: { size: number }; getData(): Buffer }>;
+    const normalized = entries.map((entry) => ({ entry, rel: entry.entryName.replace(/\\/g, "/").replace(/^(\.\/)+/, "") }));
+    const hasRootLevel = normalized.some(({ rel }) => rel.toLowerCase() === "level.dat");
+    let prefix = "";
+    if (!hasRootLevel) {
+      const firstDirs = new Set(normalized.map(({ rel }) => rel.split("/")[0]).filter(Boolean));
+      const candidate = firstDirs.size === 1 ? [...firstDirs][0]! : null;
+      if (candidate && normalized.some(({ rel }) => rel.toLowerCase() === `${candidate.toLowerCase()}/level.dat`)) {
+        prefix = `${candidate}/`;
+      } else {
+        throw new ValidationError("World archive does not contain level.dat at its root");
+      }
+    }
+    const budget = new ExtractBudget();
+    let root: string | null = null;
+    for (const { entry, rel } of normalized) {
+      if (!rel || (prefix && !rel.startsWith(prefix))) continue;
+      const relative = prefix ? rel.slice(prefix.length) : rel;
+      if (!relative) continue;
+      const safe = resolveInside(extractRoot, relative);
+      budget.reserve(entry);
+      if (entry.isDirectory) {
+        fs.mkdirSync(safe, { recursive: true });
+        continue;
+      }
+      fs.mkdirSync(path.dirname(safe), { recursive: true });
+      const data = entry.getData();
+      budget.commit(entry, data.length);
+      fs.writeFileSync(safe, data);
+      if (relative.toLowerCase() === "level.dat") root = extractRoot;
+    }
+    if (!root) throw new ValidationError("World archive is empty or invalid");
+    return root;
+  }
+
+  private savesDir(instanceId: string): string {
+    return path.join(this.instances.gameDirectory(instanceId), "saves");
+  }
+
+  private async downloadArchive(
+    instanceId: string,
+    version: MarketVersion,
+    destinationDir: string,
+    expectedExt: string,
+  ): Promise<string> {
+    const expectedName = path.basename(version.fileName.trim() || "download");
+    if (expectedName.length > 255 || expectedName.startsWith(".") || expectedName.includes("/") || expectedName.includes("\\")) {
+      throw new ValidationError(`Invalid market file name: ${expectedName}`);
+    }
+    if (!expectedName.toLowerCase().endsWith(expectedExt)) {
+      throw new ValidationError(`Market version file '${expectedName}' must be a ${expectedExt} archive`);
+    }
+    fs.mkdirSync(destinationDir, { recursive: true });
+    const dest = path.join(destinationDir, expectedName);
+    if (fs.existsSync(dest)) throw new ValidationError(`Already downloaded '${expectedName}'`);
+    const { outcome } = this.downloads.enqueue({
+      urls: [version.fileUrl],
+      dest,
+      ...(version.hash ? { checksum: { algorithm: version.hash.algorithm, value: version.hash.value } } : {}),
+      ...(version.fileSize > 0 ? { size: version.fileSize } : {}),
+      kind: "other",
+      provider: version.provider,
+      context: { instanceId, market: true },
+    });
+    const result = await outcome;
+    if (result.status !== "completed") {
+      throw new DownloadError(`Failed to download '${expectedName}': ${result.snapshot.error ?? "unknown error"}`);
+    }
+    return expectedName;
+  }
+
   /** Removes the installed file (all installed versions) for a market project from an instance. */
   async uninstallMarket(instanceId: string, provider: MarketProviderId, projectId: string): Promise<string[]> {
     return this.withMarketLock(instanceId, () => this.uninstallMarketUnlocked(instanceId, provider, projectId));
@@ -408,8 +647,22 @@ export class ContentManager {
     });
     const removed: string[] = [];
     for (const row of rows) {
-      const kind = MARKET_TYPE_TO_KIND[row.type as MarketContentType];
-      if (kind) {
+      if (row.type === "datapack") {
+        const segments = row.fileName.replace(/\\/g, "/").split("/");
+        if (segments.length === 3 && segments[1] === "datapacks") {
+          const world = assertSafeWorldName(segments[0]!);
+          const file = assertSafeFileName(segments[2]!);
+          await fs.promises.rm(path.join(this.savesDir(instanceId), world, "datapacks", file), { force: true });
+          removed.push(row.fileName);
+        }
+      } else if (row.type === "world") {
+        // A save is player-generated data: uninstalling the market entry must
+        // never delete hours of progress. Drop only the tracking row and keep
+        // the world in `saves/` (it remains visible in the instance 世界 tab).
+        assertSafeWorldName(row.fileName);
+      } else {
+        const kind = MARKET_TYPE_TO_KIND[row.type as MarketContentType];
+        if (kind) {
         const dir = this.contentDir(instanceId, kind);
         const ext = MARKET_KIND_EXTENSIONS[kind];
         const variants = ext
@@ -421,11 +674,15 @@ export class ContentManager {
         if (ENABLE_SOURCE[kind] === "override") {
           await this.db.client.contentOverride.deleteMany({ where: { instanceId, kind, fileName: row.fileName, worldName: "" } });
         }
-        removed.push(row.fileName);
+          removed.push(row.fileName);
+        }
       }
       await this.db.client.installedContent.delete({ where: { id: row.id } });
     }
-    if (removed.length > 0) this.publishChanged(instanceId, (MARKET_TYPE_TO_KIND[rows[0]!.type as MarketContentType] ?? "mod"));
+    if (removed.length > 0) {
+      const firstType = rows[0]!.type as MarketContentType;
+      this.publishChanged(instanceId, MARKET_TYPE_TO_KIND[firstType] ?? (firstType === "world" ? "world" : "datapack"));
+    }
     return removed;
   }
 
@@ -438,11 +695,28 @@ export class ContentManager {
     });
     const out: MarketInstalledEntry[] = [];
     for (const r of rows) {
-      const kind = MARKET_TYPE_TO_KIND[r.type as MarketContentType];
-      if (!kind) continue;
-      const entries = await this.list(instanceId, kind);
-      const file = entries.find((entry) => entry.fileName === r.fileName);
-      if (!file) continue;
+      let enabled = true;
+      if (r.type === "datapack") {
+        const segments = r.fileName.replace(/\\/g, "/").split("/");
+        if (segments.length !== 3 || segments[1] !== "datapacks") continue;
+        try {
+          const world = assertSafeWorldName(segments[0]!);
+          const file = assertSafeFileName(segments[2]!);
+          if (!fs.existsSync(path.join(this.savesDir(instanceId), world, "datapacks", file))) continue;
+        } catch { continue; }
+      } else if (r.type === "world") {
+        try {
+          const saveName = assertSafeWorldName(r.fileName);
+          if (!fs.existsSync(path.join(this.savesDir(instanceId), saveName, "level.dat"))) continue;
+        } catch { continue; }
+      } else {
+        const kind = MARKET_TYPE_TO_KIND[r.type as MarketContentType];
+        if (!kind) continue;
+        const entries = await this.list(instanceId, kind);
+        const file = entries.find((entry) => entry.fileName === r.fileName);
+        if (!file) continue;
+        enabled = file.enabled;
+      }
       const marketVersion = await this.db.client.marketVersion.findUnique({ where: { id: r.versionId } });
       out.push({
         projectId: r.marketItem.externalId,
@@ -452,7 +726,7 @@ export class ContentManager {
         versionName: marketVersion?.versionName ?? "?",
         fileUrl: marketVersion?.fileUrl ?? "",
         fileName: r.fileName,
-        enabled: file.enabled,
+        enabled,
         installedAt: r.installedAt.toISOString(),
       });
     }
@@ -621,10 +895,10 @@ export class ContentManager {
     } catch {
       return [];
     }
-    const overrides = await this.db.client.contentOverride.findMany({
+    const overrides: Array<{ fileName: string; enabled: boolean }> = await this.db.client.contentOverride.findMany({
       where: { instanceId, kind, worldName: "" },
     });
-    const enabledMap = new Map(overrides.map((o) => [o.fileName, o.enabled]));
+    const enabledMap = new Map<string, boolean>(overrides.map((o) => [o.fileName, o.enabled]));
 
     const out: ContentEntry[] = [];
     for (const e of entries) {
@@ -705,9 +979,50 @@ export class ContentManager {
     }
   }
 
-  private publishChanged(instanceId: string, kind: ContentKind): void {
+  private publishChanged(instanceId: string, kind: ContentKind | "datapack" | "world"): void {
     this.bus.publish(Events.CONTENT_CHANGED, { kind }, instanceId);
   }
+}
+
+function directorySize(dir: string, depth = 0): number {
+  if (depth > 16) return 0;
+  let total = 0;
+  let entries: fs.Dirent[];
+  try { entries = fs.readdirSync(dir, { withFileTypes: true }); }
+  catch { return 0; }
+  for (const entry of entries) {
+    if (entry.isSymbolicLink()) continue;
+    const target = path.join(dir, entry.name);
+    if (entry.isDirectory()) total += directorySize(target, depth + 1);
+    else {
+      try { total += fs.statSync(target).size; } catch { /* ignore */ }
+    }
+  }
+  return total;
+}
+
+function sanitizeWorldName(raw: string): string {
+  const cleaned = raw
+    .replace(/[<>:"/\\|?*\x00-\x1f]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[. ]+$/g, "")
+    .slice(0, 80);
+  return cleaned || "Market World";
+}
+
+function uniqueWorldName(savesDir: string, base: string): string {
+  let name = base;
+  for (let i = 2; fs.existsSync(path.join(savesDir, name)); i += 1) name = `${base} (${i})`;
+  return name;
+}
+
+function assertSafeWorldName(name: string): string {
+  if (!name || name.length > 200 || name === "." || name === ".." ||
+      name.includes("/") || name.includes("\\") || name.startsWith(".")) {
+    throw new ValidationError("Invalid world name");
+  }
+  return name;
 }
 
 /**

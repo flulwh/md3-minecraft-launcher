@@ -29,7 +29,7 @@
 - **纯前端 / 本地持久化**：`flu-workspace-v1` 保存集合、备注、收藏、最近搜索、JVM 预设与外观；`flu-notifications-v1` 保存通知历史。
 - **复用既有 API**：批量修改实例、启停游戏、切换 Mod 启用状态、读取历史会话、下载控制等只调用仓库已有的 `instancesApi` / `launchApi` / `downloadsApi` / 内容 API，没有修改后端 schema 或公开协议。
 - **工具结果**：崩溃分析、脱敏、UUID、地址解析、内存估算、清单/报告生成都在浏览器本地完成；生成内容可复制或下载。
-- **不宣称**：没有真实 Java/游戏进程时的「崩溃强杀」、mclo.gs 上传、CurseForge 浏览、世界/截图管理、Java 自动下载等功能。
+- **不宣称**：没有真实 Java/游戏进程时的「崩溃强杀」、mclo.gs 上传、截图管理、Java 自动下载等功能。市场相关的 CurseForge 浏览与世界/数据包能力已在 `MARKET_UPDATE.md` 单独实现。
 
 ## 3. 功能清单（86 项）
 
@@ -150,9 +150,9 @@
 
 以下来自竞品调研，但没有用前端假按钮填充：
 
-- CurseForge / FTB / ATLauncher / Technic 多来源内容浏览与整合包导入；
+- ~~CurseForge 多来源内容浏览~~（2026-12-24 已落地，见 `MARKET_UPDATE.md`）；FTB / ATLauncher / Technic 整合包导入；
 - mclo.gs 日志上传与分享链接；
-- 世界、截图、资源包文件的专用管理器；
+- 截图、资源包文件的专用管理器；（世界/数据包的市场与实例面板已在 `MARKET_UPDATE.md` 落地）
 - Java 运行时自动下载与校验；
 - 硬链接/去重共享 assets；
 - 真实进程崩溃强杀（当前只有既有 stop API）；

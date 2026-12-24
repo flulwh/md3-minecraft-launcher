@@ -48,7 +48,7 @@ describe("launcher interface", () => {
 
   it("provides native links for market items", () => {
     renderRouted(() => <MarketItemCard item={{ id: "project", name: "示例 Mod", description: null, author: null, iconUrl: null, downloads: 3, type: "mod", provider: "modrinth", slug: null, website: null }} />);
-    expect(screen.getByRole("link", { name: /示例 Mod/ }).getAttribute("href")).toBe("/marketplace/item/project");
+    expect(screen.getByRole("link", { name: /示例 Mod/ }).getAttribute("href")).toBe("/marketplace/item/project?from=mod");
   });
 
   it("keeps command search keyboard accessible when there are no results", async () => {

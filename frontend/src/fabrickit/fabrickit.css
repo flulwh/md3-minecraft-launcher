@@ -335,6 +335,8 @@ a { color: inherit; }
 .fk-full { width: 100%; }
 .fk-field.fk-full > .input, .fk-field.fk-full > .fk-input-wrap, .fk-field.fk-full > textarea { width: 100%; }
 .fk-field { gap: 7px; }
+/* Inputs should fill their field; native <input> is only ~20 characters wide. */
+.fk-field > input.fk-input { width: 100%; min-width: 0; box-sizing: border-box; }
 .fk-field .field__label { display: flex; align-items: center; gap: 4px; font-size: 11.5px; font-weight: 600; letter-spacing: .02em; color: var(--fabric-text-mid); }
 .fk-required { color: var(--fabric-danger); }
 .field__hint { line-height: 1.5; }
@@ -347,7 +349,7 @@ a { color: inherit; }
 .fk-input__icon svg { width: 16px; height: 16px; }
 .fk-input__trailing { display: inline-flex; align-items: center; flex: none; color: var(--fabric-text-dim); }
 .fk-input--invalid { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--fabric-danger) 62%, transparent); }
-.fk-textarea { height: 104px; line-height: 1.65; }
+.fk-textarea { width: 100%; min-width: 0; height: 104px; line-height: 1.65; resize: vertical; box-sizing: border-box; }
 
 .fk-search {
   display: flex; align-items: center; gap: 9px; height: 42px; padding: 0 12px;
@@ -387,6 +389,8 @@ a { color: inherit; }
 .fk-select__icon { display: inline-flex; color: var(--fabric-text-dim); }
 .fk-select__chevron { flex: none; color: var(--fabric-text-dim); transition: transform 220ms var(--fabric-ease-out); }
 .fk-select__trigger.is-open .fk-select__chevron { transform: rotate(180deg); color: var(--fabric-text); }
+.fk-tip:has([aria-expanded="true"]) .fk-tip__bubble,
+.fk-tip:has([aria-expanded="true"]) .fk-tip__bubble::after { opacity: 0; visibility: hidden; }
 .fk-select__panel {
   position: fixed; z-index: 1550; max-height: 320px; overflow: auto; padding: 6px;
   border-radius: 14px; background: var(--fabric-panel);
@@ -501,6 +505,11 @@ a { color: inherit; }
 .fk-tabs--pill .fk-tabs__tab { height: 30px; border-radius: 9px; }
 .fk-tabs--pill .fk-tabs__tab[aria-selected="true"] { background: var(--fabric-card); box-shadow: inset 0 0 0 1px var(--fabric-line-hi), 0 1px 3px rgb(0 0 0 / .1); }
 .fk-tabs--pill .fk-tabs__tab[aria-selected="true"]::after { display: none; }
+@media (max-width: 760px) {
+  .fk-tabs { flex-wrap: wrap; gap: 8px; }
+  .fk-tabs__list { flex-wrap: wrap; overflow: visible; row-gap: 0; }
+  .fk-tabs__actions { width: 100%; margin-left: 0; }
+}
 
 /* ---------- Modal --------------------------------------------------------- */
 .fk-modal-layer { position: fixed; inset: 0; z-index: 1500; display: grid; place-items: center; padding: 24px; }

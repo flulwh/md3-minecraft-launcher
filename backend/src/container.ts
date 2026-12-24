@@ -33,6 +33,7 @@ import { ImportManager } from "./instance/ImportManager.js";
 import { ContentManager } from "./core/content/content-service.js";
 import { AutoDependencyService } from "./core/content/auto-dependency.js";
 import { MarketService } from "./core/market/market-service.js";
+import { ModpackInstaller } from "./core/market/modpack-installer.js";
 import { WebSocketManager } from "./websocket/manager.js";
 import { LogBuffer, rootLogBuffer } from "./core/log/log-buffer.js";
 import { HealthChecker } from "./instance/HealthChecker.js";
@@ -81,6 +82,7 @@ export class AppContainer {
   readonly health: HealthChecker;
   readonly content: ContentManager;
   readonly market: MarketService;
+  readonly modpacks: ModpackInstaller;
   readonly autoDeps: AutoDependencyService;
 
   constructor(config: AppConfig) {
@@ -217,6 +219,7 @@ export class AppContainer {
       this.instances,
       this.bus,
       this.logger.child({ module: "imports" }),
+      this.downloadManager,
     );
 
     // --- instance health / deletion summary (read-only reporting)
@@ -261,6 +264,14 @@ export class AppContainer {
       this.downloadManager,
       this.bus,
       this.logger.child({ module: "installation" }),
+    );
+    this.modpacks = new ModpackInstaller(
+      config,
+      this.market,
+      this.downloadManager,
+      this.imports,
+      this.installs,
+      this.logger.child({ module: "modpacks" }),
     );
 
     // Wire runtime guards so InstanceService.delete() can refuse to wipe a

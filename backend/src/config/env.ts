@@ -18,6 +18,8 @@ const EnvSchema = z.object({
   LAUNCHER_API_TOKEN: z.string().optional(),
   /** Optional override for the token file path (absolute or relative to the backend root). */
   LAUNCHER_API_TOKEN_FILE: z.string().optional(),
+  /** CurseForge official API key; absent keeps the CurseForge source disabled. */
+  CURSEFORGE_API_KEY: z.string().optional(),
   /** Yggdrasil (authlib-injector) auth server base URL, e.g. LittleSkin. */
   YGG_BASE_URL: z.string().default("https://littleskin.cn/api/yggdrasil"),
   DATA_DIR: z.string().default("./data"),

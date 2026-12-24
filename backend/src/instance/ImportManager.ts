@@ -9,9 +9,14 @@ import { InstanceService, InstanceDto, instanceCreateSchema } from "../services/
 import { ValidationError, AppError } from "../errors/index.js";
 import { resolveInside } from "../utils/paths.js";
 import { ExtractBudget } from "../utils/zip-safety.js";
+import { DownloadManager } from "../core/download/download-manager.js";
 
 export interface ImportOptions {
   name?: string;
+  /** Delete the partially created instance when a market install fails. */
+  cleanupOnFailure?: boolean;
+  /** Source label for download events (modrinth / curseforge / mrpack). */
+  provider?: string;
 }
 
 export interface ImportResult {
@@ -31,12 +36,22 @@ interface Md3Manifest {
   loaderVersion?: string | null;
 }
 
+const mrpackFileSchema = z.object({
+  path: z.string().min(1),
+  hashes: z.record(z.string()).optional(),
+  env: z.object({ client: z.enum(["required", "optional", "unsupported"]).optional(), server: z.string().optional() }).optional(),
+  downloads: z.array(z.string().url()).optional(),
+  fileSize: z.number().int().nonnegative().optional(),
+});
+
 const mrpackSchema = z.object({
   formatVersion: z.literal(1),
   game: z.literal("minecraft"),
   name: z.string().optional(),
+  versionId: z.string().optional(),
+  summary: z.string().optional(),
   dependencies: z.record(z.string().min(1)),
-  files: z.array(z.object({ env: z.object({ client: z.enum(["required", "optional", "unsupported"]).optional() }).optional() })),
+  files: z.array(mrpackFileSchema),
 });
 
 /**
@@ -45,8 +60,8 @@ const mrpackSchema = z.object({
  *
  * Instance exports do not include the shared game cache: all imports require
  * an installation/verification step before the instance can be marked ready.
- * mrpack support is limited to overrides-only packs until referenced files can
- * be downloaded safely and tracked as part of the import transaction.
+ * mrpack files are downloaded with size/hash verification and written inside
+ * the instance sandbox; client-unsupported entries are skipped.
  */
 export class ImportManager {
   constructor(
@@ -54,6 +69,7 @@ export class ImportManager {
     private readonly instances: InstanceService,
     private readonly bus: EventBus,
     private readonly logger: Logger,
+    private readonly downloads?: DownloadManager,
   ) {}
 
   async importFrom(
@@ -159,11 +175,6 @@ export class ImportManager {
       throw new ValidationError("mrpack 索引不符合 Minecraft 整合包格式，或缺少 Minecraft 版本");
     }
     const index = parsed.data;
-    // Do not silently discard referenced mods/resources: the current import path
-    // only handles archived overrides, not external downloads.
-    if (index.files.some((file) => !file || typeof file !== "object" || file.env?.client !== "unsupported")) {
-      throw new ValidationError("此整合包含有需要下载的客户端文件；当前版本尚不支持完整导入此类 mrpack");
-    }
     const loaderKeys: Record<string, string> = {
       "fabric-loader": "fabric", "quilt-loader": "quilt", forge: "forge", neoforge: "neoforge",
     };
@@ -191,6 +202,24 @@ export class ImportManager {
       return { entry, rel, priority: prefix === "overrides/" ? 0 : 1 };
     }).filter((entry): entry is { entry: AdmZip.IZipEntry; rel: string; priority: number } => entry !== null)
       .sort((a, b) => a.priority - b.priority);
+    // Resolve every client file destination before creating an instance so a
+    // traversal path can never leave a half-imported pack behind.
+    const clientFiles = index.files
+      .filter((file) => file.env?.client !== "unsupported")
+      .map((file) => {
+        const dest = resolveInside(path.resolve(this.config.instancesDir, "__mrpack_validation__"), file.path);
+        if (dest === path.resolve(this.config.instancesDir, "__mrpack_validation__")) {
+          throw new ValidationError("整合包包含无效文件路径");
+        }
+        if (!file.downloads || file.downloads.length === 0) {
+          throw new ValidationError(`整合包文件缺少下载地址：${file.path}`);
+        }
+        return { ...file, downloads: file.downloads };
+      });
+    if (clientFiles.length > 0 && !this.downloads) {
+      throw new ValidationError("此整合包需要下载客户端文件，但下载服务不可用");
+    }
+
     const matched = await this.createFor(name, index.dependencies.minecraft!, loader, loaderVersion);
     const gameRoot = this.instances.gameDirectory(matched.id);
     let fileCount = 0;
@@ -205,8 +234,37 @@ export class ImportManager {
         fs.mkdirSync(path.dirname(safe), { recursive: true });
         fs.writeFileSync(safe, this.readEntryData(entry, budget));
       }
+      for (const file of clientFiles) {
+        const dest = resolveInside(gameRoot, file.path);
+        if (fs.existsSync(dest)) throw new ValidationError(`整合包文件冲突：${file.path}`);
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        const hash = file.hashes?.sha512
+          ? { algorithm: "sha512" as const, value: file.hashes.sha512 }
+          : file.hashes?.sha1
+            ? { algorithm: "sha1" as const, value: file.hashes.sha1 }
+            : null;
+        const { outcome } = this.downloads!.enqueue({
+          urls: file.downloads,
+          dest,
+          ...(hash ? { checksum: hash } : {}),
+          ...(file.fileSize && file.fileSize > 0 ? { size: file.fileSize } : {}),
+          kind: "other",
+          provider: opts.provider ?? "mrpack",
+          context: { instanceId: matched.id, mrpack: true },
+        });
+        const result = await outcome;
+        if (result.status !== "completed") {
+          throw new ValidationError(`整合包文件下载失败：${file.path} (${result.snapshot.error ?? "unknown error"})`);
+        }
+        fileCount += 1;
+      }
     } catch (err) {
       await this.markImportFailure(matched.id, err);
+      if (opts.cleanupOnFailure) {
+        await this.instances.delete(matched.id).catch((deleteErr: unknown) => {
+          this.logger.error({ err: deleteErr, instanceId: matched.id }, "failed to clean up failed modpack import");
+        });
+      }
       throw err;
     }
 

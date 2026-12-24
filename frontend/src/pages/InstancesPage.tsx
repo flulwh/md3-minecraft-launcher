@@ -46,7 +46,7 @@ export function InstancesPage() {
   const [tagFilter, setTagFilter] = createSignal<string>("");
   const [createOpen, setCreateOpen] = createSignal(false);
   const [importOpen, setImportOpen] = createSignal(false);
-  const [searchParams, setSearchParams] = useSearchParams<{ collection?: string; new?: string }>();
+  const [searchParams, setSearchParams] = useSearchParams<{ collection?: string; new?: string; import?: string }>();
   const collections = workspaceStore((state) => state.collections);
   const [selectMode, setSelectMode] = createSignal(false);
   const [selectedIds, setSelectedIds] = createSignal<string[]>([]);
@@ -62,7 +62,13 @@ export function InstancesPage() {
   createEffect(() => {
     if (searchParams.new !== "1") return;
     setCreateOpen(true);
-    setSearchParams({ collection: searchParams.collection }, { replace: true });
+    setSearchParams({ collection: searchParams.collection, new: undefined, import: undefined }, { replace: true });
+  });
+
+  createEffect(() => {
+    if (searchParams.import !== "1") return;
+    setImportOpen(true);
+    setSearchParams({ collection: searchParams.collection, new: undefined, import: undefined }, { replace: true });
   });
 
   createEffect(() => {
