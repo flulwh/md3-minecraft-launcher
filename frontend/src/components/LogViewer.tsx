@@ -5,14 +5,24 @@ import { logStore } from "../stores/logStore";
 import { gameLogsApi } from "../api/launcherApi";
 import { useInstance } from "../hooks/queries";
 import { toast } from "../stores/toastStore";
-import { Badge, Button, Switch } from "../fabrickit";
+import { Badge, Button, Select, Switch, TextInput } from "../fabrickit";
 
 function levelClass(level: string): string {
+  const key = levelKey(level);
+  return key === "info" ? "" : `is-${key}`;
+}
+
+function levelKey(level: string): "error" | "warn" | "debug" | "info" {
   const normalized = level.toUpperCase();
-  if (normalized.includes("ERROR") || normalized.includes("FATAL")) return "is-error";
-  if (normalized.includes("WARN")) return "is-warn";
-  if (normalized.includes("DEBUG") || normalized.includes("TRACE")) return "is-debug";
-  return "";
+  if (normalized.includes("ERROR") || normalized.includes("FATAL")) return "error";
+  if (normalized.includes("WARN")) return "warn";
+  if (normalized.includes("DEBUG") || normalized.includes("TRACE")) return "debug";
+  return "info";
+}
+
+function levelOf(message: string): string {
+  const match = message.match(/\b(ERROR|FATAL|WARN|WARNING|DEBUG|TRACE|INFO)\b/i);
+  return match?.[1]?.toUpperCase() ?? "INFO";
 }
 
 export function LogViewer(props: { instanceId: string }) {
@@ -21,6 +31,8 @@ export function LogViewer(props: { instanceId: string }) {
   let scrollRef: HTMLDivElement | undefined;
   const [autoScroll, setAutoScroll] = createSignal(true);
   const [fileLog, setFileLog] = createSignal<{ name: string; text: string } | null>(null);
+  const [filter, setFilter] = createSignal("");
+  const [level, setLevel] = createSignal("all");
 
   createEffect(() => {
     void lines();
@@ -49,9 +61,17 @@ export function LogViewer(props: { instanceId: string }) {
     }
   };
 
-  const shown = (): string[] => {
-    if (fileLog()) return fileLog()!.text.split(/\r?\n/).filter((l) => l.length > 0);
-    return (lines() ?? []).map((line: LogLine) => line.message);
+  const allLines = (): Array<{ level: string; message: string }> => {
+    if (fileLog()) return fileLog()!.text.split(/\r?\n/).filter((l) => l.length > 0).map((message) => ({ level: levelOf(message), message }));
+    return lines() ?? [];
+  };
+  const shown = (): Array<{ level: string; message: string }> => {
+    const q = filter().trim().toLowerCase();
+    const wanted = level();
+    return allLines().filter((line) => {
+      if (wanted !== "all" && levelKey(levelOf(line.message)) !== wanted) return false;
+      return !q || line.message.toLowerCase().includes(q);
+    });
   };
 
   return (
@@ -78,23 +98,40 @@ export function LogViewer(props: { instanceId: string }) {
         </div>
       </header>
 
+      <div class="log-toolbar">
+        <TextInput
+          value={filter()}
+          onInput={(e) => setFilter(e.currentTarget.value)}
+          placeholder="搜索日志内容…"
+          aria-label="搜索日志"
+          class="log-toolbar__search"
+        />
+        <Select
+          value={level()}
+          onChange={(value: string) => setLevel(value)}
+          ariaLabel="按级别筛选"
+          options={[{ value: "all", label: "全部级别" }, { value: "error", label: "错误 / 致命" }, { value: "warn", label: "警告" }, { value: "info", label: "信息" }, { value: "debug", label: "调试" }]}
+        />
+        <span class="log-toolbar__count">{shown().length} / {allLines().length} 行</span>
+      </div>
+
       <div class="log-console" ref={scrollRef} onScroll={onScroll} role="log" aria-label="游戏日志" tabIndex={0}>
         <Show
           when={shown().length > 0}
           fallback={
             <div class="log-console__empty">
               <AppIcon name="terminal" size={22} />
-              <span>暂无日志。启动游戏后，实时输出会显示在这里。</span>
+              <span>{allLines().length > 0 ? "没有匹配当前筛选条件的日志。" : "暂无日志。启动游戏后，实时输出会显示在这里。"}</span>
             </div>
           }
         >
           <For each={shown()}>
-            {(message, index) => {
-              const level = fileLog() ? "" : levelClass((lines() ?? [])[index()]?.level ?? "");
+            {(line) => {
+              const cls = levelClass(line.level);
               return (
-                <div class="log-line" data-level={level.replace("is-", "") || "info"}>
+                <div class="log-line" data-level={cls.replace("is-", "") || "info"}>
                   <span class="log-line__gutter" aria-hidden="true" />
-                  <span class="log-line__text">{message}</span>
+                  <span class="log-line__text">{line.message}</span>
                 </div>
               );
             }}

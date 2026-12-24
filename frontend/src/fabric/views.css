@@ -991,6 +991,9 @@ html[data-theme="dark"] {
 
 .log-panel { overflow: hidden; }
 .log-panel__head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 13px 16px; border-bottom: 1px solid var(--fabric-line); }
+.log-toolbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--fabric-line); }
+.log-toolbar__search { flex: 1; min-width: 180px; }
+.log-toolbar__count { font-size: 11px; color: var(--fabric-text-secondary, var(--fabric-text)); }
 .log-panel__title { flex: 1; min-width: 0; }
 .log-panel__title h2 { font-size: 13px; font-weight: 645; }
 .log-panel__title p { margin-top: 1px; font-size: 9.5px; color: var(--fabric-text-faint); }
