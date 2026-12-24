@@ -1,26 +1,25 @@
-import { Box } from "../ui";
-import { Card } from "../ui";
-import { Chip } from "../ui";
-import { IconButton } from "../ui";
-import { ListItemIcon } from "../ui";
-import { Menu } from "../ui";
-import { MenuItem } from "../ui";
-import { Typography } from "../ui";
-import { createSignal, For, Show } from "solid-js";
+import { For, Show, createSignal } from "solid-js";
 import { A, useNavigate } from "@solidjs/router";
 import type { InstanceDto } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
-import { ConfirmDialog } from "../design-system/ConfirmDialog";
 import { LoaderChip } from "../design-system/LoaderChip";
 import { AccountChip } from "./AccountChip";
 import { InstallStatusChip } from "./InstallStatusChip";
-import { useDeleteInstance, useDeleteSummary, useDuplicateInstance, useExportInstance, useUpdateInstance } from "../hooks/queries";
+import { InstanceCover } from "./InstanceCover";
+import {
+  useDeleteInstance,
+  useDeleteSummary,
+  useDuplicateInstance,
+  useExportInstance,
+  useUpdateInstance,
+} from "../hooks/queries";
 import { previewLaunch, startLaunch, stopSession } from "../lib/actions";
-import { fmtBytes, fmtRelative, loaderLabel } from "../lib/format";
+import { fmtBytes, fmtRelative } from "../lib/format";
 import { launchStore } from "../stores/launchStore";
 import { logStore } from "../stores/logStore";
 import { toast } from "../stores/toastStore";
 import { describeDeleteError } from "../lib/deleteErrors";
+import { Badge, Button, Confirm, IconButton, Menu, MenuItem, MenuSeparator } from "../fabrickit";
 
 export interface InstanceCardProps {
   instance: InstanceDto;
@@ -40,189 +39,130 @@ export function InstanceCard(props: InstanceCardProps) {
   const predelete = useDeleteSummary(() => (confirmDelete() ? props.instance.id : undefined));
   const phase = launchStore((s) => s.byInstance[props.instance.id]?.phase ?? "idle");
   const runningLike = () => ["running", "launching"].includes(phase());
+  const detailHref = () => `/instances/${props.instance.id}`;
 
   const openGameDir = (): void => {
     void window.launcher?.revealItem(props.instance.gameDir);
   };
 
+  const closeMenu = (): void => { setMenuAnchor(null); };
+
   return (
     <>
-      <Card
-        sx={{
-          p: 2,
-          borderRadius: 3,
-          display: "flex",
-          flexDirection: "column",
-          gap: 1.25,
-          transition: "border-color 200ms ease",
-          "&:hover": {
-            borderColor: "#a3bd9a",
-          },
-        }}
-      >
-        <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1 }}>
-          <Box sx={{ minWidth: 0, flex: 1 }}>
-            <Typography component={A} href={`/instances/${props.instance.id}`} variant="subtitle1" noWrap title={props.instance.name} sx={{ fontWeight: 600, display: "block", color: "text.primary", textDecoration: "none", "&:hover": { textDecoration: "underline" } }}>
-              {props.instance.name}
-            </Typography>
-            <Typography variant="caption" sx={{ color: "text.secondary" }} component="div">
-              Minecraft {props.instance.minecraftVersion}
-              {props.instance.loaderVersion ? ` · ${loaderLabel(props.instance.loader)} ${props.instance.loaderVersion}` : ""}
-            </Typography>
-          </Box>
-          <IconButton
-            aria-label={props.instance.favorite ? "取消收藏" : "收藏"}
-            onClick={(e: Event) => {
-              e.stopPropagation();
-              updateInstance.mutate({ favorite: !props.instance.favorite });
-            }}
-            size="small"
-            sx={{ flexShrink: 0, color: props.instance.favorite ? "warning.main" : "text.disabled" }}
-            onMouseDown={(e: Event) => e.stopPropagation()}
-          >
-            <AppIcon name="star" size={18} filled={props.instance.favorite} />
-          </IconButton>
-          <IconButton
-            aria-label={`实例「${props.instance.name}」的更多操作`}
-            onClick={(e: MouseEvent & { currentTarget: HTMLElement }) => {
-              e.stopPropagation();
-              setMenuAnchor(e.currentTarget);
-            }}
-            sx={{ flexShrink: 0 }}
-          >
-            <AppIcon name="more_vert" size={18} />
-          </IconButton>
-        </Box>
+      <article class="fk-card instance-card" data-running={runningLike() || undefined}>
+        <A class="instance-card__link" href={detailHref()} aria-label={`打开实例 ${props.instance.name}`} />
+        <header class="instance-card__head">
+          <InstanceCover name={props.instance.name} size="lg" />
+          <div class="instance-card__identity">
+            <h3 class="instance-card__name" title={props.instance.name}>{props.instance.name}</h3>
+            <p class="instance-card__sub">Minecraft {props.instance.minecraftVersion}</p>
+          </div>
+          <div class="instance-card__tools">
+            <IconButton
+              label={props.instance.favorite ? "取消收藏" : "收藏"}
+              size="sm"
+              class={props.instance.favorite ? "is-favorite" : undefined}
+              onClick={(event) => {
+                event.stopPropagation();
+                updateInstance.mutate({ favorite: !props.instance.favorite });
+              }}
+            >
+              <AppIcon name="star" size={17} filled={props.instance.favorite} />
+            </IconButton>
+            <IconButton
+              label={`实例「${props.instance.name}」的更多操作`}
+              size="sm"
+              aria-haspopup="menu"
+              onClick={(event) => {
+                event.stopPropagation();
+                setMenuAnchor(event.currentTarget);
+              }}
+            >
+              <AppIcon name="more_vert" size={17} />
+            </IconButton>
+          </div>
+        </header>
 
-        <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap" }}>
-          <LoaderChip loader={props.instance.loader} version={null} />
+        <div class="instance-card__badges">
+          <LoaderChip loader={props.instance.loader} version={props.instance.loaderVersion} />
           <AccountChip instanceId={props.instance.id} />
           <InstallStatusChip instanceId={props.instance.id} status={props.instance.status} />
-          <Show
-            when={runningLike()}
-            fallback={
-              <Show when={phase() === "crashed"}>
-                <Chip size="small" color="error" label="上次异常退出" />
-              </Show>
-            }
-          >
-            <Chip
-              size="small"
-              color="success"
-              icon={<AppIcon name="sports_esports" size={13} filled />}
-              label={phase() === "running" ? "运行中" : "启动中"}
-            />
+          <Show when={runningLike() || phase() === "crashed"}>
+            <Badge size="sm" tone={runningLike() ? "success" : "danger"} busy={phase() === "launching"}>
+              <AppIcon name={runningLike() ? "sports_esports" : "error"} size={11} filled={runningLike()} />
+              {phase() === "running" ? "运行中" : phase() === "launching" ? "启动中" : "上次异常退出"}
+            </Badge>
           </Show>
-        </Box>
+        </div>
 
         <Show when={props.instance.tags.length > 0}>
-          <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
+          <div class="instance-card__tags">
             <For each={props.instance.tags}>
-              {(t) => (
-                <Chip
-                  size="small"
-                  variant="outlined"
-                  icon={<AppIcon name="label" size={12} />}
-                  label={t}
-                  sx={{ height: 20, fontSize: 11, "& .MuiChip-icon": { fontSize: 12 } }}
-                />
+              {(tag) => (
+                <Badge size="sm" tone="outline">
+                  <AppIcon name="label" size={10} />
+                  {tag}
+                </Badge>
               )}
             </For>
-          </Box>
+          </div>
         </Show>
 
-        <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-          <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography variant="caption" sx={{ color: "text.secondary", display: "block" }} noWrap>
-              内存 {fmtBytes((props.instance.memoryMaxMb ?? 0) * 1024 * 1024)} · {fmtRelative(props.lastPlayedAt)}
-            </Typography>
-          </Box>
-          <Box sx={{ flexShrink: 0 }} onClick={(e: Event) => e.stopPropagation()}>
+        <footer class="instance-card__foot">
+          <div class="instance-card__facts">
+            <span>{fmtBytes((props.instance.memoryMaxMb ?? 0) * 1024 * 1024)} 内存</span>
+            <span class="home-hero__dot" />
+            <span>{fmtRelative(props.lastPlayedAt)}</span>
+          </div>
+          <div class="instance-card__cta">
             <Show
               when={runningLike() || phase() === "stopping"}
               fallback={
-                <Box
-                  component="button"
+                <Button
+                  size="sm"
+                  variant={phase() === "crashed" ? "soft" : "primary"}
                   onClick={() =>
-                    phase() === "crashed"
-                      ? navigate(`/instances/${props.instance.id}`)
-                      : void startLaunch(props.instance.id)
+                    phase() === "crashed" ? navigate(detailHref()) : void startLaunch(props.instance.id)
                   }
-                  sx={{
-                    border: "none",
-                    cursor: "pointer",
-                    borderRadius: 1000,
-                    px: 1.75,
-                    height: 32,
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 0.5,
-                    typography: "caption",
-                    fontWeight: 600,
-                    color: "primary.contrastText",
-                    bgcolor: "primary.main",
-                    "&:hover": { filter: "brightness(1.08)" },
-                  }}
                 >
-                  <AppIcon name="play_arrow" filled size={15} />
-                  启动
-                </Box>
+                  <AppIcon name={phase() === "crashed" ? "build" : "play_arrow"} size={14} filled={phase() !== "crashed"} />
+                  {phase() === "crashed" ? "查看诊断" : "启动"}
+                </Button>
               }
             >
-              <Box
-                component="button"
-                onClick={() => void stopSession(props.instance.id)}
-                sx={{
-                  border: "none",
-                  cursor: "pointer",
-                  borderRadius: 1000,
-                  px: 1.5,
-                  height: 32,
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 0.5,
-                  typography: "caption",
-                  fontWeight: 600,
-                  bgcolor: "transparent",
-                  color: "error.main",
-                  borderStyle: "solid",
-                  borderWidth: 1,
-                  borderColor: "error.main",
-                }}
-              >
-                <AppIcon name="stop" filled size={14} />
+              <Button size="sm" variant="danger" onClick={() => void stopSession(props.instance.id)}>
+                <AppIcon name="stop" size={13} filled />
                 停止
-              </Box>
+              </Button>
             </Show>
-          </Box>
-        </Box>
-      </Card>
+          </div>
+        </footer>
+      </article>
 
-      <Menu anchorEl={menuAnchor()} open={menuAnchor() !== null} onClose={() => setMenuAnchor(null)}>
+      <Menu anchor={menuAnchor()} open={menuAnchor() !== null} onClose={closeMenu} label="实例操作">
         <Show when={!runningLike()}>
-          <MenuItem onClick={() => { setMenuAnchor(null); void startLaunch(props.instance.id); }}>
-            <ListItemIcon><AppIcon name="play_arrow" size={18} /></ListItemIcon>
+          <MenuItem icon={<AppIcon name="play_arrow" size={16} />} onClick={() => { closeMenu(); void startLaunch(props.instance.id); }}>
             启动游戏
           </MenuItem>
-        </Show>
-        <Show when={!runningLike()}>
-          <MenuItem onClick={() => { setMenuAnchor(null); void previewLaunch(props.instance.id); toast.info("预检已开始，结果将在实例详情中展示"); }}>
-            <ListItemIcon><AppIcon name="fact_check" size={18} /></ListItemIcon>
+          <MenuItem icon={<AppIcon name="fact_check" size={16} />} onClick={() => { closeMenu(); void previewLaunch(props.instance.id); toast.info("预检已开始，结果将在实例详情中展示"); }}>
             预检运行环境
           </MenuItem>
+          <MenuSeparator />
         </Show>
-        <MenuItem onClick={() => { setMenuAnchor(null); updateInstance.mutate({ favorite: !props.instance.favorite }); }}>
-          <ListItemIcon><AppIcon name="star" size={18} filled={props.instance.favorite} /></ListItemIcon>
+        <MenuItem
+          icon={<AppIcon name="star" size={16} filled={props.instance.favorite} />}
+          onClick={() => { closeMenu(); updateInstance.mutate({ favorite: !props.instance.favorite }); }}
+        >
           {props.instance.favorite ? "取消收藏" : "收藏"}
         </MenuItem>
-        <MenuItem onClick={() => { setMenuAnchor(null); openGameDir(); }}>
-          <ListItemIcon><AppIcon name="folder_open" size={18} /></ListItemIcon>
+        <MenuItem icon={<AppIcon name="folder_open" size={16} />} onClick={() => { closeMenu(); openGameDir(); }}>
           打开游戏目录
         </MenuItem>
         <MenuItem
           disabled={runningLike()}
+          icon={<AppIcon name="archive" size={16} />}
           onClick={() => {
-            setMenuAnchor(null);
+            closeMenu();
             exportInstance.mutate(props.instance.id, {
               onSuccess: (r) => {
                 toast.success(`已导出 ${r.fileName}`);
@@ -232,40 +172,28 @@ export function InstanceCard(props: InstanceCardProps) {
             });
           }}
         >
-          <ListItemIcon><AppIcon name="archive" size={18} /></ListItemIcon>
           导出为压缩包
         </MenuItem>
         <MenuItem
           disabled={runningLike()}
-          onClick={() => {
-            setMenuAnchor(null);
-            navigate(`/instances/${props.instance.id}?tab=overview#backup`);
-          }}
+          icon={<AppIcon name="backup" size={16} />}
+          onClick={() => { closeMenu(); navigate(`${detailHref()}?tab=overview#backup`); }}
         >
-          <ListItemIcon><AppIcon name="backup" size={18} /></ListItemIcon>
           备份与还原
         </MenuItem>
-        <MenuItem
-          disabled={runningLike()}
-          onClick={() => { setMenuAnchor(null); setConfirmDuplicate(true); }}
-        >
-          <ListItemIcon><AppIcon name="copy_all" size={18} /></ListItemIcon>
+        <MenuItem disabled={runningLike()} icon={<AppIcon name="copy_all" size={16} />} onClick={() => { closeMenu(); setConfirmDuplicate(true); }}>
           复制实例
         </MenuItem>
-        <MenuItem onClick={() => { setMenuAnchor(null); props.onEdit?.(props.instance); navigate(`/instances/${props.instance.id}?tab=settings`); }}>
-          <ListItemIcon><AppIcon name="tune" size={18} /></ListItemIcon>
+        <MenuSeparator />
+        <MenuItem icon={<AppIcon name="tune" size={16} />} onClick={() => { closeMenu(); props.onEdit?.(props.instance); navigate(`${detailHref()}?tab=settings`); }}>
           编辑设置
         </MenuItem>
-        <MenuItem
-          onClick={() => { setMenuAnchor(null); setConfirmDelete(true); }}
-          sx={{ color: "error.main" }}
-        >
-          <ListItemIcon><AppIcon name="delete" size={18} /></ListItemIcon>
+        <MenuItem danger icon={<AppIcon name="delete" size={16} />} onClick={() => { closeMenu(); setConfirmDelete(true); }}>
           删除实例
         </MenuItem>
       </Menu>
 
-      <ConfirmDialog
+      <Confirm
         open={confirmDelete()}
         onClose={() => setConfirmDelete(false)}
         title={`删除实例「${props.instance.name}」？`}
@@ -274,31 +202,25 @@ export function InstanceCard(props: InstanceCardProps) {
         loading={deleteInstance.isPending}
         message={
           <>
-            <Typography variant="body2" sx={{ color: "error.main", fontWeight: 600, pb: 1 }}>
-              将永久删除本地游戏文件（含存档、配置、Mod 与资源包），此操作无法撤销。
-            </Typography>
+            <p class="confirm-lead">将永久删除本地游戏文件（含存档、配置、Mod 与资源包），此操作无法撤销。</p>
             <Show
               when={predelete.data}
-              fallback={
-                <Typography variant="caption" sx={{ display: "block", pb: 1, color: "text.secondary" }}>
-                  正在统计文件大小…
-                </Typography>
-              }
+              fallback={<p class="confirm-muted">正在统计文件大小…</p>}
             >
               {(data) => (
-                <Box sx={{ display: "grid", gap: 0.5, pb: 1 }}>
-                  <DeleteStat label="占用的文件大小" value={fmtBytes(data().totalSizeBytes)} />
-                  <DeleteStat label="包含的世界" value={`${data().saves.count} 个`} />
-                  <DeleteStat label="本地备份" value={data().hasBackups ? `${data().backupCount} 份` : "无"} />
-                </Box>
+                <dl class="confirm-stats">
+                  <div><dt>占用的文件大小</dt><dd>{fmtBytes(data().totalSizeBytes)}</dd></div>
+                  <div><dt>包含的世界</dt><dd>{data().saves.count} 个</dd></div>
+                  <div><dt>本地备份</dt><dd>{data().hasBackups ? `${data().backupCount} 份` : "无"}</dd></div>
+                </dl>
               )}
             </Show>
             <Show when={predelete.data && predelete.data.saves.count > 0}>
-              <Typography variant="caption" sx={{ display: "block", color: "warning.main", pb: 1 }}>
+              <p class="confirm-warn">
                 {predelete.data?.hasBackups
                   ? "如需保留，可先到「备份与还原」手动备份存档。"
                   : "建议先到「备份与还原」创建一个备份再删除。"}
-              </Typography>
+              </p>
             </Show>
           </>
         }
@@ -314,7 +236,7 @@ export function InstanceCard(props: InstanceCardProps) {
         }
       />
 
-      <ConfirmDialog
+      <Confirm
         open={confirmDuplicate()}
         onClose={() => setConfirmDuplicate(false)}
         title={`复制实例「${props.instance.name}」？`}
@@ -322,8 +244,8 @@ export function InstanceCard(props: InstanceCardProps) {
         loading={duplicate.isPending}
         message={
           <>
-            将创建一份完整的副本（含存档、配置与 Mod），
-            新实例名称为「{props.instance.name} - 副本」。库文件会被复用，不会重复下载。
+            将创建一份完整的副本（含存档、配置与 Mod），新实例名称为「{props.instance.name} - 副本」。
+            <span class="confirm-muted">库文件会被复用，不会重复下载。</span>
           </>
         }
         onConfirm={() =>
@@ -340,18 +262,5 @@ export function InstanceCard(props: InstanceCardProps) {
         }
       />
     </>
-  );
-}
-
-function DeleteStat(props: { label: string; value: string }) {
-  return (
-    <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-      <Typography variant="body2" sx={{ color: "text.secondary" }}>
-        {props.label}
-      </Typography>
-      <Typography variant="body2" sx={{ fontWeight: 600 }}>
-        {props.value}
-      </Typography>
-    </Box>
   );
 }

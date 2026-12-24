@@ -1,85 +1,70 @@
-import { Box, Typography } from "../ui";
-import { A } from "@solidjs/router";
 import { createMemo, Show, type JSX } from "solid-js";
+import { A } from "@solidjs/router";
 import { AppIcon } from "../design-system/AppIcon";
 import { useAccounts, useHealth } from "../hooks/queries";
 import { downloadStore } from "../stores/downloadStore";
-import { fmtSpeed } from "../lib/format";
-import { STATUSBAR_HEIGHT } from "../theme/tokens";
+import { launchStore } from "../stores/launchStore";
 import { uiStore } from "../stores/uiStore";
 import { wsStore } from "../stores/wsStore";
+import { fmtSpeed } from "../lib/format";
 
 export function StatusBar(): JSX.Element {
   const health = useHealth();
   const accounts = useAccounts();
-  const connected = wsStore((s) => s.connected);
-  const overrides = downloadStore((s) => s.overrides);
-  const currentAccountId = uiStore((s) => s.currentAccountId);
+  const connected = wsStore((state) => state.connected);
+  const overrides = downloadStore((state) => state.overrides);
+  const launchStates = launchStore((state) => state.byInstance);
+  const currentAccountId = uiStore((state) => state.currentAccountId);
 
-  const active = createMemo(() => Object.values(overrides()).filter((t) => t.status === "downloading"));
-  const speed = createMemo(() => active().reduce((sum, t) => sum + t.speedBps, 0));
-
-  const account = createMemo(
-    () =>
-      accounts.data?.find((a) => a.id === currentAccountId()) ??
-      accounts.data?.find((a) => a.type === "yggdrasil") ??
-      accounts.data?.[0] ??
-      null,
+  const active = createMemo(() => Object.values(overrides()).filter((task) => task.status === "downloading"));
+  const speed = createMemo(() => active().reduce((sum, task) => sum + task.speedBps, 0));
+  const queued = createMemo(() => Object.values(overrides()).filter((task) => task.status === "pending").length);
+  const running = createMemo(() => Object.values(launchStates()).filter((state) => state.phase === "running").length);
+  const account = createMemo(() =>
+    accounts.data?.find((item) => item.id === currentAccountId())
+    ?? accounts.data?.find((item) => item.type === "yggdrasil")
+    ?? accounts.data?.[0]
+    ?? null,
   );
+  const status = createMemo(() => {
+    if (connected() && health.isSuccess) return { tone: "ok", label: "服务已连接" };
+    if (health.isError) return { tone: "error", label: "后端未连接" };
+    if (connected()) return { tone: "warn", label: "正在同步" };
+    return { tone: "idle", label: "等待服务" };
+  });
 
   return (
-    <Box
-      component="footer"
-      sx={{
-        height: STATUSBAR_HEIGHT,
-        flexShrink: 0,
-        display: "flex",
-        alignItems: "center",
-        gap: 2,
-        px: 2,
-        bgcolor: "surfaceContainerLow",
-        borderTop: 1,
-        borderColor: "divider",
-      }}
-    >
-      <Box role="status" aria-live="polite" sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
-        <Box
-          aria-hidden="true"
-          sx={{
-            width: 8,
-            height: 8,
-            borderRadius: "50%",
-            bgcolor: connected() && health.isSuccess ? "success.main" : health.isError ? "error.main" : "text.disabled",
-          }}
-        />
-        <Typography variant="caption" sx={{ color: "text.secondary" }}>
-          {connected() && health.isSuccess ? "服务已连接" : "服务未连接"}
-        </Typography>
-      </Box>
+    <footer class="fk-statusbar">
+      <div class="fk-statusbar__status" role="status" aria-live="polite" data-tone={status().tone}>
+        <span class="fk-statusbar__dot" aria-hidden="true" />
+        <span>{status().label}</span>
+        <Show when={health.data}>
+          <span class="fk-statusbar__sep">·</span>
+          <span class="fk-statusbar__muted">v{health.data!.version}</span>
+        </Show>
+      </div>
 
-      <Box sx={{ flex: 1 }} />
-
-      <Show when={speed() > 0}>
-        <Typography
-          component={A}
-          href="/downloads"
-          variant="caption"
-          sx={{ display: "flex", alignItems: "center", gap: 0.5, color: "text.secondary", textDecoration: "none", "&:hover": { color: "text.primary" } }}
-        >
-          <AppIcon name="download" size={14} />
-          {active().length} 个任务 · {fmtSpeed(speed())}
-        </Typography>
+      <Show when={active().length > 0 || queued() > 0}>
+        <A href="/downloads" class="fk-statusbar__item">
+          <AppIcon name="downloading" size={13} />
+          <span>{active().length + queued()} 个任务</span>
+          <Show when={speed() > 0}><strong>{fmtSpeed(speed())}</strong></Show>
+        </A>
       </Show>
 
-      <Typography
-        component={A}
-        href="/accounts"
-        variant="caption"
-        sx={{ display: "flex", alignItems: "center", gap: 0.75, color: "text.secondary", textDecoration: "none", "&:hover": { color: "text.primary" } }}
-      >
-        <AppIcon name="person" size={14} />
-        {account()?.username ?? "未选择账户"}
-      </Typography>
-    </Box>
+      <Show when={running() > 0}>
+        <A href="/instances" class="fk-statusbar__item is-live">
+          <span class="fk-statusbar__pulse" aria-hidden="true" />
+          <span>{running()} 个游戏运行中</span>
+        </A>
+      </Show>
+
+      <div class="fk-statusbar__spacer" />
+
+      <A href="/accounts" class="fk-statusbar__item">
+        <AppIcon name="person" size={13} />
+        <span>{account()?.username ?? "未选择账户"}</span>
+      </A>
+    </footer>
   );
 }

@@ -129,6 +129,7 @@ export default defineConfig(({ mode }) => {
       proxy: {
         "/api": proxyOptions,
         "/ws": wsProxyOptions,
+        "/covers": { target: "http://127.0.0.1:8787", changeOrigin: true },
       },
     },
     build: { target: "chrome130" },

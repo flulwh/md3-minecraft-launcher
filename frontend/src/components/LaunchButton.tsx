@@ -1,11 +1,6 @@
-import { Box } from "../ui";
-import { Button } from "../ui";
-import { CircularProgress } from "../ui";
-import { Menu } from "../ui";
-import { MenuItem } from "../ui";
-import { ListItemIcon } from "../ui";
-import { createEffect, createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, onCleanup, Show, type JSX } from "solid-js";
 import { AppIcon } from "../design-system/AppIcon";
+import { Button, cx, Menu, MenuItem, Spinner } from "../fabrickit";
 import { launchStore } from "../stores/launchStore";
 import { forceStopSession, previewLaunch, startLaunch, stopElapsedMs, stopSession } from "../lib/actions";
 
@@ -15,30 +10,32 @@ export interface LaunchButtonProps {
 }
 
 const PHASE_LABEL: Record<string, string> = {
-  checking: "检查中…",
-  preparing: "准备中…",
-  downloading: "下载中…",
-  launching: "启动中…",
-  running: "运行中",
-  stopping: "停止中…",
+  checking: "检查运行环境…",
+  preparing: "准备启动…",
+  downloading: "补齐游戏文件…",
+  launching: "等待游戏窗口…",
+  running: "游戏运行中",
+  stopping: "正在停止…",
 };
 
-/** Backend force-kills after 30s of a graceful stop; show how long is left. */
 const GRACEFUL_STOP_TIMEOUT_MS = 30_000;
 
-export function LaunchButton(props: LaunchButtonProps) {
-  const phase = launchStore((s) => s.byInstance[props.instanceId]?.phase ?? "idle");
-  const [menuAnchor, setMenuAnchor] = createSignal<HTMLElement | null>(null);
+/**
+ * The primary action of the launcher. One button follows the whole launch
+ * state machine and switches into a stop affordance without changing width.
+ */
+export function LaunchButton(props: LaunchButtonProps): JSX.Element {
+  const phase = launchStore((state) => state.byInstance[props.instanceId]?.phase ?? "idle");
+  const [anchor, setAnchor] = createSignal<HTMLElement | null>(null);
   const [tick, setTick] = createSignal(0);
 
-  // Re-render every second while stopping so the countdown stays live.
   createEffect(() => {
     if (phase() !== "stopping") return;
-    const t = setInterval(() => setTick((n) => n + 1), 1000);
-    onCleanup(() => clearInterval(t));
+    const timer = window.setInterval(() => setTick((value) => value + 1), 1000);
+    onCleanup(() => window.clearInterval(timer));
   });
 
-  const busyPhases = ["checking", "preparing", "downloading", "launching", "stopping"];
+  const busy = () => ["checking", "preparing", "downloading", "launching", "stopping"].includes(phase());
   const runningLike = () => ["running", "launching"].includes(phase());
   const crashed = () => phase() === "crashed";
   const remainSec = (): number => {
@@ -47,96 +44,78 @@ export function LaunchButton(props: LaunchButtonProps) {
       ? Math.max(0, Math.ceil((GRACEFUL_STOP_TIMEOUT_MS - stopElapsedMs(props.instanceId)) / 1000))
       : 0;
   };
+  const size = () => (props.size === "small" ? "sm" : props.size === "large" ? "lg" : "md");
 
   return (
     <Show
       when={runningLike() || phase() === "stopping"}
       fallback={
-        <>
+        <div class="launch-cluster">
           <Button
-            size={props.size ?? "medium"}
-            variant="contained"
-            color={crashed() ? "error" : "primary"}
-            disabled={busyPhases.includes(phase())}
-            startIcon={
-              busyPhases.includes(phase()) ? (
-                <CircularProgress size={16} color="inherit" />
-              ) : (
-                <AppIcon name={crashed() ? "build" : "play_arrow"} filled size={18} />
-              )
-            }
+            variant={crashed() ? "danger" : "primary"}
+            size={size()}
+            class={cx("launch-btn", busy() && "is-busy")}
+            disabled={busy()}
+            loading={busy()}
+            icon={<AppIcon name={crashed() ? "build" : "play_arrow"} size={17} filled />}
             onClick={() => void startLaunch(props.instanceId)}
             aria-label={crashed() ? "修复并重新启动" : "启动游戏"}
           >
             {PHASE_LABEL[phase()] ?? (crashed() ? "重新启动" : "启动游戏")}
           </Button>
-          <Show when={!busyPhases.includes(phase())}>
-            <>
-              <Button
-                size={props.size ?? "medium"}
-                variant="text"
-                startIcon={<AppIcon name="more_vert" size={18} />}
-                aria-label="更多启动操作"
-                aria-haspopup="menu"
-                onClick={(e: MouseEvent & { currentTarget: HTMLElement }) => setMenuAnchor(e.currentTarget)}
-                sx={{ minWidth: 0, px: 1 }}
-              />
-              <Menu anchorEl={menuAnchor()} open={menuAnchor() !== null} onClose={() => setMenuAnchor(null)}>
-                <MenuItem
-                  onClick={() => {
-                    setMenuAnchor(null);
-                    void previewLaunch(props.instanceId);
-                  }}
-                >
-                  <ListItemIcon>
-                    <AppIcon name="fact_check" size={18} />
-                  </ListItemIcon>
-                  仅预检（不启动）
-                </MenuItem>
-              </Menu>
-            </>
+          <Show when={!busy()}>
+            <button
+              type="button"
+              class="fk-icon-btn fk-icon-btn--sm launch-cluster__more"
+              aria-label="更多启动操作"
+              aria-haspopup="menu"
+              onClick={(event) => setAnchor(event.currentTarget)}
+            >
+              <AppIcon name="more_vert" size={17} />
+            </button>
           </Show>
-        </>
+          <Menu open={anchor() !== null} anchor={anchor()} onClose={() => setAnchor(null)} align="start" label="启动操作">
+            <MenuItem
+              icon={<AppIcon name="fact_check" size={16} />}
+              onSelect={() => { setAnchor(null); void previewLaunch(props.instanceId); }}
+              hint="不启动游戏"
+            >
+              仅预检运行环境
+            </MenuItem>
+            <MenuItem
+              icon={<AppIcon name="folder_open" size={16} />}
+              onSelect={() => { setAnchor(null); void window.launcher?.openPath?.("."); }}
+            >
+              打开游戏目录
+            </MenuItem>
+          </Menu>
+        </div>
       }
     >
-      <Box sx={{ display: "inline-flex", alignItems: "center", gap: 0.25 }}>
+      <div class="launch-cluster">
         <Button
-          size={props.size ?? "medium"}
-          color="error"
-          variant="outlined"
+          variant="danger"
+          size={size()}
           disabled={phase() === "stopping"}
-          startIcon={<AppIcon name="stop" filled size={18} />}
+          icon={<AppIcon name="stop" size={15} filled />}
           onClick={() => void stopSession(props.instanceId)}
         >
-          {phase() === "stopping" ? `停止中…${remainSec() > 0 ? `(${remainSec()}s)` : ""}` : "停止游戏"}
+          {phase() === "stopping" ? `停止中 ${remainSec() > 0 ? `${remainSec()}s` : ""}` : "停止游戏"}
         </Button>
         <Show when={phase() === "stopping"}>
-          <>
-            <Button
-              size={props.size ?? "medium"}
-              variant="text"
-              startIcon={<AppIcon name="more_vert" size={18} />}
-              aria-label="停止操作"
-              aria-haspopup="menu"
-              onClick={(e: MouseEvent & { currentTarget: HTMLElement }) => setMenuAnchor(e.currentTarget)}
-              sx={{ minWidth: 0, px: 1 }}
-            />
-            <Menu anchorEl={menuAnchor()} open={menuAnchor() !== null} onClose={() => setMenuAnchor(null)}>
-              <MenuItem
-                onClick={() => {
-                  setMenuAnchor(null);
-                  void forceStopSession(props.instanceId);
-                }}
-              >
-                <ListItemIcon>
-                  <AppIcon name="power_settings_new" size={18} />
-                </ListItemIcon>
-                立即强制停止
-              </MenuItem>
-            </Menu>
-          </>
+          <button
+            type="button"
+            class="fk-icon-btn fk-icon-btn--sm"
+            aria-label="强制停止"
+            onClick={() => void forceStopSession(props.instanceId)}
+          >
+            <AppIcon name="power_settings_new" size={16} />
+          </button>
         </Show>
-      </Box>
+        <Show when={phase() === "launching"}>
+          <Spinner size={16} label="游戏正在启动" />
+        </Show>
+      </div>
     </Show>
   );
 }

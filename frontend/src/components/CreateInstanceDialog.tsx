@@ -1,28 +1,9 @@
-import { Accordion } from "../ui";
-import { AccordionSummary } from "../ui";
-import { AccordionDetails } from "../ui";
-import { Alert } from "../ui";
-import { Autocomplete } from "../ui";
-import { Box } from "../ui";
-import { Button } from "../ui";
-import { Chip } from "../ui";
-import { Dialog } from "../ui";
-import { DialogActions } from "../ui";
-import { DialogContent } from "../ui";
-import { DialogTitle } from "../ui";
-import { MenuItem } from "../ui";
-import { FormControl } from "../ui";
-import { Select } from "../ui";
-import { Slider } from "../ui";
-import { Switch } from "../ui";
-import { TextField } from "../ui";
-import { ToggleButton } from "../ui";
-import { ToggleButtonGroup } from "../ui";
-import { Typography } from "../ui";
-import { createFilterOptions } from "../ui";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import type { LoaderId, ManifestVersion } from "../api/types";
-import { FormRow } from "../design-system/FormRow";
+import { AppIcon } from "../design-system/AppIcon";
+import {
+  Badge, Button, ChipToggle, Dialog, Select, Slider, Switch, TextArea, TextInput,
+} from "../fabrickit";
 import {
   useCreateInstance,
   useJavaRuntimes,
@@ -33,8 +14,6 @@ import {
 } from "../hooks/queries";
 import { toast } from "../stores/toastStore";
 import { MEMORY_PRESETS_MB } from "../theme/tokens";
-
-const filterLimit = createFilterOptions<ManifestVersion>({ limit: 120 });
 
 /** Memory flags configured via the dedicated slider; reject them in free-text JVM args (#5). */
 const MEMORY_JVM_RE = /^-X(?:mx|ms|ss)[0-9.]+[kmgt]?$/i;
@@ -64,6 +43,9 @@ export function CreateInstanceDialog(props: CreateInstanceDialogProps) {
   const [fullscreen, setFullscreen] = createSignal(false);
   const [serverIp, setServerIp] = createSignal("");
   const [jvmArgsText, setJvmArgsText] = createSignal("");
+  const [query, setQuery] = createSignal("");
+  const [picking, setPicking] = createSignal(true);
+  const [advanced, setAdvanced] = createSignal(false);
 
   const create = useCreateInstance();
   const loaderVersions = useLoaderVersions(
@@ -74,7 +56,18 @@ export function CreateInstanceDialog(props: CreateInstanceDialogProps) {
   const versionOptions = createMemo(() => {
     const rel = releases.data?.versions ?? [];
     if (!includeSnapshots()) return rel;
-    return [...(snapshots.data?.versions ?? []), ...rel];
+    // Snapshots and releases arrive as separate feeds; merge them by release
+    // time so the top of the picker is still the newest build either way.
+    return [...(snapshots.data?.versions ?? []), ...rel].sort((a, b) =>
+      (b.releaseTime ?? "").localeCompare(a.releaseTime ?? ""),
+    );
+  });
+
+  const filteredVersions = createMemo(() => {
+    const all = versionOptions();
+    const q = query().trim().toLowerCase();
+    if (!q) return all.slice(0, 9);
+    return all.filter((item) => item.id.toLowerCase().includes(q)).slice(0, 40);
   });
 
   createEffect(() => {
@@ -90,6 +83,9 @@ export function CreateInstanceDialog(props: CreateInstanceDialogProps) {
     setFullscreen(false);
     setServerIp("");
     setJvmArgsText("");
+    setQuery("");
+    setPicking(true);
+    setAdvanced(false);
   });
 
   createEffect(() => {
@@ -118,6 +114,12 @@ export function CreateInstanceDialog(props: CreateInstanceDialogProps) {
 
   const canSubmit = (): boolean =>
     Boolean(name().trim() && version() && (loader() === "vanilla" || loaderVersion()) && !jvmMemoryConflict());
+
+  const pickVersion = (item: ManifestVersion): void => {
+    setVersion(item);
+    setPicking(false);
+    setQuery("");
+  };
 
   const submit = (): void => {
     const v = version();
@@ -153,225 +155,315 @@ export function CreateInstanceDialog(props: CreateInstanceDialogProps) {
     );
   };
 
+  const javaOptions = createMemo(() => [
+    { value: "", label: "自动选择（按版本要求）", description: "由启动器匹配所需 Java 主版本" },
+    ...(java.data ?? []).map((rt) => ({
+      value: rt.path,
+      label: `Java ${rt.majorVersion} · ${rt.architecture}${rt.vendor ? ` · ${rt.vendor}` : ""}`,
+      description: rt.path,
+      disabled: rt.available === false,
+    })),
+  ]);
+
   return (
-    <Dialog open={props.open} onClose={create.isPending ? undefined : props.onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>创建新实例</DialogTitle>
-      <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 0.5, pt: 1 }}>
-        <FormRow label="Minecraft 版本" htmlFor="ci-version">
-          <Autocomplete
-            id="ci-version"
-            options={versionOptions()}
-            getOptionLabel={(o) => o.id}
-            filterOptions={filterLimit}
-            value={version()}
-            onChange={(v) => setVersion(v)}
-            placeholder={releases.isPending ? "加载版本列表…" : "搜索或选择版本"}
-          />
-          <Show when={releases.data}>
-            <Typography variant="caption" sx={{ color: "text.secondary", display: "block", mt: 0.5 }}>
-              {`最新正式版 ${releases.data?.latest.release}`}
-            </Typography>
-          </Show>
-          <Box sx={{ display: "flex", alignItems: "center", mt: 0.5 }}>
-            <Switch
-              size="small"
-              checked={includeSnapshots()}
-              onChange={(_e: Event, checked: boolean) => setIncludeSnapshots(checked)}
-              inputProps={{ "aria-label": "包含快照版本" }}
-            />
-            <Box component="span" sx={{ typography: "caption", color: "text.secondary" }}>包含快照版本</Box>
-          </Box>
-        </FormRow>
-
-        <FormRow label="实例名称" htmlFor="ci-name">
-          <TextField
-            id="ci-name"
-            fullWidth
-            size="small"
-            value={name()}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="例如：生存世界 / 模组整合包"
-          />
-        </FormRow>
-
-        <FormRow label="模组加载器">
-          <ToggleButtonGroup
-            exclusive
-            size="small"
-            value={loader()}
-            onChange={(_e: Event, v: LoaderId | null) => v && setLoader(v)}
-            aria-label="模组加载器"
-            sx={{ flexWrap: "wrap" }}
-          >
-            <ToggleButton value="vanilla">原版</ToggleButton>
-            <For each={loaders.data ?? []}>
-              {(l) => (
-                <ToggleButton value={l.id}>
-                  {l.displayName}
-                </ToggleButton>
-              )}
-            </For>
-          </ToggleButtonGroup>
-        </FormRow>
-
-        <Show when={loader() !== "vanilla"}>
-          <FormRow label="加载器版本">
-            <Show
-              when={version()}
-              fallback={
-                <>
-                  <Autocomplete
-                    disabled
-                    options={[]}
-                    value={null}
-                    onChange={() => undefined}
-                    placeholder="请先选择 Minecraft 版本"
-                  />
-                  <Typography variant="caption" sx={{ color: "text.secondary", display: "block", mt: 0.5 }}>
-                    请先选择 Minecraft 版本，再选择加载器版本
-                  </Typography>
-                </>
-              }
-            >
+    <Dialog
+      open={props.open}
+      onClose={props.onClose}
+      size="lg"
+      class="create-dialog"
+      icon={<AppIcon name="add" size={19} />}
+      title="创建新实例"
+      description="选择游戏版本、模组加载器与资源分配；创建后会立即开始自动安装。"
+      busy={create.isPending}
+      actions={
+        <>
+          <span class="create-foot">
+            <Show when={version()} fallback="尚未选择版本">
               {(v) => (
-                <Show
-                  when={!loaderVersions.isPending}
-                  fallback={<Alert severity="info" icon={<span />}>正在获取 {loader()} 版本列表…</Alert>}
-                >
-                  <>
-                    <Autocomplete
-                      options={(loaderVersions.data?.versions ?? []).map((x) => x.id)}
-                      value={loaderVersion()}
-                      onChange={(lv) => setLoaderVersion(lv)}
-                      placeholder={
-                        loaderVersions.data?.versions.length === 0
-                          ? `未找到适用于 ${v().id} 的版本`
-                          : "选择加载器版本"
-                      }
-                    />
-                    <Show when={loaderVersions.data?.versions.length === 0}>
-                      <Typography variant="caption" sx={{ color: "error.main", display: "block", mt: 0.5 }}>
-                        该 Minecraft 版本可能不受此加载器支持，请更换版本或加载器
-                      </Typography>
-                    </Show>
-                  </>
-                </Show>
+                <>
+                  <span>Minecraft {v().id}</span>
+                  <Show when={loader() !== "vanilla" && loaderVersion()}>
+                    <span class="create-foot__dot" aria-hidden="true">·</span>
+                    <span>{loader()} {loaderVersion()}</span>
+                  </Show>
+                  <span class="create-foot__dot" aria-hidden="true">·</span>
+                  <span>{(memory() / 1024).toFixed(memory() % 1024 === 0 ? 0 : 1)} GB</span>
+                </>
               )}
             </Show>
-          </FormRow>
-        </Show>
+          </span>
+          <Button variant="ghost" onClick={props.onClose} disabled={create.isPending}>取消</Button>
+          <Button variant="primary" onClick={submit} disabled={!canSubmit()} loading={create.isPending}>
+            {create.isPending ? "创建中…" : "创建实例"}
+          </Button>
+        </>
+      }
+    >
+      <div class="create-form">
+        <section class="create-field">
+          <div class="create-field__head">
+            <label class="create-field__label">Minecraft 版本</label>
+            <span class="create-field__hint">
+              <Show when={releases.data} fallback="正在加载版本列表…">
+                最新正式版 {releases.data?.latest.release}
+              </Show>
+            </span>
+          </div>
+          <Show when={!picking()} fallback={
+            <div class="create-picker">
+              <div class="create-picker__search">
+                <TextInput
+                  size="sm"
+                  fullWidth
+                  value={query()}
+                  onInput={(event) => setQuery(event.currentTarget.value)}
+                  placeholder="搜索版本，例如 1.21 或 1.20.1"
+                  aria-label="搜索 Minecraft 版本"
+                  icon={<AppIcon name="search" size={15} />}
+                  autofocus
+                />
+              </div>
+              <Show
+                when={filteredVersions().length > 0}
+                fallback={<div class="create-picker__empty">没有匹配的版本，换个关键词试试。</div>}
+              >
+                <div class="create-picker__list" role="listbox" aria-label="Minecraft 版本">
+                  <For each={filteredVersions()}>
+                    {(item) => (
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={version()?.id === item.id}
+                        class="create-version-row"
+                        data-active={version()?.id === item.id || undefined}
+                        onClick={() => pickVersion(item)}
+                      >
+                        <span class="create-version-row__id">{item.id}</span>
+                        <Show when={item.id === releases.data?.latest.release}>
+                          <Badge size="sm" tone="accent">最新</Badge>
+                        </Show>
+                        <span class="create-version-row__type">{item.type === "release" ? "正式版" : "快照"}</span>
+                        <AppIcon name="chevron_right" size={14} class="create-version-row__chev" />
+                      </button>
+                    )}
+                  </For>
+                </div>
+              </Show>
+              <div class="create-picker__foot">
+                <Switch
+                  checked={includeSnapshots()}
+                  onChange={setIncludeSnapshots}
+                  label="包含快照版本"
+                  ariaLabel="包含快照版本"
+                />
+                <Show when={query().trim()}>
+                  <span class="create-picker__count">显示前 {filteredVersions().length} 个匹配</span>
+                </Show>
+              </div>
+            </div>
+          }>
+            <button type="button" class="create-version-selected" onClick={() => setPicking(true)}>
+              <span class="create-version-selected__icon"><AppIcon name="sports_esports" size={17} /></span>
+              <span class="create-version-selected__text">
+                <strong>{version()?.id}</strong>
+                <small>{version()?.type === "release" ? "正式版" : "快照"} · 点击更换</small>
+              </span>
+              <span class="create-version-selected__change">更换</span>
+            </button>
+          </Show>
+        </section>
 
-        <FormRow
-          label="最大内存"
-          description={`${memory()} MB`}
-          htmlFor="ci-memory"
-        >
-          <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-            <Slider
-              id="ci-memory"
-              value={memory()}
-              onChange={(_e, v) => setMemory(typeof v === "number" ? v : memory())}
-              min={512}
-              max={8192}
-              step={256}
-              marks={MEMORY_PRESETS_MB.map((m) => ({ value: m, label: `${m / 1024}G` }))}
-              valueLabelDisplay="auto"
-              sx={{ flex: 1, mr: 1 }}
+        <div class="create-grid">
+          <section class="create-field">
+            <div class="create-field__head">
+              <label class="create-field__label" for="ci-name">实例名称</label>
+            </div>
+            <TextInput
+              id="ci-name"
+              size="sm"
+              fullWidth
+              value={name()}
+              onInput={(event) => setName(event.currentTarget.value)}
+              placeholder="例如：生存世界 / 模组整合包"
             />
-            <Chip label={`${(memory() / 1024).toFixed(memory() % 1024 === 0 ? 0 : 1)} GB`} />
-          </Box>
-        </FormRow>
+          </section>
 
-        <FormRow label="Java 运行时" htmlFor="ci-java">
-          <FormControl size="small" fullWidth>
-            <Select
-              id="ci-java"
-              value={javaPath()}
-              onChange={(e) => setJavaPath(e.target.value)}
-              inputProps={{ "aria-label": "Java 运行时" }}
-            >
-              <MenuItem value="">自动选择（按版本要求）</MenuItem>
-              <For each={java.data ?? []}>
-                {(rt) => (
-                  <MenuItem value={rt.path} disabled={rt.available === false}>
-                    Java {rt.majorVersion} · {rt.architecture}
-                    {rt.vendor ? ` · ${rt.vendor}` : ""}{rt.available === false ? " · 不可用" : ""}
-                  </MenuItem>
+          <section class="create-field">
+            <div class="create-field__head">
+              <label class="create-field__label">模组加载器</label>
+            </div>
+            <div class="create-chips" role="group" aria-label="模组加载器">
+              <ChipToggle active={loader() === "vanilla"} onClick={() => setLoader("vanilla")}>原版</ChipToggle>
+              <For each={loaders.data ?? []}>
+                {(item) => (
+                  <ChipToggle active={loader() === item.id} onClick={() => setLoader(item.id)}>
+                    {item.displayName}
+                  </ChipToggle>
                 )}
               </For>
-            </Select>
-            <Typography variant="caption" color="text.secondary" sx={{ mt: .5 }}>
-              {java.isPending
-                ? "正在扫描已安装的 Java…"
-                : (java.data ?? []).length === 0
-                  ? "未检测到 Java，可到「设置 → Java 运行时」手动添加可执行文件路径（如 …\\bin\\java.exe）"
-                  : " "}
-            </Typography>
-          </FormControl>
-        </FormRow>
+            </div>
+          </section>
+        </div>
 
-        <Accordion elevation={0} sx={{ bgcolor: "transparent", "&:before": { display: "none" }, border: 1, borderColor: "divider", borderRadius: 2, mt: 1 }}>
-          <AccordionSummary expandIcon={<span aria-hidden>▾</span>} sx={{ typography: "subtitle2", minHeight: 44 }}>
-            高级选项
-          </AccordionSummary>
-          <AccordionDetails sx={{ pt: 0, px: 2 }}>
-            <FormRow label="窗口尺寸">
-              <Box sx={{ display: "flex", gap: 1, alignItems: "center" }}>
-                <TextField
-                  size="small"
-                  type="number"
-                  value={width()}
-                  onChange={(e) => setWidth(e.target.value)}
-                  inputProps={{ min: 320, max: 16384, "aria-label": "宽度", style: { width: "96px" } }}
-                />
-                ×
-                <TextField
-                  size="small"
-                  type="number"
-                  value={height()}
-                  onChange={(e) => setHeight(e.target.value)}
-                  inputProps={{ min: 240, max: 16384, "aria-label": "高度", style: { width: "96px" } }}
-                />
-                <Box sx={{ ml: 1, display: "flex", alignItems: "center" }}>
-                  <Switch
-                    size="small"
-                    checked={fullscreen()}
-                    onChange={(_e: Event, checked: boolean) => setFullscreen(checked)}
-                    inputProps={{ "aria-label": "全屏启动" }}
+        <Show when={loader() !== "vanilla"}>
+          <section class="create-field">
+            <div class="create-field__head">
+              <label class="create-field__label">加载器版本</label>
+              <Show when={loaderVersions.data}>
+                <span class="create-field__hint">{loaderVersions.data?.versions.length ?? 0} 个可用版本</span>
+              </Show>
+            </div>
+            <Show
+              when={version()}
+              fallback={<div class="create-note">请先选择 Minecraft 版本，再选择加载器版本。</div>}
+            >
+              <Show
+                when={!loaderVersions.isPending}
+                fallback={<div class="create-note">正在获取 {loader()} 版本列表…</div>}
+              >
+                <Show
+                  when={(loaderVersions.data?.versions.length ?? 0) > 0}
+                  fallback={
+                    <div class="create-note create-note--warn">
+                      未找到适用于 {version()?.id} 的 {loader()} 版本，请更换 Minecraft 版本或加载器。
+                    </div>
+                  }
+                >
+                  <Select
+                    options={(loaderVersions.data?.versions ?? []).map((item) => ({
+                      value: item.id,
+                      label: item.id,
+                    }))}
+                    value={loaderVersion() ?? ""}
+                    onChange={(value) => setLoaderVersion(value || null)}
+                    placeholder="选择加载器版本"
+                    ariaLabel="加载器版本"
                   />
-                  全屏
-                </Box>
-              </Box>
-            </FormRow>
-            <FormRow label="自动连接服务器" description="可选，启动后直接进入该服务器">
-              <TextField size="small" fullWidth placeholder="mc.example.com" value={serverIp()} onChange={(e) => setServerIp(e.target.value)} />
-            </FormRow>
-            <FormRow label="额外 JVM 参数" description="每行一条。内存请用上方「最大内存」滑块设置，不要在此填写 -Xmx/-Xms">
-              <TextField
-                size="small"
-                fullWidth
-                multiline
-                rows={3}
-                value={jvmArgsText()}
-                onChange={(e) => setJvmArgsText(e.target.value)}
-                error={Boolean(jvmMemoryConflict())}
-                helperText={
-                  jvmMemoryConflict()
-                    ? `「${jvmMemoryConflict()}」与「最大内存」设置冲突，请勿重复填写内存参数`
-                    : undefined
-                }
-                placeholder={"-XX:+UseG1GC\n-Dfml.ignoreInvalidMinecraftCertificates=true"}
-              />
-            </FormRow>
-          </AccordionDetails>
-        </Accordion>
-      </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2.5 }}>
-        <Button onClick={props.onClose} disabled={create.isPending}>取消</Button>
-        <Button variant="contained" disabled={!canSubmit() || create.isPending} onClick={submit}>
-          {create.isPending ? "创建中…" : "创建实例"}
-        </Button>
-      </DialogActions>
+                </Show>
+              </Show>
+            </Show>
+          </section>
+        </Show>
+
+        <section class="create-field">
+          <div class="create-field__head">
+            <label class="create-field__label">最大内存</label>
+            <span class="create-field__hint">最小内存将自动设为其一半</span>
+          </div>
+          <Slider
+            value={memory()}
+            onChange={setMemory}
+            min={512}
+            max={8192}
+            step={256}
+            marks={MEMORY_PRESETS_MB.filter((value) => value >= 512)}
+            format={(value) => `${value} MB · ${(value / 1024).toFixed(value % 1024 === 0 ? 0 : 1)} GB`}
+          />
+        </section>
+
+        <section class="create-field">
+          <div class="create-field__head">
+            <label class="create-field__label">Java 运行时</label>
+            <Show when={java.isPending}>
+              <span class="create-field__hint">正在扫描已安装的 Java…</span>
+            </Show>
+          </div>
+          <Select
+            options={javaOptions()}
+            value={javaPath()}
+            onChange={setJavaPath}
+            ariaLabel="Java 运行时"
+            disabled={java.isPending}
+          />
+          <Show when={!java.isPending && (java.data ?? []).length === 0}>
+            <p class="create-note">
+              未检测到 Java，可到「设置 → Java 运行时」手动添加可执行文件路径。
+            </p>
+          </Show>
+        </section>
+
+        <section class="create-advanced">
+          <button
+            type="button"
+            class="create-advanced__toggle"
+            aria-expanded={advanced()}
+            onClick={() => setAdvanced(!advanced())}
+          >
+            <AppIcon name="tune" size={15} />
+            <span>高级选项</span>
+            <span class="create-advanced__note">窗口尺寸、服务器与 JVM 参数</span>
+            <AppIcon name="expand_more" size={15} class="create-advanced__chev" data-open={advanced() || undefined} />
+          </button>
+          <Show when={advanced()}>
+            <div class="create-advanced__body">
+              <section class="create-field">
+                <div class="create-field__head">
+                  <label class="create-field__label">窗口尺寸</label>
+                </div>
+                <div class="create-size">
+                  <TextInput
+                    size="sm"
+                    type="number"
+                    value={width()}
+                    onInput={(event) => setWidth(event.currentTarget.value)}
+                    aria-label="窗口宽度"
+                    min={320}
+                    max={16384}
+                    class="create-size__input"
+                  />
+                  <span class="create-size__x" aria-hidden="true">×</span>
+                  <TextInput
+                    size="sm"
+                    type="number"
+                    value={height()}
+                    onInput={(event) => setHeight(event.currentTarget.value)}
+                    aria-label="窗口高度"
+                    min={240}
+                    max={16384}
+                    class="create-size__input"
+                  />
+                  <span class="create-size__sep" aria-hidden="true" />
+                  <Switch checked={fullscreen()} onChange={setFullscreen} label="全屏启动" ariaLabel="全屏启动" />
+                </div>
+              </section>
+              <section class="create-field">
+                <div class="create-field__head">
+                  <label class="create-field__label" for="ci-server">自动连接服务器</label>
+                  <span class="create-field__hint">可选，启动后直接进入该服务器</span>
+                </div>
+                <TextInput
+                  id="ci-server"
+                  size="sm"
+                  fullWidth
+                  placeholder="mc.example.com"
+                  value={serverIp()}
+                  onInput={(event) => setServerIp(event.currentTarget.value)}
+                />
+              </section>
+              <section class="create-field">
+                <div class="create-field__head">
+                  <label class="create-field__label" for="ci-jvm">额外 JVM 参数</label>
+                  <span class="create-field__hint">每行一条；内存请用上方滑块，不要填写 -Xmx / -Xms</span>
+                </div>
+                <TextArea
+                  id="ci-jvm"
+                  rows={3}
+                  fullWidth
+                  value={jvmArgsText()}
+                  onInput={(event) => setJvmArgsText(event.currentTarget.value)}
+                  placeholder={"-XX:+UseG1GC\n-Dfml.ignoreInvalidMinecraftCertificates=true"}
+                  error={
+                    jvmMemoryConflict()
+                      ? `「${jvmMemoryConflict()}」与「最大内存」设置冲突，请勿重复填写内存参数`
+                      : undefined
+                  }
+                />
+              </section>
+            </div>
+          </Show>
+        </section>
+      </div>
+      <p class="create-tip">创建后会在后台安装所选版本与加载器，可在下载页查看进度。</p>
     </Dialog>
   );
 }

@@ -17,6 +17,9 @@
 @import "../ui/fabric-fields.css";
 @import "../ui/fabric-overlays.css";
 @import "../ui/compat.css";
+@import "../fabrickit/fabrickit.css";
+@import "./shell.css";
+@import "./views.css";
 @import "./motion.css";
 @import "./launcher.css";
 @import "./layout.css";

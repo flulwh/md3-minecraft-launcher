@@ -1,11 +1,7 @@
-import { Box } from "../ui";
-import { InputAdornment } from "../ui";
-import { TextField } from "../ui";
-import { Typography } from "../ui";
-import { createSignal, For } from "solid-js";
+import { For, Show, createSignal } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import type { MarketItemSummary } from "../api/types";
-import { MarketItemCard } from "../components/MarketItemCard";
+import { MarketItemCard, MarketItemSkeleton } from "../components/MarketItemCard";
 import {
   ActiveFilterChips,
   CategoryChips,
@@ -14,30 +10,24 @@ import {
   useMarketFilters,
 } from "../components/MarketFilters";
 import { AppIcon } from "../design-system/AppIcon";
-import { PageHeader } from "../design-system/PageHeader";
-import { StateView } from "../design-system/StateView";
 import { useMarketHome } from "../hooks/queries";
+import { Badge, Button, EmptyState, ErrorState, Kbd, PageHeader } from "../fabrickit";
 
-function FeedSection(props: {
-  title: string;
-  icon: string;
-  items: MarketItemSummary[] | undefined;
-}) {
+function FeedSection(props: { title: string; hint: string; icon: string; items: MarketItemSummary[] | undefined }) {
   return (
-    <section aria-label={props.title}>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5 }}>
-        <AppIcon name={props.icon} size={18} />
-        <Typography variant="subtitle2" sx={{ color: "text.secondary" }}>
-          {props.title}
-        </Typography>
-        <Typography variant="caption" sx={{ color: "text.disabled", ml: "auto" }}>
-          {props.items ? `${props.items.length} 项` : ""}
-        </Typography>
-      </Box>
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(2, 1fr)" }, gap: 1.5 }}>
-        <For each={props.items}>{(item) => <MarketItemCard item={item} />}</For>
-      </Box>
-    </section>
+    <Show when={props.items && props.items.length > 0}>
+      <section class="market-feed" aria-label={props.title}>
+        <header class="market-feed__head">
+          <span class="market-feed__icon"><AppIcon name={props.icon} size={16} /></span>
+          <h2>{props.title}</h2>
+          <span class="market-feed__hint">{props.hint}</span>
+          <span class="market-feed__count">{props.items!.length}</span>
+        </header>
+        <div class="market-grid">
+          <For each={props.items}>{(item) => <MarketItemCard item={item} />}</For>
+        </div>
+      </section>
+    </Show>
   );
 }
 
@@ -45,70 +35,103 @@ export function MarketplacePage() {
   const navigate = useNavigate();
   const [q, setQ] = createSignal("");
   const filters = useMarketFilters();
-  const { data, isLoading, error, refetch } = useMarketHome(() => ({
+  const home = useMarketHome(() => ({
     mcVersion: filters.mcVersion,
     loader: filters.loader,
     categories: filters.categories,
   }));
 
+  const submit = (): void => {
+    if (q().trim()) navigate(`/marketplace/search?q=${encodeURIComponent(q().trim())}`);
+  };
+  const total = () => (home.data?.featured.length ?? 0) + (home.data?.popular.length ?? 0) + (home.data?.updated.length ?? 0);
+
   return (
-    <Box class="fabric-page fabric-page--marketplace" component="section" sx={{ p: { xs: 2.5, md: 4 }, maxWidth: 1280, mx: "auto" }}>
+    <div class="fabric-page page page--market">
       <PageHeader
+        eyebrow="内容库"
         title="市场"
-        description="浏览 Mod、资源包与光影包，内容会按所选实例的游戏版本与加载器适配"
+        description="浏览 Mod、整合包、资源包与光影；内容会按所选实例的游戏版本与加载器适配。"
+        meta={
+          <span class="page-meta">
+            <span class="market-source"><span class="market-source__dot" />Modrinth</span>
+            <span class="home-hero__dot" />
+            <strong>{total()}</strong> 个项目
+          </span>
+        }
+        actions={
+          <Button variant="ghost" icon={<AppIcon name="refresh" size={16} />} loading={home.isFetching} onClick={() => void home.refetch()}>
+            刷新
+          </Button>
+        }
       />
 
-      <MarketAdapterBar />
-
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (q().trim()) navigate(`/marketplace/search?q=${encodeURIComponent(q().trim())}`);
-        }}
-        role="search"
-      >
-        <TextField
-          fullWidth
+      <form class="market-search" role="search" onSubmit={(event) => { event.preventDefault(); submit(); }}>
+        <AppIcon name="search" size={19} class="market-search__icon" />
+        <input
+          type="search"
           value={q()}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="搜索 Mod / 整合包 / 资源包…"
-          InputProps={{
-            startAdornment: (
-              <InputAdornment position="start">
-                <AppIcon name="search" size={20} />
-              </InputAdornment>
-            ),
-            endAdornment:
-              q().trim().length > 0 ? (
-                <InputAdornment position="end">
-                  <AppIcon name="arrow_forward" size={18} />
-                </InputAdornment>
-              ) : undefined,
-          }}
-          sx={{ mb: 3 }}
+          onInput={(event) => setQ(event.currentTarget.value)}
+          placeholder="搜索 Mod、整合包、资源包…"
+          aria-label="搜索市场内容"
+          autocomplete="off"
         />
+        <Show when={q().trim()}>
+          <button type="button" class="market-search__clear" aria-label="清空搜索" onClick={() => setQ("")}>
+            <AppIcon name="close" size={14} />
+          </button>
+        </Show>
+        <span class="market-search__hint">按 <Kbd>Enter</Kbd> 搜索</span>
+        <Button type="submit" size="sm" variant="primary" icon={<AppIcon name="arrow_forward" size={15} />} disabled={!q().trim()}>
+          搜索
+        </Button>
       </form>
 
+      <MarketAdapterBar />
       <ActiveFilterChips />
 
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", mb: 3 }}>
-        <Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0 }}>
-          分类
-        </Typography>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap" }}>
-          <CategoryChips />
-        </Box>
-        <Box sx={{ flex: 1 }} />
+      <div class="market-browse">
+        <span class="market-browse__label">分类</span>
+        <CategoryChips />
+        <span class="market-browse__spacer" />
         <SortSelect />
-      </Box>
+      </div>
 
-      <StateView loading={isLoading} error={error} onRetry={() => void refetch()}>
-        <Box sx={{ display: "grid", gap: 3 }}>
-          <FeedSection title="精选" icon="star" items={data?.featured} />
-          <FeedSection title="最热" icon="whatshot" items={data?.popular} />
-          <FeedSection title="最近更新" icon="update" items={data?.updated} />
-        </Box>
-      </StateView>
-    </Box>
+      <Show when={home.isLoading}>
+        <div class="market-feeds" aria-busy="true" aria-label="正在载入市场内容">
+          <section class="market-feed">
+            <header class="market-feed__head"><span class="market-feed__icon"><AppIcon name="star" size={16} /></span><h2>精选</h2></header>
+            <div class="market-grid">
+              <For each={[0, 1, 2, 3]}>{() => <MarketItemSkeleton />}</For>
+            </div>
+          </section>
+        </div>
+      </Show>
+
+      <Show when={home.error}>
+        {(error) => <ErrorState error={error()} onRetry={() => void home.refetch()} title="无法载入市场内容" />}
+      </Show>
+
+      <Show when={!home.isLoading && !home.error && total() === 0}>
+        <EmptyState
+          icon={<AppIcon name="storefront" size={26} />}
+          title="这个筛选下没有内容"
+          description="试试切换实例、清除分类筛选，或直接搜索关键词。"
+        />
+      </Show>
+
+      <div class="market-feeds">
+        <FeedSection title="精选" hint="编辑推荐与本版本热门" icon="star" items={home.data?.featured} />
+        <FeedSection title="最热" hint="按下载量排序" icon="flame" items={home.data?.popular} />
+        <FeedSection title="最近更新" hint="刚刚发布新版本" icon="refresh" items={home.data?.updated} />
+      </div>
+
+      <Show when={!home.isLoading && home.data && total() > 0}>
+        <div class="market-foot">
+          <Badge size="sm" tone="outline"><AppIcon name="info" size={11} />内容来自 Modrinth</Badge>
+          <span>安装内容会写入所选实例的对应文件夹。</span>
+        </div>
+      </Show>
+    </div>
   );
 }

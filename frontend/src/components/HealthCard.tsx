@@ -1,20 +1,15 @@
-import { Box } from "../ui";
-import { Button } from "../ui";
-import { Card } from "../ui";
-import { Chip } from "../ui";
-import { CircularProgress } from "../ui";
-import { Divider } from "../ui";
-import { Typography } from "../ui";
 import { For, Show } from "solid-js";
 import type { HealthStatus } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
 import { useInstanceHealth, useRepairInstance } from "../hooks/queries";
 import { toast } from "../stores/toastStore";
+import { fmtBytes } from "../lib/format";
+import { Badge, Button, ErrorState, IconButton, Skeleton, Tip, type BadgeTone } from "../fabrickit";
 
-const STATUS_META: Record<HealthStatus, { color: string; icon: string; label: string }> = {
-  ok: { color: "#4caf50", icon: "check_circle", label: "正常" },
-  warn: { color: "#f9a825", icon: "warning", label: "注意" },
-  issue: { color: "#f44336", icon: "error", label: "异常" },
+const STATUS_META: Record<HealthStatus, { tone: BadgeTone; icon: string; label: string }> = {
+  ok: { tone: "success", icon: "check_circle", label: "正常" },
+  warn: { tone: "warning", icon: "warning", label: "注意" },
+  issue: { tone: "danger", icon: "error", label: "异常" },
 };
 
 export function HealthCard(props: { instanceId: string; scrollKey: string }) {
@@ -23,107 +18,88 @@ export function HealthCard(props: { instanceId: string; scrollKey: string }) {
   const report = () => health.data;
 
   const overall = () => report()?.overall ?? "healthy";
-  const statusColor = () =>
-    overall() === "healthy" ? "#4caf50" : overall() === "not_installed" ? "#9e9e9e" : "#f9a825";
+  const tone = (): BadgeTone => (overall() === "healthy" ? "success" : overall() === "not_installed" ? "neutral" : "warning");
+  const title = () =>
+    overall() === "healthy" ? "实例状态健康" : overall() === "not_installed" ? "尚未安装" : "发现需要处理的问题";
 
   return (
-    <Card id={props.scrollKey} sx={{ p: 2.5, scrollMarginTop: 10 }}>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1, pb: 1.5 }}>
-        <AppIcon name="health_and_safety" size={22} />
-        <Typography variant="subtitle1" sx={{ flex: 1, fontWeight: 600 }}>
-          实例健康状态
-        </Typography>
-        <Show when={health.isRefetching}>
-          <CircularProgress size={16} />
-        </Show>
-      </Box>
+    <section class="fk-card health-card" id={props.scrollKey} aria-label="实例健康状态">
+      <header class="detail-card-head">
+        <span class="detail-card-head__icon"><AppIcon name="health_and_safety" size={16} /></span>
+        <h2>实例健康状态</h2>
+        <span class="health-card__time">
+          {report() ? `最后检查 ${new Date(report()!.at).toLocaleTimeString("zh-CN")}` : "正在检查…"}
+        </span>
+        <Tip label="重新检查">
+          <IconButton label="重新检查健康状态" size="sm" disabled={health.isFetching} onClick={() => void health.refetch()}>
+            <AppIcon name="sync" size={15} />
+          </IconButton>
+        </Tip>
+      </header>
 
-      <Show
-        when={report()}
-        fallback={
-          <Typography variant="body2" sx={{ color: "text.secondary" }}>
-            正在检查…
-          </Typography>
-        }
-      >
+      <Show when={health.isLoading}>
+        <div class="health-card__loading" aria-busy="true">
+          <Skeleton width={44} height={44} radius={14} />
+          <div><Skeleton width="34%" height={14} /><Skeleton width="62%" height={9} /></div>
+        </div>
+      </Show>
+
+      <Show when={health.error}>
+        {(error) => <ErrorState error={error()} onRetry={() => void health.refetch()} title="无法读取健康状态" />}
+      </Show>
+
+      <Show when={report()}>
         {(r) => (
           <>
-            <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, pb: 1.5 }}>
-              <Box
-                sx={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: "50%",
-                  display: "grid",
-                  placeItems: "center",
-                  color: "#fff",
-                  bgcolor: statusColor(),
-                }}
-              >
-                <AppIcon
-                  name={overall() === "healthy" ? "check" : overall() === "not_installed" ? "info" : "warning_amber"}
-                  size={26}
-                />
-              </Box>
-              <Box>
-                <Typography variant="subtitle1" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
-                  {overall() === "healthy" ? "实例状态健康" : overall() === "not_installed" ? "尚未安装" : "发现需要处理的问题"}
-                </Typography>
-                <Typography variant="caption" sx={{ color: "text.secondary" }}>
-                  最后检查：{new Date(r().at).toLocaleTimeString()}
-                </Typography>
-              </Box>
-            </Box>
+            <div class="health-summary">
+              <span class="health-summary__mark" data-tone={tone()}><AppIcon name={overall() === "healthy" ? "check" : overall() === "not_installed" ? "info" : "warning"} size={20} /></span>
+              <div class="health-summary__text">
+                <strong>{title()}</strong>
+                <span>{r().categories.filter((c) => c.status !== "ok").length} 项需要注意 · {r().categories.length} 项检查</span>
+              </div>
+              <div class="health-summary__stats">
+                <span><b>{r().mods.total}</b> Mods{r().mods.disabled > 0 ? ` · ${r().mods.disabled} 停用` : ""}</span>
+                <span><b>{r().saves.count}</b> 存档 · {fmtBytes(r().saves.sizeBytes)}</span>
+                <Show when={r().corruptFiles.length > 0}>
+                  <span class="danger-text"><b>{r().corruptFiles.length}</b> 异常文件</span>
+                </Show>
+              </div>
+            </div>
 
-            <Box sx={{ display: "grid", gap: 0.5 }}>
+            <div class="health-list">
               <For each={r().categories}>
-                {(c) => {
-                  const meta = STATUS_META[c.status];
+                {(category) => {
+                  const meta = STATUS_META[category.status];
                   return (
-                    <Box
-                      sx={{ display: "flex", alignItems: "center", gap: 1, px: 1, py: 0.5, borderRadius: 1.5, bgcolor: "surfaceContainerLow" }}
-                    >
-                      <Box component="span" sx={{ display: "inline-flex", color: meta.color }}>
-                        <AppIcon name={meta.icon} size={16} />
-                      </Box>
-                      <Typography variant="body2" sx={{ fontWeight: 600, width: 110 }}>
-                        {c.label}
-                      </Typography>
-                      <Typography variant="body2" noWrap sx={{ flex: 1, color: "text.secondary" }}>
-                        {c.message}
-                      </Typography>
-                      <Chip size="small" label={meta.label} />
-                    </Box>
+                    <div class="health-row" data-status={category.status}>
+                      <span class="health-row__icon"><AppIcon name={meta.icon} size={14} /></span>
+                      <span class="health-row__label">{category.label}</span>
+                      <span class="health-row__message" title={category.message}>{category.message}</span>
+                      <Badge size="sm" tone={meta.tone}>{meta.label}</Badge>
+                    </div>
                   );
                 }}
               </For>
-            </Box>
+            </div>
 
             <Show when={r().corruptFiles.length > 0}>
-              <>
-                <Divider sx={{ my: 1.5 }} />
-                <Typography variant="body2" sx={{ color: "error.main", pb: 1 }}>
-                  检测到 {r().corruptFiles.length} 个异常文件
-                </Typography>
-                <Box sx={{ maxHeight: 140, overflow: "auto", display: "grid", gap: 0.25 }}>
+              <div class="health-corrupt">
+                <span class="health-corrupt__title">异常文件</span>
+                <div class="health-corrupt__list">
                   <For each={r().corruptFiles}>
-                    {(f) => (
-                      <Typography variant="caption" noWrap sx={{ color: "text.secondary", fontFamily: "monospace" }}>
-                        {f.reason} · {f.file}
-                      </Typography>
-                    )}
+                    {(file) => <code>{file.reason} · {file.file}</code>}
                   </For>
-                </Box>
-              </>
+                </div>
+              </div>
             </Show>
 
             <Show when={overall() !== "healthy" && overall() !== "not_installed"}>
-              <Box sx={{ display: "flex", gap: 1, pt: 1.5 }}>
+              <div class="health-actions">
                 <Button
-                  size="small"
-                  variant="contained"
-                  color="error"
-                  startIcon={<AppIcon name="build" size={16} />}
+                  size="sm"
+                  variant="primary"
+                  icon={<AppIcon name="build" size={14} />}
+                  loading={repair.isPending}
                   onClick={() =>
                     repair.mutate(undefined, {
                       onSuccess: () => {
@@ -133,24 +109,14 @@ export function HealthCard(props: { instanceId: string; scrollKey: string }) {
                       onError: (err) => toast.error(err instanceof Error ? err.message : "修复失败"),
                     })
                   }
-                  disabled={repair.isPending}
                 >
-                  {repair.isPending ? "修复中…" : "一键修复"}
+                  一键修复
                 </Button>
-                <Button
-                  size="small"
-                  variant="outlined"
-                  startIcon={<AppIcon name="sync" size={16} />}
-                  onClick={() => void health.refetch()}
-                  disabled={health.isFetching}
-                >
-                  重新检查
-                </Button>
-              </Box>
+              </div>
             </Show>
           </>
         )}
       </Show>
-    </Card>
+    </section>
   );
 }

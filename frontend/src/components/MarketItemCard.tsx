@@ -1,11 +1,8 @@
-import { Box } from "../ui";
-import { Card } from "../ui";
-import { Chip } from "../ui";
-import { Typography } from "../ui";
+import { Show, createSignal } from "solid-js";
 import { A } from "@solidjs/router";
-import { Show } from "solid-js";
 import type { MarketItemSummary } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
+import { Badge, type BadgeTone } from "../fabrickit";
 
 const TYPE_LABELS: Record<string, string> = {
   mod: "Mod",
@@ -14,97 +11,59 @@ const TYPE_LABELS: Record<string, string> = {
   shader: "光影",
 };
 
-function typeLabel(type: string): string {
+const TYPE_TONES: Record<string, BadgeTone> = {
+  mod: "neutral",
+  modpack: "accent",
+  resourcepack: "outline",
+  shader: "outline",
+};
+
+export function typeLabel(type: string): string {
   return TYPE_LABELS[type] ?? type;
 }
 
-export function MarketItemCard(props: { item: MarketItemSummary }) {
-  return (
-    <Card
-      component={A}
-      href={`/marketplace/item/${encodeURIComponent(props.item.id)}`}
-      sx={{
-        p: 1.75,
-        display: "flex",
-        color: "text.primary",
-        textDecoration: "none",
-        gap: 1.75,
-        cursor: "pointer",
-        borderRadius: 3,
-        transition: "transform 200ms ease, border-color 200ms ease, box-shadow 200ms ease",
-        "&:hover": {
-          borderColor: "#a3bd9a",
-        },
-      }}
-    >
-      <Show
-        when={props.item.iconUrl}
-        fallback={
-          <Box
-            sx={{
-              width: 52,
-              height: 52,
-              borderRadius: 2,
-              flexShrink: 0,
-              bgcolor: "surfaceContainerHigh",
-              color: "text.secondary",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-            }}
-          >
-            <AppIcon name="extension" size={24} />
-          </Box>
-        }
-      >
-        <Box
-          component="img"
-          src={props.item.iconUrl}
-          alt=""
-          loading="lazy"
-          sx={{
-            width: 52,
-            height: 52,
-            borderRadius: 2,
-            flexShrink: 0,
-            objectFit: "cover",
-          }}
-        />
-      </Show>
+const compact = new Intl.NumberFormat("zh-CN", { notation: "compact", maximumFractionDigits: 1 });
 
-      <Box sx={{ minWidth: 0, flex: 1 }}>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
-          <Typography variant="subtitle1" noWrap sx={{ fontWeight: 600, flex: 1 }}>
-            {props.item.name}
-          </Typography>
-          <Chip size="small" label={typeLabel(props.item.type)} sx={{ height: 20, fontSize: 11 }} />
-        </Box>
-        <Box
-          sx={{
-            typography: "body2",
-            color: "text.secondary",
-            mt: 0.25,
-            display: "-webkit-box",
-            WebkitLineClamp: 2,
-            WebkitBoxOrient: "vertical",
-            overflow: "hidden",
-            minHeight: "2.5em",
-          }}
+/** A market tile that stays legible with or without a project icon. */
+export function MarketItemCard(props: { item: MarketItemSummary; compact?: boolean }) {
+  const [failed, setFailed] = createSignal(false);
+  return (
+    <A class="market-card fk-card" href={`/marketplace/item/${encodeURIComponent(props.item.id)}`} data-compact={props.compact || undefined}>
+      <div class="market-card__icon">
+        <Show
+          when={props.item.iconUrl && !failed()}
+          fallback={<span class="market-card__fallback">{[...props.item.name][0] ?? "M"}</span>}
         >
-          {props.item.description || "暂无简介"}
-        </Box>
-        <Box sx={{ typography: "caption", color: "text.secondary", mt: 0.5, display: "flex", alignItems: "center", gap: 1.5 }}>
-          <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.4 }}>
-            <AppIcon name="download" size={14} />
-            {props.item.downloads.toLocaleString("zh-CN")}
-          </Box>
+          <img src={props.item.iconUrl!} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
+        </Show>
+      </div>
+      <div class="market-card__body">
+        <div class="market-card__title">
+          <h3 title={props.item.name}>{props.item.name}</h3>
+          <Badge size="sm" tone={TYPE_TONES[props.item.type] ?? "neutral"}>{typeLabel(props.item.type)}</Badge>
+        </div>
+        <p class="market-card__desc">{props.item.description || "暂无简介"}</p>
+        <div class="market-card__meta">
+          <span class="market-card__stat"><AppIcon name="download" size={12} />{compact.format(props.item.downloads)}</span>
           <Show when={props.item.author}>
-            <Typography component="span" noWrap sx={{ overflow: "hidden", textOverflow: "ellipsis" }}>
-              {props.item.author}
-            </Typography>
+            <span class="market-card__author">{props.item.author}</span>
           </Show>
-        </Box>
-      </Box>
-    </Card>
+          <span class="market-card__open" aria-hidden="true"><AppIcon name="arrow_forward" size={13} /></span>
+        </div>
+      </div>
+    </A>
+  );
+}
+
+export function MarketItemSkeleton() {
+  return (
+    <div class="market-card fk-card market-card--loading" aria-hidden="true">
+      <span class="fk-skeleton market-card__icon" />
+      <div class="market-card__body">
+        <span class="fk-skeleton" style={{ width: "46%", height: "13px" }} />
+        <span class="fk-skeleton" style={{ width: "100%", height: "10px" }} />
+        <span class="fk-skeleton" style={{ width: "32%", height: "9px" }} />
+      </div>
+    </div>
   );
 }
