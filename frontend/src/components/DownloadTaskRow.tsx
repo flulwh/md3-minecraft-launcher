@@ -1,13 +1,9 @@
-import { Box } from "../ui";
-import { IconButton } from "../ui";
-import { LinearProgress } from "../ui";
-import { Tooltip } from "../ui";
-import { Typography } from "../ui";
 import { Show, onCleanup, onMount } from "solid-js";
 import type { DownloadTaskSnapshot } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
 import { basename, fmtBytes, fmtEta, fmtSpeed } from "../lib/format";
 import { downloadStore } from "../stores/downloadStore";
+import { Badge, IconButton, ProgressBar, Tip, type BadgeTone } from "../fabrickit";
 
 const KIND_META: Record<string, { icon: string; label: string }> = {
   client: { icon: "sports_esports", label: "游戏本体" },
@@ -31,13 +27,13 @@ const STATUS_LABEL: Record<string, string> = {
   cancelled: "已取消",
 };
 
-const STATUS_COLOR: Record<string, string> = {
-  pending: "text.secondary",
-  downloading: "primary.main",
-  paused: "warning.main",
-  completed: "success.main",
-  failed: "error.main",
-  cancelled: "text.secondary",
+const STATUS_TONE: Record<string, BadgeTone> = {
+  pending: "neutral",
+  downloading: "accent",
+  paused: "warning",
+  completed: "success",
+  failed: "danger",
+  cancelled: "neutral",
 };
 
 const FALLBACK_META = { icon: "file_download", label: "其他" };
@@ -65,6 +61,8 @@ export function DownloadTaskRow(props: DownloadTaskRowProps) {
   const meta = () => KIND_META[t().kind] ?? FALLBACK_META;
   const indeterminate = () =>
     (t().status === "pending" || t().status === "downloading") && t().totalBytes === null;
+  const progressTone = () =>
+    t().status === "failed" ? "danger" as const : t().status === "paused" ? "warning" as const : t().status === "completed" ? "success" as const : "accent" as const;
 
   // Rows grow when a long filename/error wraps or the window narrows, so the
   // list measures the real rendered height instead of assuming a fixed one.
@@ -99,118 +97,78 @@ export function DownloadTaskRow(props: DownloadTaskRowProps) {
   });
 
   return (
-    <Box
-      ref={(el: HTMLDivElement) => {
-        rowRef = el;
-      }}
+    <div
+      ref={(el) => { rowRef = el; }}
+      class="dl-row"
       data-download-row=""
       data-download-task-id={t().taskId}
-      sx={{
-        display: "grid",
-        gridTemplateColumns: { xs: "auto minmax(0,1fr)", sm: "auto minmax(0,1fr) auto" },
-        gap: { xs: 1, md: 2 },
-        alignItems: "center",
-        py: 1.25,
-        px: 2,
-        borderBottom: 1,
-        borderColor: "divider",
-        minWidth: 0,
-        boxSizing: "border-box",
-      }}
+      data-status={t().status}
     >
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, minWidth: 0 }}>
-        <Box
-          sx={{
-            width: 34,
-            height: 34,
-            flexShrink: 0,
-            borderRadius: 2,
-            bgcolor: "secondary.container",
-            color: "secondary.onContainer",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          <AppIcon name={meta().icon} size={18} />
-        </Box>
-        <Box sx={{ minWidth: 0, flex: 1 }}>
-          <Typography variant="body2" noWrap sx={{ fontWeight: 500 }}>
-            {meta().label}
-          </Typography>
-          <Tooltip title={t().dest}>
-            <Typography
-              variant="caption"
-              sx={{
-                color: "text.secondary",
-                display: "block",
-                lineHeight: 1.35,
-                whiteSpace: "normal",
-                overflowWrap: "anywhere",
-                wordBreak: "break-word",
-                minWidth: 0,
-              }}
-            >
-              {basename(t().dest)}
-              {t().error ? ` · ${t().error}` : ""}
-            </Typography>
-          </Tooltip>
-        </Box>
-      </Box>
+      <div class="dl-row__icon" data-kind={t().kind} aria-hidden="true">
+        <AppIcon name={meta().icon} size={17} />
+      </div>
 
-      <Box sx={{ minWidth: 0 }}>
-        <LinearProgress
-          variant={indeterminate() ? "indeterminate" : "determinate"}
-          value={Math.min(100, Math.max(0, t().progressPct))}
-          color={t().status === "failed" ? "error" : t().status === "paused" ? "warning" : "primary"}
-          sx={{ mb: 0.5 }}
+      <div class="dl-row__body">
+        <div class="dl-row__heading">
+          <span class="dl-row__kind">{meta().label}</span>
+          <Badge size="sm" tone={STATUS_TONE[t().status] ?? "neutral"} busy={t().status === "downloading" || t().status === "pending"}>
+            {STATUS_LABEL[t().status] ?? t().status}
+          </Badge>
+        </div>
+        <Tip label={t().dest}>
+          <span class="dl-row__file">{basename(t().dest)}</span>
+        </Tip>
+        <Show when={t().error}>
+          <span class="dl-row__error">{t().error}</span>
+        </Show>
+        <ProgressBar
+          class="dl-row__progress"
+          value={indeterminate() ? null : Math.min(100, Math.max(0, t().progressPct))}
+          indeterminate={indeterminate()}
+          tone={progressTone()}
+          size="sm"
+          label={`${meta().label} ${Math.round(t().progressPct)}%`}
         />
-        <Box sx={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", columnGap: 1, rowGap: 0.25, typography: "caption", color: "text.secondary", minWidth: 0 }}>
-          <span style={{ "white-space": "nowrap" }}>
+        <div class="dl-row__stats">
+          <span>
             {fmtBytes(t().receivedBytes)}
             {t().totalBytes !== null ? ` / ${fmtBytes(t().totalBytes)}` : ""}
           </span>
           <Show when={t().status === "downloading"}>
-            <span style={{ "white-space": "nowrap" }}>
-              {fmtSpeed(t().speedBps)} · 剩余 {fmtEta(t().etaSec)}
-            </span>
+            <span>{fmtSpeed(t().speedBps)} · 剩余 {fmtEta(t().etaSec)}</span>
           </Show>
-        </Box>
-      </Box>
+        </div>
+      </div>
 
-      <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, justifyContent: "flex-end", minWidth: 0, gridColumn: { xs: "1 / -1", sm: "auto" } }}>
-        <Typography variant="caption" sx={{ width: 52, textAlign: "right", whiteSpace: "nowrap", color: STATUS_COLOR[t().status] ?? "text.secondary", fontWeight: 600 }}>
-          {STATUS_LABEL[t().status] ?? t().status}
-        </Typography>
+      <div class="dl-row__actions">
         <Show when={t().status === "downloading"}>
-          <>
-            <Tooltip title="暂停">
-              <IconButton aria-label={`暂停 ${basename(t().dest)}`} onClick={() => props.onControl(t().taskId, "pause")}>
-                <AppIcon name="pause" size={18} />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title="取消">
-              <IconButton aria-label={`取消 ${basename(t().dest)}`} onClick={() => props.onControl(t().taskId, "cancel")}>
-                <AppIcon name="close" size={18} />
-              </IconButton>
-            </Tooltip>
-          </>
+          <Tip label="暂停">
+            <IconButton label={`暂停 ${basename(t().dest)}`} size="sm" onClick={() => props.onControl(t().taskId, "pause")}>
+              <AppIcon name="pause" size={16} />
+            </IconButton>
+          </Tip>
+          <Tip label="取消">
+            <IconButton label={`取消 ${basename(t().dest)}`} size="sm" onClick={() => props.onControl(t().taskId, "cancel")}>
+              <AppIcon name="close" size={16} />
+            </IconButton>
+          </Tip>
         </Show>
         <Show when={t().status === "paused"}>
-          <>
-            <Tooltip title="继续">
-              <IconButton aria-label={`继续 ${basename(t().dest)}`} onClick={() => props.onControl(t().taskId, "resume")}>
-                <AppIcon name="play_arrow" filled size={18} />
-              </IconButton>
-            </Tooltip>
-            <Tooltip title="取消">
-              <IconButton aria-label={`取消 ${basename(t().dest)}`} onClick={() => props.onControl(t().taskId, "cancel")}>
-                <AppIcon name="close" size={18} />
-              </IconButton>
-            </Tooltip>
-          </>
+          <Tip label="继续">
+            <IconButton label={`继续 ${basename(t().dest)}`} size="sm" onClick={() => props.onControl(t().taskId, "resume")}>
+              <AppIcon name="play_arrow" size={16} />
+            </IconButton>
+          </Tip>
+          <Tip label="取消">
+            <IconButton label={`取消 ${basename(t().dest)}`} size="sm" onClick={() => props.onControl(t().taskId, "cancel")}>
+              <AppIcon name="close" size={16} />
+            </IconButton>
+          </Tip>
         </Show>
-      </Box>
-    </Box>
+        <Show when={t().status === "completed"}>
+          <AppIcon name="check_circle" size={16} class="dl-row__done" />
+        </Show>
+      </div>
+    </div>
   );
 }

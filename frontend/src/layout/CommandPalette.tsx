@@ -1,7 +1,8 @@
-import { Box, Dialog, DialogContent, DialogTitle, InputBase, List, ListItemButton, ListItemIcon, Typography } from "../ui";
-import { createEffect, createMemo, createSignal, For, on, onCleanup, Show, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show, type JSX } from "solid-js";
+import { Portal } from "solid-js/web";
 import { useNavigate } from "@solidjs/router";
 import { AppIcon } from "../design-system/AppIcon";
+import { Kbd, cx } from "../fabrickit";
 import { useInstances } from "../hooks/queries";
 import { loaderLabel } from "../lib/format";
 import { startLaunch } from "../lib/actions";
@@ -12,154 +13,163 @@ interface Command {
   icon: string;
   label: string;
   hint?: string;
+  group: string;
   run: () => void;
 }
 
 export function CommandPalette(): JSX.Element {
-  const open = uiStore((s) => s.paletteOpen);
-  const setOpen = uiStore((s) => s.setPaletteOpen);
+  const open = uiStore((state) => state.paletteOpen);
+  const setOpen = uiStore((state) => state.setPaletteOpen);
   const [query, setQuery] = createSignal("");
   const [activeIndex, setActiveIndex] = createSignal(0);
-  let inputRef: HTMLInputElement | undefined;
+  let input: HTMLInputElement | undefined;
+  let previous: HTMLElement | null = null;
   const navigate = useNavigate();
   const instances = useInstances();
 
   const commands = createMemo<Command[]>(() => {
-    const navCommands: Command[] = [
-      { id: "nav-home", icon: "home", label: "前往首页", run: () => navigate("/") },
-      { id: "nav-instances", icon: "widgets", label: "前往实例", run: () => navigate("/instances") },
-      { id: "nav-marketplace", icon: "storefront", label: "前往市场", run: () => navigate("/marketplace") },
-      { id: "nav-downloads", icon: "download", label: "前往下载", run: () => navigate("/downloads") },
-      { id: "nav-accounts", icon: "person", label: "前往账户", run: () => navigate("/accounts") },
-      { id: "nav-settings", icon: "settings", label: "前往设置", run: () => navigate("/settings") },
+    const nav: Command[] = [
+      { id: "nav-home", icon: "home", label: "前往启动页", group: "页面", run: () => navigate("/") },
+      { id: "nav-instances", icon: "widgets", label: "前往实例", group: "页面", run: () => navigate("/instances") },
+      { id: "nav-marketplace", icon: "storefront", label: "前往市场", group: "页面", run: () => navigate("/marketplace") },
+      { id: "nav-downloads", icon: "download", label: "前往下载", group: "页面", run: () => navigate("/downloads") },
+      { id: "nav-accounts", icon: "person", label: "前往账户", group: "页面", run: () => navigate("/accounts") },
+      { id: "nav-settings", icon: "settings", label: "前往设置", group: "页面", run: () => navigate("/settings") },
     ];
-    const instanceCommands: Command[] = (instances.data ?? []).map((i) => ({
-      id: `inst-${i.id}`,
+    const play: Command[] = (instances.data ?? []).map((instance) => ({
+      id: `inst-${instance.id}`,
       icon: "play_arrow",
-      label: `启动「${i.name}」`,
-      hint: `Minecraft ${i.minecraftVersion} · ${loaderLabel(i.loader)}`,
+      label: `启动「${instance.name}」`,
+      hint: `Minecraft ${instance.minecraftVersion} · ${loaderLabel(instance.loader)}`,
+      group: "实例",
       run: () => {
-        void startLaunch(i.id);
-        navigate(`/instances/${i.id}`);
+        void startLaunch(instance.id);
+        navigate(`/instances/${instance.id}`);
       },
     }));
-    return [...instanceCommands, ...navCommands];
+    return [...play, ...nav];
   });
 
-  const filtered = createMemo<Command[]>(() => {
+  const filtered = createMemo(() => {
     const q = query().trim().toLowerCase();
-    const list = commands();
-    if (!q) return list;
-    return list.filter(
-      (c) => c.label.toLowerCase().includes(q) || (c.hint?.toLowerCase().includes(q) ?? false),
+    if (!q) return commands();
+    return commands().filter((command) =>
+      command.label.toLowerCase().includes(q) || (command.hint?.toLowerCase().includes(q) ?? false),
     );
   });
 
-  createEffect(
-    on(open, (isOpen) => {
-      if (isOpen) {
-        setQuery("");
-        setActiveIndex(0);
-        const timer = window.setTimeout(() => inputRef?.focus(), 50);
-        onCleanup(() => window.clearTimeout(timer));
+  createEffect(() => {
+    if (!open()) return;
+    setQuery("");
+    setActiveIndex(0);
+    previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const timer = window.setTimeout(() => input?.focus(), 40);
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setOpen(false);
       }
-    }),
-  );
+    };
+    document.addEventListener("keydown", onKey);
+    onCleanup(() => {
+      window.clearTimeout(timer);
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+      if (previous?.isConnected) previous.focus();
+    });
+  });
 
-  createEffect(
-    on(
-      query,
-      () => {
-        setActiveIndex(0);
-      },
-      { defer: true },
-    ),
-  );
+  createEffect(() => {
+    query();
+    setActiveIndex(0);
+  });
 
-  const runCommand = (command: Command | undefined): void => {
+  const run = (command: Command | undefined): void => {
     if (!command) return;
     setOpen(false);
     command.run();
   };
 
-  const onKeyDown = (e: KeyboardEvent): void => {
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setActiveIndex((i) => Math.max(0, Math.min(i + 1, filtered().length - 1)));
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setActiveIndex((i) => Math.max(i - 1, 0));
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      runCommand(filtered()[activeIndex()]);
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setActiveIndex((index) => Math.min(index + 1, filtered().length - 1));
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setActiveIndex((index) => Math.max(0, index - 1));
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      run(filtered()[activeIndex()]);
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      setActiveIndex(0);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      setActiveIndex(Math.max(0, filtered().length - 1));
     }
   };
 
   return (
-    <Dialog
-      open={open()}
-      aria-labelledby="command-palette-title"
-      onClose={() => setOpen(false)}
-      maxWidth="sm"
-      fullWidth
-      PaperProps={{ sx: { alignSelf: "flex-start", mt: "12vh" } }}
-      onKeyDown={onKeyDown}
-    >
-      <DialogTitle id="command-palette-title" sx={{ position: "absolute", width: 1, height: 1, p: 0, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }}>命令面板</DialogTitle>
-      <DialogContent sx={{ p: 0 }}>
-        <InputBase
-          inputRef={(el: HTMLInputElement | HTMLTextAreaElement) => {
-            inputRef = el as HTMLInputElement;
-          }}
-          fullWidth
-          placeholder="搜索实例或页面…"
-          value={query()}
-          onChange={(_e, value) => setQuery(value)}
-          sx={{ px: 2.5, py: 1.75, borderBottom: 1, borderColor: "divider" }}
-          inputProps={{
-            "aria-label": "命令搜索",
-            role: "combobox",
-            "aria-autocomplete": "list",
-            "aria-expanded": open(),
-            "aria-controls": "command-list",
-            "aria-activedescendant": filtered()[activeIndex()] ? `command-option-${activeIndex()}` : undefined,
-          }}
-        />
-        <Box role="status" aria-live="polite" sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }}>{filtered().length} 个结果</Box>
-        <Show when={filtered().length === 0}>
-          <Typography variant="body2" sx={{ color: "text.secondary", textAlign: "center", py: 3 }}>
-            没有匹配的结果
-          </Typography>
-        </Show>
-        <List id="command-list" aria-label="搜索结果" dense sx={{ maxHeight: 320, overflowY: "auto", py: 1 }} role="listbox">
-          <For each={filtered()}>
-            {(c, idx) => (
-              <ListItemButton
-                id={`command-option-${idx()}`}
-                tabIndex={-1}
-                role="option"
-                aria-selected={idx() === activeIndex()}
-                selected={idx() === activeIndex()}
-                onClick={() => runCommand(c)}
-                onMouseEnter={() => setActiveIndex(idx())}
-                sx={{ borderRadius: 2, mx: 1, mb: 0.25 }}
-              >
-                <ListItemIcon sx={{ minWidth: 36 }}>
-                  <AppIcon name={c.icon} size={20} />
-                </ListItemIcon>
-                <Typography variant="body2" sx={{ fontWeight: 500 }}>
-                  {c.label}
-                </Typography>
-                <Show when={c.hint}>
-                  <Typography variant="caption" sx={{ ml: "auto", color: "text.secondary" }}>
-                    {c.hint}
-                  </Typography>
-                </Show>
-              </ListItemButton>
-            )}
-          </For>
-        </List>
-      </DialogContent>
-    </Dialog>
+    <Portal>
+      <Show when={open()}>
+        <div class="fk-command-layer" onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>
+          <div class="fk-command" role="dialog" aria-modal="true" aria-label="命令面板">
+            <div class="fk-command__head">
+              <AppIcon name="search" size={18} />
+              <input
+                ref={input}
+                class="fk-command__input"
+                type="text"
+                placeholder="搜索实例或页面…"
+                value={query()}
+                aria-label="命令搜索"
+                role="combobox"
+                aria-expanded="true"
+                aria-controls="command-list"
+                aria-activedescendant={filtered()[activeIndex()] ? `command-option-${activeIndex()}` : undefined}
+                onInput={(event) => setQuery(event.currentTarget.value)}
+                onKeyDown={onKeyDown}
+              />
+              <Kbd>Esc</Kbd>
+            </div>
+            <div class="fk-command__meta" role="status" aria-live="polite">
+              {query() ? `${filtered().length} 个结果` : "快速跳转或启动一个实例"}
+            </div>
+            <Show
+              when={filtered().length > 0}
+              fallback={<div class="fk-command__empty">没有匹配的结果</div>}
+            >
+              <div id="command-list" class="fk-command__list" role="listbox" aria-label="搜索结果">
+                <For each={filtered()}>
+                  {(command, index) => (
+                    <button
+                      id={`command-option-${index()}`}
+                      type="button"
+                      role="option"
+                      class={cx("fk-command__item", index() === activeIndex() && "is-active")}
+                      aria-selected={index() === activeIndex()}
+                      onMouseEnter={() => setActiveIndex(index())}
+                      onClick={() => run(command)}
+                    >
+                      <span class="fk-command__icon" aria-hidden="true"><AppIcon name={command.icon} size={17} /></span>
+                      <span class="fk-command__label">{command.label}</span>
+                      <Show when={command.hint}><span class="fk-command__hint">{command.hint}</span></Show>
+                      <span class="fk-command__group">{command.group}</span>
+                    </button>
+                  )}
+                </For>
+              </div>
+            </Show>
+            <footer class="fk-command__foot">
+              <span><Kbd>↑</Kbd><Kbd>↓</Kbd> 选择</span>
+              <span><Kbd>↵</Kbd> 执行</span>
+              <span><Kbd>Esc</Kbd> 关闭</span>
+            </footer>
+          </div>
+        </div>
+      </Show>
+    </Portal>
   );
 }

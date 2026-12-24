@@ -1,12 +1,7 @@
-import { Chip } from "../ui";
-import { ListItemIcon } from "../ui";
-import { Menu } from "../ui";
-import { MenuItem } from "../ui";
-import { Typography } from "../ui";
 import { For, Show, createMemo, createSignal } from "solid-js";
 import { useNavigate } from "@solidjs/router";
-import type { PublicAccount } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
+import { Avatar, Menu, MenuItem, MenuSeparator, Tip } from "../fabrickit";
 import { useAccounts, useUpdateInstance } from "../hooks/queries";
 import { resolveAccount } from "../lib/actions";
 import { toast } from "../stores/toastStore";
@@ -47,42 +42,48 @@ export function AccountChip(props: { instanceId: string }) {
 
   return (
     <>
-      <Chip
-        size="small"
-        variant="outlined"
-        icon={<AppIcon name="account_circle" size={14} />}
-        label={account()?.username ?? "未选择账户"}
-        title={account() ? `启动账户：${account()!.username}（点击切换）` : "未选择账户，点击添加"}
-        onClick={(e: MouseEvent) => {
-          e.stopPropagation();
-          if (!accounts.data || accounts.data.length === 0) {
-            navigate("/accounts");
-            return;
-          }
-          setAnchor(e.currentTarget as HTMLElement);
-        }}
-        sx={{ cursor: "pointer", "& .MuiChip-icon": { fontSize: 14 } }}
-      />
-      <Menu anchorEl={anchor()} open={open()} onClose={() => setAnchor(null)}>
+      <Tip label={account() ? "切换启动账户" : "未选择账户，点击添加"}>
+        <button
+          type="button"
+          class="fk-account-chip"
+          aria-haspopup="menu"
+          aria-expanded={open()}
+          onClick={(event) => {
+            event.stopPropagation();
+            if (!accounts.data || accounts.data.length === 0) {
+              navigate("/accounts");
+              return;
+            }
+            setAnchor(event.currentTarget);
+          }}
+        >
+          <Show when={account()} fallback={<AppIcon name="account_circle" size={14} />}>
+            {(a) => (
+              <>
+                <Avatar name={a().username} size="sm" />
+                <span class="fk-account-chip__name">{a().username}</span>
+              </>
+            )}
+          </Show>
+          <AppIcon name="expand_more" size={12} />
+        </button>
+      </Tip>
+      <Menu anchor={anchor()} open={open()} onClose={() => setAnchor(null)} label="选择启动账户">
         <For each={accounts.data ?? []}>
-          {(a: PublicAccount) => (
+          {(a) => (
             <MenuItem
-              selected={account()?.id === a.id}
+              icon={<AppIcon name="account_circle" size={16} />}
+              active={account()?.id === a.id}
               onClick={() => selectAccount(a.id)}
             >
-              <ListItemIcon>
-                <AppIcon name="account_circle" size={18} />
-              </ListItemIcon>
-              <Typography variant="body2">{a.username}</Typography>
+              {a.username}
             </MenuItem>
           )}
         </For>
         <Show when={accounts.data && accounts.data.length > 0}>
-          <MenuItem onClick={() => selectAccount(null)}>
-            <ListItemIcon>
-              <AppIcon name="sync" size={18} />
-            </ListItemIcon>
-            <Typography variant="body2">跟随全局账户</Typography>
+          <MenuSeparator />
+          <MenuItem icon={<AppIcon name="sync" size={16} />} onClick={() => selectAccount(null)}>
+            跟随全局账户
           </MenuItem>
         </Show>
       </Menu>

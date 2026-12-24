@@ -1,105 +1,75 @@
-import { Box } from "../ui";
-import { Button } from "../ui";
-import { Card } from "../ui";
-import { Chip } from "../ui";
-import { CircularProgress } from "../ui";
-import { Dialog } from "../ui";
-import { DialogTitle } from "../ui";
-import { DialogContent } from "../ui";
-import { DialogActions } from "../ui";
-import { Divider } from "../ui";
-import { IconButton } from "../ui";
-import { List } from "../ui";
-import { ListItemButton } from "../ui";
-import { Paper } from "../ui";
-import { Typography } from "../ui";
-import { createMemo, createSignal, For, Show } from "solid-js";
-import { useNavigate, useParams } from "@solidjs/router";
+import { For, Show, createMemo, createSignal } from "solid-js";
+import { A, useNavigate, useParams } from "@solidjs/router";
 import type { MarketVersion } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
-import { SectionHeader } from "../design-system/PageHeader";
-import { StateView } from "../design-system/StateView";
-import {
-  useInstances,
-  useMarketInstall,
-  useMarketInstalled,
-  useMarketItem,
-  useMarketVersions,
-} from "../hooks/queries";
+import { useInstances, useMarketInstall, useMarketInstalled, useMarketItem, useMarketVersions } from "../hooks/queries";
 import { supportsInstance } from "../lib/marketCompatibility";
 import { fmtBytes, fmtDateTime, loaderLabel } from "../lib/format";
 import { marketStore } from "../stores/marketStore";
 import { toast } from "../stores/toastStore";
+import { typeLabel } from "../components/MarketItemCard";
+import {
+  Badge,
+  Button,
+  Dialog,
+  EmptyState,
+  ErrorState,
+  Skeleton,
+  type BadgeTone,
+} from "../fabrickit";
 
-const TYPE_LABELS: Record<string, string> = {
-  mod: "Mod",
-  modpack: "整合包",
-  resourcepack: "资源包",
-  shader: "光影",
+const TYPE_TONES: Record<string, BadgeTone> = {
+  mod: "neutral",
+  modpack: "accent",
+  resourcepack: "outline",
+  shader: "outline",
 };
 
+const compact = new Intl.NumberFormat("zh-CN", { notation: "compact", maximumFractionDigits: 1 });
+
 function VersionRow(props: {
-  v: MarketVersion;
-  onInstall: (v: MarketVersion) => void;
+  version: MarketVersion;
+  onInstall: (version: MarketVersion) => void;
   installing: boolean;
   installed: boolean;
   updating: boolean;
   disabled: boolean;
+  incompatible: boolean;
 }) {
+  const loaders = () => props.version.loaders ?? (props.version.loader ? [props.version.loader] : []);
   return (
-    <Box sx={{ p: 1.5, display: "flex", flexDirection: "column", gap: 0.75 }}>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-        <Typography variant="subtitle2" sx={{ flex: 1 }}>
-          {props.v.versionName}
-        </Typography>
-        <Typography variant="caption" sx={{ color: "text.secondary" }}>
-          {fmtBytes(props.v.fileSize)}
-        </Typography>
+    <div class="version-row" data-installed={props.installed || undefined} data-disabled={props.disabled || undefined}>
+      <div class="version-row__main">
+        <div class="version-row__title">
+          <strong>{props.version.versionName}</strong>
+          <Show when={props.installed}><Badge size="sm" tone="success"><AppIcon name="check_circle" size={10} />已安装</Badge></Show>
+          <Show when={props.disabled && !props.installed}><Badge size="sm" tone="warning">{props.incompatible ? "不兼容所选实例" : "暂不支持"}</Badge></Show>
+          <Show when={props.updating && !props.installed}><Badge size="sm" tone="outline">可更新</Badge></Show>
+        </div>
+        <div class="version-row__badges">
+          <For each={props.version.minecraftVersions}>{(mc) => <span class="version-chip">MC {mc}</span>}</For>
+          <For each={loaders()}>{(loader) => <span class="version-chip">{loaderLabel(loader)}</span>}</For>
+        </div>
+        <span class="version-row__meta" title={props.version.fileName}>
+          {props.version.fileName}
+          <Show when={props.version.releaseDate}><span class="home-hero__dot" />{fmtDateTime(props.version.releaseDate!)}</Show>
+        </span>
+      </div>
+      <div class="version-row__side">
+        <span class="version-row__size">{fmtBytes(props.version.fileSize)}</span>
         <Button
-          size="small"
-          variant={props.installed ? "outlined" : "contained"}
-          color={props.installed ? "success" : "primary"}
+          size="sm"
+          variant={props.installed ? "ghost" : "soft"}
           disabled={props.installing || props.installed || props.disabled}
+          loading={props.installing}
           title={props.disabled ? "此版本不支持所选实例" : undefined}
-          startIcon={
-            props.installing ? (
-              <CircularProgress size={14} color="inherit" />
-            ) : (
-              <AppIcon name={props.installed ? "check_circle" : "download"} size={16} />
-            )
-          }
-          onClick={() => props.onInstall(props.v)}
+          icon={<AppIcon name={props.installed ? "check_circle" : "download"} size={14} />}
+          onClick={() => props.onInstall(props.version)}
         >
-          {props.installing ? "安装中…" : props.installed ? "已安装" : props.updating ? "更新到该版本" : "安装"}
+          {props.installed ? "已安装" : props.installing ? "安装中…" : props.updating ? "更新" : "安装"}
         </Button>
-      </Box>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 0.5, flexWrap: "wrap" }}>
-        <For each={props.v.minecraftVersions}>
-          {(mc) => <Chip size="small" label={`MC ${mc}`} sx={{ height: 20, fontSize: 11 }} />}
-        </For>
-        <For each={props.v.loaders ?? (props.v.loader ? [props.v.loader] : [])}>
-          {(loader) => <Chip size="small" label={loaderLabel(loader)} sx={{ height: 20, fontSize: 11 }} />}
-        </For>
-      </Box>
-      <Box
-        sx={{
-          typography: "caption",
-          color: "text.secondary",
-          display: "flex",
-          alignItems: "center",
-          gap: 1,
-        }}
-      >
-        <Typography component="span" noWrap sx={{ minWidth: 0, overflow: "hidden", "text-overflow": "ellipsis" }}>
-          {props.v.fileName}
-        </Typography>
-        <Show when={props.v.releaseDate}>
-          <Box component="span" sx={{ ml: "auto" }}>
-            {fmtDateTime(props.v.releaseDate!)}
-          </Box>
-        </Show>
-      </Box>
-    </Box>
+      </div>
+    </div>
   );
 }
 
@@ -119,6 +89,7 @@ export function MarketDetailPage() {
   const [showAll, setShowAll] = createSignal(false);
   const [pickerOpen, setPickerOpen] = createSignal(false);
   const [pending, setPending] = createSignal<MarketVersion | null>(null);
+  const [iconFailed, setIconFailed] = createSignal(false);
 
   const item = () => itemQ.data;
   const versions = () => versionsQ.data;
@@ -127,9 +98,7 @@ export function MarketDetailPage() {
   // Derive the effective version/loader for filtering, mirroring the market bar.
   const isLoaderDriven = createMemo(() => item()?.type === "mod" || item()?.type === "modpack");
   const mcVersion = createMemo(() =>
-    store.clearVersion
-      ? store.version || undefined
-      : store.version || adapterInstance()?.minecraftVersion || undefined,
+    store.clearVersion ? store.version || undefined : store.version || adapterInstance()?.minecraftVersion || undefined,
   );
   const loader = createMemo(
     () =>
@@ -143,295 +112,261 @@ export function MarketDetailPage() {
   const compatible = createMemo(() => {
     let list = versions() ?? [];
     if (!showAll()) {
-      if (mcVersion()) list = list.filter((v) => v.minecraftVersions.includes(mcVersion()!));
+      if (mcVersion()) list = list.filter((version) => version.minecraftVersions.includes(mcVersion()!));
       if (loader() && isLoaderDriven()) {
-        list = list.filter((v) => (v.loaders ?? (v.loader ? [v.loader] : [])).includes(loader()!));
+        list = list.filter((version) => (version.loaders ?? (version.loader ? [version.loader] : [])).includes(loader()!));
       }
-      const inst = adapterInstance();
-      if (inst && item()?.type === "mod") {
-        list = list.filter((v) => supportsInstance(v, item()!.type, inst));
+      const instance = adapterInstance();
+      if (instance && item()?.type === "mod") {
+        list = list.filter((version) => supportsInstance(version, item()!.type, instance));
       }
     }
     return list;
   });
-  const hidingSome = createMemo(() => !showAll() && versionCount(versions() ?? []) !== compatible().length);
+  const hidingSome = createMemo(() => !showAll() && (versions() ?? []).length !== compatible().length);
 
   const installedFiles = createMemo(
     () =>
       new Set(
         (installed() ?? [])
-          .filter((e) => e.provider === "modrinth" && e.projectId === id())
-          .map((e) => e.fileUrl),
+          .filter((entry) => entry.provider === "modrinth" && entry.projectId === id())
+          .map((entry) => entry.fileUrl),
       ),
   );
   // Installed-state matching is per-project (UX #2): browsing another version of
   // an installed project should offer "update to this version", not "install".
   const projectInstalled = createMemo(
-    () =>
-      id() !== undefined && (installed() ?? []).some((e) => e.provider === "modrinth" && e.projectId === id()),
+    () => id() !== undefined && (installed() ?? []).some((entry) => entry.provider === "modrinth" && entry.projectId === id()),
   );
+  const compatibleCount = () => (versions() ?? []).length;
 
-  const runInstall = (v: MarketVersion, instanceId: string, instanceName: string): void => {
+  const runInstall = (version: MarketVersion, instanceId: string, instanceName: string): void => {
     if (!id()) return;
-    setPending(v);
+    setPending(version);
     installMutation.mutate(
-      {
-        instanceId,
-        provider: "modrinth",
-        projectId: id(),
-        versionId: v.id,
-      },
+      { instanceId, provider: "modrinth", projectId: id(), versionId: version.id },
       {
         onSuccess: () => {
           toast.success(`已安装到「${instanceName}」`);
           setPending(null);
         },
         onError: (err) => {
-          const msg =
+          const message =
             err && typeof err === "object" && "code" in err
               ? friendlyError((err as { code: string; message: string }).code, (err as { message: string }).message)
               : err instanceof Error
                 ? err.message
                 : "安装失败";
-          toast.error(msg);
+          toast.error(message);
           setPending(null);
         },
       },
     );
   };
 
-  const onInstallClick = (v: MarketVersion): void => {
-    const inst = adapterInstance();
-    if (!inst) {
+  const onInstallClick = (version: MarketVersion): void => {
+    const instance = adapterInstance();
+    if (!instance) {
       if (!instancesQ.data || instancesQ.data.length === 0) {
         toast.warning("请先创建一个实例");
         return;
       }
-      setPending(v);
+      setPending(version);
       setPickerOpen(true);
       return;
     }
-    runInstall(v, inst.id, inst.name);
+    runInstall(version, instance.id, instance.name);
   };
 
   return (
-    <Box class="fabric-page fabric-page--market-detail" component="section" sx={{ p: { xs: 2.5, md: 4 }, maxWidth: 1280, mx: "auto" }}>
-      <Button
-        size="small"
-        startIcon={<AppIcon name="arrow_back" size={18} />}
-        onClick={() => navigate(-1)}
-        sx={{ mb: 1 }}
-      >
+    <div class="fabric-page page page--market-detail">
+      <A class="detail-back" href="/marketplace">
+        <AppIcon name="arrow_back" size={14} />
         返回市场
-      </Button>
+      </A>
 
-      <StateView loading={itemQ.isLoading} error={itemQ.error} onRetry={() => void itemQ.refetch()}>
-        <Show when={item()}>
-          {(current) => (
-            <>
-              <Card sx={{ p: 2.5, display: "flex", gap: 2 }}>
+      <Show when={itemQ.isLoading}>
+        <div class="fk-card market-detail-loading" aria-busy="true">
+          <Skeleton width={80} height={80} radius={22} />
+          <div><Skeleton width="30%" height={25} /><Skeleton width="52%" height={11} /><Skeleton width="40%" height={22} radius={999} /></div>
+        </div>
+      </Show>
+
+      <Show when={itemQ.error}>
+        {(error) => <ErrorState error={error()} onRetry={() => void itemQ.refetch()} title="无法载入项目" />}
+      </Show>
+
+      <Show when={item()}>
+        {(current) => (
+          <>
+            <header class="fk-card market-detail-hero">
+              <div class="market-detail-hero__icon">
                 <Show
-                  when={current().iconUrl}
+                  when={current().iconUrl && !iconFailed()}
+                  fallback={<span class="market-detail-hero__fallback">{[...current().name][0] ?? "M"}</span>}
+                >
+                  <img src={current().iconUrl!} alt="" onError={() => setIconFailed(true)} />
+                </Show>
+              </div>
+              <div class="market-detail-hero__identity">
+                <div class="market-detail-hero__eyebrow">
+                  <Badge size="sm" tone={TYPE_TONES[current().type] ?? "neutral"}>{typeLabel(current().type)}</Badge>
+                  <span class="market-source"><span class="market-source__dot" />Modrinth</span>
+                </div>
+                <h1>{current().name}</h1>
+                <p>
+                  <Show when={current().author} fallback="未知作者">{current().author}</Show>
+                  <span class="home-hero__dot" />
+                  {compact.format(current().downloads)} 次下载
+                  <span class="home-hero__dot" />
+                  {compatibleCount()} 个版本
+                </p>
+              </div>
+              <div class="market-detail-hero__actions">
+                <Show
+                  when={adapterInstance()}
                   fallback={
-                    <Box
-                      sx={{
-                        width: 72,
-                        height: 72,
-                        borderRadius: 2,
-                        flexShrink: 0,
-                        bgcolor: "surfaceContainerHigh",
-                        color: "text.secondary",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}
-                    >
-                      <AppIcon name="extension" size={34} />
-                    </Box>
+                    <Badge size="md" tone="outline"><AppIcon name="link" size={12} />安装时选择实例</Badge>
                   }
                 >
-                  <Box
-                    component="img"
-                    src={current().iconUrl}
-                    alt=""
-                    loading="lazy"
-                    sx={{
-                      width: 72,
-                      height: 72,
-                      borderRadius: 2,
-                      objectFit: "cover",
-                      flexShrink: 0,
-                    }}
-                  />
+                  {(instance) => (
+                    <div class="market-detail-instance">
+                      <span>安装到</span>
+                      <strong>{instance().name}</strong>
+                      <small>MC {instance().minecraftVersion} · {loaderLabel(instance().loader)}</small>
+                    </div>
+                  )}
                 </Show>
-                <Box sx={{ minWidth: 0 }}>
-                  <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
-                    <Typography variant="h5" sx={{ fontWeight: 600 }}>
-                      {current().name}
-                    </Typography>
-                    <Chip size="small" label={TYPE_LABELS[current().type] ?? current().type} />
-                    {current().provider === "modrinth" && <Chip size="small" label="Modrinth" />}
-                  </Box>
-                  <Show when={current().author}>
-                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
-                      作者：{current().author}
-                    </Typography>
-                  </Show>
-                  <Box
-                    sx={{
-                      typography: "caption",
-                      color: "text.secondary",
-                      mt: 0.5,
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 0.5,
-                    }}
-                  >
-                    <AppIcon name="download" size={14} />
-                    {current().downloads.toLocaleString("zh-CN")} 次下载
-                  </Box>
-                </Box>
-              </Card>
+              </div>
+            </header>
 
-              <Show when={current().description}>
-                <Paper variant="outlined" sx={{ mt: 2, p: 2 }}>
-                  <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: "pre-wrap" }}>
-                    {current().description}
-                  </Typography>
-                </Paper>
-              </Show>
+            <Show when={current().description}>
+              <section class="fk-card market-about">
+                <header class="detail-card-head">
+                  <span class="detail-card-head__icon"><AppIcon name="article" size={16} /></span>
+                  <h2>关于此项目</h2>
+                </header>
+                <p>{current().description}</p>
+              </section>
+            </Show>
 
-              {current().type === "modpack" && (
-                <Paper variant="outlined" sx={{ mt: 2, p: 2, bgcolor: "warning.container" }}>
-                  <Typography variant="body2">
-                    该类型（{TYPE_LABELS[current().type] ?? current().type}）暂不支持直接安装到单个实例。
-                  </Typography>
-                </Paper>
-              )}
+            <Show when={current().type === "modpack"}>
+              <div class="market-warning">
+                <AppIcon name="info" size={15} />
+                <span>该类型（{typeLabel(current().type)}）暂不支持直接安装到单个实例。</span>
+              </div>
+            </Show>
 
-              <Divider sx={{ my: 2.5 }} />
-              <SectionHeader
-                title="可用版本"
-                icon="inventory_2"
-                trailing={
-                  <Typography variant="caption" sx={{ color: "text.disabled" }}>
-                    {compatible().length} 个版本
-                  </Typography>
-                }
-              />
-
-              <Show when={adapterInstance() && !showAll() && (mcVersion() || loader())}>
-                <Box
-                  sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 1,
-                    flexWrap: "wrap",
-                    mb: 1.5,
-                    p: 1,
-                    borderRadius: 1,
-                    bgcolor: "surfaceContainerLow",
-                  }}
-                >
-                  <Typography variant="body2" color="text.secondary">
-                    已按实例「{adapterInstance()!.name}」适配：
-                  </Typography>
-                  <Show when={mcVersion()}>
-                    <Chip size="small" color="primary" label={`MC ${mcVersion()}`} />
-                  </Show>
-                  <Show when={loader()}>
-                    <Chip size="small" color="primary" label={loaderLabel(loader()!)} />
-                  </Show>
-                  <Box sx={{ flex: 1 }} />
-                  <Button size="small" onClick={() => setShowAll(true)}>
-                    查看全部 {versionCount(versions() ?? [])} 个版本
+            <section class="fk-card market-versions" aria-label="可用版本">
+              <header class="market-versions__head">
+                <div>
+                  <h2>可用版本</h2>
+                  <p>
+                    {showAll() ? `全部 ${versions()?.length ?? 0} 个版本` : adapterInstance() ? `${compatible().length} 个适配版本` : `${compatible().length} 个版本`}
+                    <Show when={adapterInstance() && !showAll() && (mcVersion() || loader())}>
+                      <span class="home-hero__dot" />
+                      已按实例「{adapterInstance()!.name}」适配
+                    </Show>
+                  </p>
+                </div>
+                <Show when={hidingSome()}>
+                  <Button size="sm" variant="ghost" icon={<AppIcon name="view_list" size={14} />} onClick={() => setShowAll(true)}>
+                    查看全部 {versions()?.length ?? 0} 个
                   </Button>
-                </Box>
-              </Show>
-              <Show when={showAll()}>
-                <Box sx={{ mb: 1.5 }}>
-                  <Button size="small" onClick={() => setShowAll(false)}>
-                    返回「已适配实例」版本
+                </Show>
+                <Show when={showAll()}>
+                  <Button size="sm" variant="ghost" icon={<AppIcon name="filter_none" size={14} />} onClick={() => setShowAll(false)}>
+                    只看适配版本
                   </Button>
-                </Box>
-              </Show>
+                </Show>
+              </header>
 
-              <StateView
-                loading={versionsQ.isLoading}
-                error={versionsQ.error}
-                onRetry={() => void versionsQ.refetch()}
-                empty={compatible().length === 0}
-                emptyTitle={hidingSome() ? "没有适配该实例的版本" : "暂无可用版本"}
-                emptyDescription={hidingSome() ? "可点击右上角查看全部版本" : undefined}
-              >
-                <Card variant="outlined" sx={{ overflow: "hidden" }}>
-                  <For each={compatible()}>
-                    {(v, i) => (
-                      <Box>
-                        {i() > 0 && <Divider />}
-                        <VersionRow
-                          v={v}
-                          installing={installMutation.isPending && pending()?.id === v.id}
-                          installed={installedFiles().has(v.fileUrl)}
-                          updating={projectInstalled() && !installedFiles().has(v.fileUrl)}
-                          disabled={Boolean(item() && (item()!.type === "modpack" || (adapterInstance() && !supportsInstance(v, item()!.type, adapterInstance()!))))}
-                          onInstall={onInstallClick}
-                        />
-                      </Box>
-                    )}
+              <Show when={versionsQ.isLoading}>
+                <div class="version-list" aria-busy="true">
+                  <For each={[0, 1, 2]}>
+                    {() => <div class="version-row"><div class="version-row__main"><Skeleton width="26%" height={13} /><Skeleton width="42%" height={10} /></div><Skeleton width={64} height={26} radius={8} /></div>}
                   </For>
-                </Card>
-              </StateView>
-            </>
-          )}
-        </Show>
-      </StateView>
+                </div>
+              </Show>
 
-      <Dialog open={pickerOpen()} onClose={() => setPickerOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>选择要安装到的实例</DialogTitle>
-        <DialogContent dividers sx={{ p: 0 }}>
-          <List dense sx={{ maxHeight: 320, overflow: "auto" }}>
-            <For each={instancesQ.data ?? []}>
-              {(inst) => (
-                <ListItemButton
-                  disabled={!pending() || !item() || !supportsInstance(pending()!, item()!.type, inst) || installMutation.isPending}
+              <Show when={versionsQ.error}>
+                {(error) => <ErrorState error={error()} onRetry={() => void versionsQ.refetch()} title="无法读取版本列表" />}
+              </Show>
+
+              <Show when={!versionsQ.isLoading && !versionsQ.error && compatible().length === 0}>
+                <EmptyState
+                  compact
+                  icon={<AppIcon name="inbox" size={24} />}
+                  title={hidingSome() ? "没有适配该实例的版本" : "暂无可用版本"}
+                  description={hidingSome() ? "可以查看全部版本，或更换适配实例。" : undefined}
+                  action={<Show when={hidingSome()}><Button size="sm" variant="soft" onClick={() => setShowAll(true)}>查看全部版本</Button></Show>}
+                />
+              </Show>
+
+              <div class="version-list">
+                <For each={compatible()}>
+                  {(version) => {
+                    const instance = adapterInstance();
+                    const incompatible = Boolean(instance && item() && !supportsInstance(version, item()!.type, instance));
+                    const disabled = Boolean(item() && (item()!.type === "modpack" || incompatible));
+                    return (
+                      <VersionRow
+                        version={version}
+                        installing={installMutation.isPending && pending()?.id === version.id}
+                        installed={installedFiles().has(version.fileUrl)}
+                        updating={projectInstalled() && !installedFiles().has(version.fileUrl)}
+                        disabled={disabled}
+                        incompatible={incompatible}
+                        onInstall={onInstallClick}
+                      />
+                    );
+                  }}
+                </For>
+              </div>
+            </section>
+          </>
+        )}
+      </Show>
+
+      <Dialog
+        open={pickerOpen()}
+        onClose={() => setPickerOpen(false)}
+        title="选择要安装到的实例"
+        description="只显示支持该版本的游戏版本与加载器"
+        size="md"
+        actions={<Button variant="ghost" onClick={() => setPickerOpen(false)}>取消</Button>}
+      >
+        <div class="instance-picker">
+          <For each={instancesQ.data ?? []}>
+            {(instance) => {
+              const supported = () => Boolean(pending() && item() && supportsInstance(pending()!, item()!.type, instance));
+              return (
+                <button
+                  type="button"
+                  class="instance-picker__row"
+                  disabled={!supported() || installMutation.isPending}
                   onClick={() => {
-                    const p = pending();
-                    if (!p) return;
+                    const version = pending();
+                    if (!version) return;
                     setPickerOpen(false);
-                    store.setInstance(inst.id);
-                    runInstall(p, inst.id, inst.name);
+                    store.setInstance(instance.id);
+                    runInstall(version, instance.id, instance.name);
                   }}
                 >
-                  <Box sx={{ mr: 1.5, display: "flex" }}>
-                    <AppIcon name="widgets" size={18} />
-                  </Box>
-                  <Box sx={{ minWidth: 0, flex: 1 }}>
-                    <Typography variant="body2" noWrap>
-                      {inst.name}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary" noWrap>
-                      MC {inst.minecraftVersion} · {loaderLabel(inst.loader)}
-                      {pending() && item() && !supportsInstance(pending()!, item()!.type, inst) ? " · 不兼容" : ""}
-                    </Typography>
-                  </Box>
-                </ListItemButton>
-              )}
-            </For>
-          </List>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setPickerOpen(false)} size="small">
-            取消
-          </Button>
-        </DialogActions>
+                  <span class="instance-picker__icon"><AppIcon name="widgets" size={16} /></span>
+                  <span class="instance-picker__text">
+                    <strong>{instance.name}</strong>
+                    <small>MC {instance.minecraftVersion} · {loaderLabel(instance.loader)}{!supported() ? " · 不兼容此版本" : ""}</small>
+                  </span>
+                  <Show when={supported()}><AppIcon name="chevron_right" size={15} /></Show>
+                </button>
+              );
+            }}
+          </For>
+        </div>
       </Dialog>
-    </Box>
+    </div>
   );
-}
-
-function versionCount(list: MarketVersion[]): number {
-  return list.length;
 }
 
 function friendlyError(code: string, message: string): string {

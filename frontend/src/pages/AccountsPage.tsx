@@ -1,16 +1,13 @@
-import { Box } from "../ui";
-import { Button } from "../ui";
-import { For, Show, createSignal } from "solid-js";
+import { For, Show, createMemo, createSignal } from "solid-js";
 import type { PublicAccount } from "../api/types";
 import { AccountCard } from "../components/AccountCard";
 import { LittleSkinDialog } from "../components/LittleSkinDialog";
 import { OfflineAccountDialog } from "../components/OfflineAccountDialog";
 import { AppIcon } from "../design-system/AppIcon";
-import { ConfirmDialog } from "../design-system/ConfirmDialog";
-import { PageHeader } from "../design-system/PageHeader";
-import { StateView } from "../design-system/StateView";
 import { useAccounts, useDeleteAccount } from "../hooks/queries";
 import { uiStore } from "../stores/uiStore";
+import { resolveAccount } from "../lib/actions";
+import { Button, Confirm, EmptyState, ErrorState, PageHeader, Skeleton } from "../fabrickit";
 
 export function AccountsPage() {
   const accounts = useAccounts();
@@ -21,38 +18,91 @@ export function AccountsPage() {
   const currentAccountId = uiStore((s) => s.currentAccountId);
   const setCurrentAccount = uiStore((s) => s.setCurrentAccount);
 
+  const current = createMemo(() => {
+    void currentAccountId();
+    void accounts.data;
+    return resolveAccount();
+  });
+  const currentName = () => current()?.username;
+  const onlineCount = () => accounts.data?.filter((a) => a.type === "yggdrasil").length ?? 0;
+  const offlineCount = () => (accounts.data?.length ?? 0) - onlineCount();
+
   return (
-    <Box class="fabric-page fabric-page--accounts" sx={{ p: 3, maxWidth: 1000, mx: "auto" }}>
+    <div class="fabric-page page page--accounts">
       <PageHeader
+        eyebrow="身份"
         title="账户"
-        description="管理用于启动游戏的 Minecraft 账户"
+        description="管理用于启动游戏的 Minecraft 账户；每个实例可以单独指定启动身份。"
+        meta={
+          <span class="page-meta">
+            <strong>{accounts.data?.length ?? 0}</strong> 个账户
+            <span class="home-hero__dot" />
+            <strong>{onlineCount()}</strong> 个在线
+            <span class="home-hero__dot" />
+            <strong>{offlineCount()}</strong> 个离线
+            <Show when={currentName()}>
+              <span class="home-hero__dot" />
+              当前为 <strong>{currentName()}</strong>
+            </Show>
+          </span>
+        }
         actions={
           <>
-            <Button variant="outlined" startIcon={<AppIcon name="person_add" size={18} />} onClick={() => setOfflineOpen(true)}>
+            <Button variant="ghost" icon={<AppIcon name="person_add" size={16} />} onClick={() => setOfflineOpen(true)}>
               添加离线账户
             </Button>
-            <Button variant="contained" startIcon={<AppIcon name="login" size={18} />} onClick={() => setLittleSkinOpen(true)}>
-              登录 LittleSkin 账户
+            <Button variant="primary" icon={<AppIcon name="login" size={16} />} onClick={() => setLittleSkinOpen(true)}>
+              登录 LittleSkin
             </Button>
           </>
         }
       />
 
-      <StateView
-        loading={accounts.isLoading}
-        error={accounts.error}
-        onRetry={() => void accounts.refetch()}
-        empty={(accounts.data?.length ?? 0) === 0}
-        emptyIcon="person_off"
-        emptyTitle="还没有账户"
-        emptyDescription="登录 LittleSkin 账户以使用皮肤与在线鉴权，或创建离线账户快速体验"
-        emptyAction={
-          <Button variant="contained" startIcon={<AppIcon name="login" size={18} />} onClick={() => setLittleSkinOpen(true)}>
-            登录 LittleSkin 账户
-          </Button>
-        }
-      >
-        <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 1.5 }}>
+      <div class="accounts-note">
+        <span class="accounts-note__icon"><AppIcon name="verified_user" size={16} /></span>
+        <p>在线账户通过 LittleSkin 校验皮肤与身份；离线账户仅在本机使用，适合单人或本地联机。</p>
+      </div>
+
+      <Show when={accounts.isLoading}>
+        <div class="account-grid" aria-busy="true" aria-label="正在载入账户">
+          <For each={[0, 1, 2]}>
+            {() => (
+              <div class="fk-card account-skeleton">
+                <div class="account-card__head">
+                  <Skeleton width={44} height={44} radius={15} />
+                  <div class="account-card__loading-lines">
+                    <Skeleton width="52%" height={13} />
+                    <Skeleton width="78%" height={9} />
+                  </div>
+                </div>
+                <Skeleton width="62%" height={19} radius={999} />
+                <Skeleton width="100%" height={28} radius={9} />
+              </div>
+            )}
+          </For>
+        </div>
+      </Show>
+
+      <Show when={accounts.error}>
+        {(error) => <ErrorState error={error()} onRetry={() => void accounts.refetch()} title="无法载入账户列表" />}
+      </Show>
+
+      <Show when={!accounts.isLoading && !accounts.error && (accounts.data?.length ?? 0) === 0}>
+        <EmptyState
+          icon={<AppIcon name="person_off" size={26} />}
+          title="还没有账户"
+          description="登录 LittleSkin 账户以使用在线皮肤与鉴权，或创建离线账户快速进入游戏。"
+          action={
+            <div class="empty-actions">
+              <Button variant="primary" icon={<AppIcon name="login" size={16} />} onClick={() => setLittleSkinOpen(true)}>登录 LittleSkin</Button>
+              <Button variant="ghost" icon={<AppIcon name="person_add" size={16} />} onClick={() => setOfflineOpen(true)}>离线账户</Button>
+            </div>
+          }
+        />
+      </Show>
+
+      <Show when={(accounts.data?.length ?? 0) > 0}>
+        <div class="account-grid">
           <For each={accounts.data ?? []}>
             {(account) => (
               <AccountCard
@@ -62,13 +112,13 @@ export function AccountsPage() {
               />
             )}
           </For>
-        </Box>
-      </StateView>
+        </div>
+      </Show>
 
       <LittleSkinDialog open={littleSkinOpen()} onClose={() => setLittleSkinOpen(false)} />
       <OfflineAccountDialog open={offlineOpen()} onClose={() => setOfflineOpen(false)} />
 
-      <ConfirmDialog
+      <Confirm
         open={removing() !== null}
         onClose={() => setRemoving(null)}
         title={`移除账户「${removing()?.username ?? ""}」？`}
@@ -78,7 +128,7 @@ export function AccountsPage() {
         message={
           removing()?.type === "yggdrasil"
             ? "将清除本机保存的外部登录凭据；下次使用需要重新登录。"
-            : "将从启动器中删除该离线账户。"
+            : "将从启动器中删除该离线账户。已创建的实例不会被删除。"
         }
         onConfirm={() => {
           const target = removing();
@@ -91,6 +141,6 @@ export function AccountsPage() {
           });
         }}
       />
-    </Box>
+    </div>
   );
 }

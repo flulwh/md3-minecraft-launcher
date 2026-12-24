@@ -1,22 +1,17 @@
-import { Box } from "../ui";
-import { Chip } from "../ui";
-import { Stack } from "../ui";
-import { TextField } from "../ui";
-import { Typography } from "../ui";
-import { Show, For, createEffect, createSignal, type JSX } from "solid-js";
+import { For, Show, createEffect, createSignal } from "solid-js";
 import { useSearchParams } from "@solidjs/router";
 import type { MarketContentType } from "../api/types";
-import { MarketItemCard } from "../components/MarketItemCard";
+import { MarketItemCard, MarketItemSkeleton } from "../components/MarketItemCard";
 import {
   ActiveFilterChips,
   CategoryChips,
   LoaderChips,
   SortSelect,
 } from "../components/MarketFilters";
-import { PageHeader } from "../design-system/PageHeader";
-import { StateView } from "../design-system/StateView";
+import { AppIcon } from "../design-system/AppIcon";
 import { useInstances, useMarketSearch } from "../hooks/queries";
 import { marketStore } from "../stores/marketStore";
+import { Badge, Button, ChipToggle, EmptyState, ErrorState, Kbd, PageHeader, Segmented, TextInput } from "../fabrickit";
 
 function loaderEnabled(type: MarketContentType | "all"): boolean {
   return type === "all" || type === "mod" || type === "modpack";
@@ -30,75 +25,45 @@ const TYPE_FILTERS: { value: MarketContentType | "all"; label: string }[] = [
   { value: "shader", label: "光影" },
 ];
 
-function FilterLabel(props: { children: JSX.Element }) {
-  return (
-    <Typography variant="caption" sx={{ color: "text.secondary", flexShrink: 0 }}>
-      {props.children}
-    </Typography>
-  );
-}
-
-function VersionChips() {
+function VersionControls() {
   const st = marketStore();
   const [text, setText] = createSignal("");
   const active = () => (st.clearVersion ? "all" : st.version ? "manual" : "auto");
-  const submit = (value: string) => {
-    const v = value.trim();
-    if (v) {
-      st.setVersion(v);
-      st.setClearVersion(false);
-    }
+  const submit = (value: string): void => {
+    const next = value.trim();
+    if (!next) return;
+    st.setVersion(next);
+    st.setClearVersion(false);
+    setText("");
   };
   return (
-    <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
-      <FilterLabel>版本</FilterLabel>
-      <Chip
-        size="small"
-        label="随实例"
-        clickable
-        color={active() === "auto" ? "primary" : "default"}
-        onClick={() => {
-          st.setClearVersion(false);
-          st.setVersion("");
-        }}
-      />
-      <Chip
-        size="small"
-        label="全部版本"
-        clickable
-        color={active() === "all" ? "primary" : "default"}
-        onClick={() => {
-          st.setClearVersion(true);
-          st.setVersion("");
-        }}
-      />
-      <TextField
-        size="small"
+    <div class="market-filter-row">
+      <span class="market-filter-row__label">版本</span>
+      <div class="market-chips">
+        <ChipToggle active={active() === "auto"} onClick={() => { st.setClearVersion(false); st.setVersion(""); }}>随实例</ChipToggle>
+        <ChipToggle active={active() === "all"} onClick={() => { st.setClearVersion(true); st.setVersion(""); }}>全部版本</ChipToggle>
+        <Show when={active() === "manual" && st.version}>
+          <ChipToggle active onClick={() => { st.setVersion(""); st.setClearVersion(true); }} title="移除手动版本">
+            手动 · {st.version} <AppIcon name="close" size={11} />
+          </ChipToggle>
+        </Show>
+      </div>
+      <TextInput
+        class="market-version-input"
+        size="sm"
         value={text()}
-        onChange={(e) => setText(e.target.value)}
+        onInput={(event) => setText(event.currentTarget.value)}
         onBlur={() => submit(text())}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") {
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
             submit(text());
-            (e.target as HTMLInputElement).blur();
+            event.currentTarget.blur();
           }
         }}
-        placeholder={st.version || "输入版本号，如 1.20.1"}
-        sx={{ width: 200 }}
-        InputProps={{ sx: { "& input": { py: 0.4 } } }}
+        placeholder={st.version || "输入版本，如 1.20.1"}
+        aria-label="手动指定游戏版本"
       />
-      <Show when={active() === "manual" && st.version}>
-        <Chip
-          size="small"
-          label={`手动 · ${st.version}`}
-          color="info"
-          onDelete={() => {
-            st.setVersion("");
-            st.setClearVersion(true);
-          }}
-        />
-      </Show>
-    </Box>
+    </div>
   );
 }
 
@@ -107,9 +72,7 @@ export function MarketSearchPage() {
   const q = () => (typeof sp.q === "string" ? sp.q : "") ?? "";
   const type = (): MarketContentType | undefined => {
     const t = typeof sp.type === "string" ? sp.type : undefined;
-    return t === "mod" || t === "modpack" || t === "resourcepack" || t === "shader"
-      ? t
-      : undefined;
+    return t === "mod" || t === "modpack" || t === "resourcepack" || t === "shader" ? t : undefined;
   };
   const activeType = (): MarketContentType | "all" => type() ?? "all";
   const [input, setInput] = createSignal(q());
@@ -135,7 +98,7 @@ export function MarketSearchPage() {
       return st.sort;
     },
   };
-  const { data, isLoading, error, refetch } = useMarketSearch(() => ({
+  const search = useMarketSearch(() => ({
     q: q(),
     ...(activeType() !== "all" ? { type: activeType() as MarketContentType } : {}),
     loader: filters.loader,
@@ -145,84 +108,117 @@ export function MarketSearchPage() {
     limit: 24,
   }));
 
+  const changeType = (next: MarketContentType | "all"): void => {
+    setSp({ q: q() || undefined, type: next === "all" ? undefined : next });
+  };
+
   return (
-    <Box class="fabric-page fabric-page--market-search" component="section" sx={{ p: { xs: 2.5, md: 4 }, maxWidth: 1280, mx: "auto" }}>
-      <PageHeader title="搜索结果" description={q() ? `“${q()}” 的搜索结果` : undefined} />
+    <div class="fabric-page page page--market">
+      <PageHeader
+        eyebrow="搜索结果"
+        title={q() ? `“${q()}”` : "搜索"}
+        description="匹配结果会结合实例的版本、加载器与所选分类。"
+        meta={
+          <span class="page-meta">
+            <strong>{search.data?.length ?? 0}</strong> 个结果
+            <span class="home-hero__dot" />
+            <span class="market-source"><span class="market-source__dot" />Modrinth</span>
+          </span>
+        }
+        actions={
+          <Button variant="ghost" icon={<AppIcon name="refresh" size={16} />} loading={search.isFetching} onClick={() => void search.refetch()}>
+            刷新
+          </Button>
+        }
+      />
 
       <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (input().trim()) setSp({ q: input().trim() });
-        }}
+        class="market-search"
         role="search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (input().trim()) setSp({ q: input().trim(), type: type() });
+        }}
       >
-        <TextField
-          fullWidth
+        <AppIcon name="search" size={19} class="market-search__icon" />
+        <input
+          type="search"
           value={input()}
-          onChange={(e) => setInput(e.target.value)}
-          placeholder="继续搜索…"
-          sx={{ mb: 2 }}
+          onInput={(event) => setInput(event.currentTarget.value)}
+          placeholder="搜索 Mod、整合包、资源包…"
+          aria-label="搜索市场内容"
+          autocomplete="off"
         />
+        <Show when={input().trim()}>
+          <button type="button" class="market-search__clear" aria-label="清空搜索" onClick={() => setInput("")}>
+            <AppIcon name="close" size={14} />
+          </button>
+        </Show>
+        <span class="market-search__hint">按 <Kbd>Enter</Kbd> 搜索</span>
+        <Button type="submit" size="sm" variant="primary" icon={<AppIcon name="arrow_forward" size={15} />} disabled={!input().trim()}>
+          搜索
+        </Button>
       </form>
 
-      <Stack direction="row" spacing={1} sx={{ mb: 2.5, flexWrap: "wrap", gap: 1 }}>
-        <For each={TYPE_FILTERS}>
-          {(f) => (
-            <Chip
-              label={f.label}
-              clickable
-              color={activeType() === f.value ? "primary" : "default"}
-              onClick={() => {
-                if (f.value === "all") setSp({ type: undefined });
-                else setSp({ type: f.value });
-              }}
-            />
-          )}
-        </For>
-      </Stack>
+      <div class="market-typebar">
+        <Segmented options={TYPE_FILTERS.map((f) => ({ value: f.value, label: f.label }))} value={activeType()} onChange={changeType} ariaLabel="内容类型" size="sm" />
+        <span class="market-typebar__hint">
+          {loaderEnabled(activeType()) ? "Mod / 整合包会按加载器过滤" : "资源包与光影不区分加载器"}
+        </span>
+      </div>
 
       <ActiveFilterChips type={activeType()} />
 
-      <Box sx={{ display: "flex", flexDirection: "column", gap: 1, mb: 3 }}>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
-          <FilterLabel>加载器</FilterLabel>
+      <div class="market-filter-panel">
+        <div class="market-filter-row">
+          <span class="market-filter-row__label">加载器</span>
           <Show
             when={loaderEnabled(activeType())}
-            fallback={
-              <Typography variant="caption" color="text.secondary">
-                加载器仅适用于 Mod / 整合包
-              </Typography>
-            }
+            fallback={<span class="market-filter-row__hint">加载器仅适用于 Mod / 整合包</span>}
           >
             <LoaderChips />
           </Show>
-        </Box>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
-          <VersionChips />
-        </Box>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
-          <FilterLabel>分类</FilterLabel>
+        </div>
+        <VersionControls />
+        <div class="market-filter-row">
+          <span class="market-filter-row__label">分类</span>
           <CategoryChips />
-        </Box>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-          <FilterLabel>排序</FilterLabel>
+        </div>
+        <div class="market-filter-row">
+          <span class="market-filter-row__label">排序</span>
           <SortSelect />
-        </Box>
-      </Box>
+        </div>
+      </div>
 
-      <StateView
-        loading={isLoading}
-        error={error}
-        onRetry={() => void refetch()}
-        empty={data !== undefined && data.length === 0}
-        emptyIcon="search_off"
-        emptyTitle="没有找到相关项目"
-        emptyDescription="换个关键词、类型或减少过滤条件再试试"
-      >
-        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "repeat(2, 1fr)" }, gap: 1.5 }}>
-          <For each={data ?? []}>{(item) => <MarketItemCard item={item} />}</For>
-        </Box>
-      </StateView>
-    </Box>
+      <Show when={search.isLoading}>
+        <div class="market-grid market-grid--results" aria-busy="true">
+          <For each={[0, 1, 2, 3, 4, 5]}>{() => <MarketItemSkeleton />}</For>
+        </div>
+      </Show>
+
+      <Show when={search.error}>
+        {(error) => <ErrorState error={error()} onRetry={() => void search.refetch()} title="搜索失败" />}
+      </Show>
+
+      <Show when={!search.isLoading && !search.error && search.data?.length === 0}>
+        <EmptyState
+          icon={<AppIcon name="search_off" size={26} />}
+          title="没有找到相关项目"
+          description="换个关键词、内容类型，或减少过滤条件再试试。"
+          action={<Button variant="soft" size="sm" onClick={() => { st.resetFilters(); }}>清除筛选条件</Button>}
+        />
+      </Show>
+
+      <Show when={(search.data?.length ?? 0) > 0}>
+        <div class="market-results-head">
+          <h2>{activeType() === "all" ? "全部结果" : `${TYPE_FILTERS.find((f) => f.value === activeType())?.label}结果`}</h2>
+          <span>{search.data!.length} 项</span>
+          <Badge size="sm" tone="outline">按{st.sort === "relevance" ? "相关度" : st.sort === "downloads" ? "下载量" : "更新时间"}</Badge>
+        </div>
+        <div class="market-grid market-grid--results">
+          <For each={search.data ?? []}>{(item) => <MarketItemCard item={item} />}</For>
+        </div>
+      </Show>
+    </div>
   );
 }

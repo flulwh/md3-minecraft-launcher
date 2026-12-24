@@ -13,6 +13,7 @@ const instances = [
 ];
 vi.mock("../src/hooks/queries", () => ({
   useInstances: () => ({ data: instances, isLoading: false, isError: false }),
+  useAccounts: () => ({ data: [], isLoading: false, isError: false }),
   useDownloads: () => ({ data: { tasks: [] }, isError: false }),
   useHistorySessions: () => ({ data: { sessions: [] } }),
 }));
@@ -38,11 +39,10 @@ describe("launcher interface", () => {
   it("lets the user choose which instance to launch on the home page", async () => {
     renderRouted(() => <HomePage />);
     expect(screen.getByRole("button", { name: "启动 first" })).toBeTruthy();
-    fireEvent.mouseDown(screen.getByRole("combobox", { name: "选择要启动的实例" }));
-    // SUID renders the Select popup through a portal whose siblings get aria-hidden, so the menu
-    // options are only reachable with `hidden: true`.
-    const listbox = await screen.findByRole("listbox", { hidden: true });
-    fireEvent.click(within(listbox).getByRole("option", { name: "创造世界", hidden: true }));
+    fireEvent.click(screen.getByRole("combobox", { name: "选择要启动的实例" }));
+    // Fabric Kit renders the listbox through a portal; options carry the instance name plus metadata.
+    const listbox = await screen.findByRole("listbox", { name: "选择要启动的实例" });
+    fireEvent.click(within(listbox).getByRole("option", { name: /创造世界/ }));
     expect(screen.getByRole("button", { name: "启动 second" })).toBeTruthy();
   });
 

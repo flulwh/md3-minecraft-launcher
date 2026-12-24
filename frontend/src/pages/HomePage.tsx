@@ -1,30 +1,40 @@
-import { Box } from "../ui";
-import { Button } from "../ui";
-import { Card } from "../ui";
-import { LinearProgress } from "../ui";
-import { MenuItem } from "../ui";
-import { Select } from "../ui";
-import { Typography } from "../ui";
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { createMemo, createSignal, For, Show, type JSX } from "solid-js";
 import { A, useNavigate } from "@solidjs/router";
+import { AppIcon } from "../design-system/AppIcon";
+import {
+  Avatar, Badge, Button, Card, EmptyState, ErrorState, FieldValue, ProgressBar,
+  SectionTitle, Select, Skeleton, Tip, cx,
+} from "../fabrickit";
 import { AccountChip } from "../components/AccountChip";
 import { CreateInstanceDialog } from "../components/CreateInstanceDialog";
+import { InstanceCover } from "../components/InstanceCover";
 import { LaunchButton } from "../components/LaunchButton";
-import { AnimatedListItem } from "../components/magic-ui/animated-list-item";
-import { AppIcon } from "../design-system/AppIcon";
-import { useDownloads, useHistorySessions, useInstances } from "../hooks/queries";
+import { useAccounts, useDownloads, useHistorySessions, useInstances } from "../hooks/queries";
 import { fmtBytes, fmtRelative, fmtSpeed, loaderLabel } from "../lib/format";
 import { downloadStore } from "../stores/downloadStore";
 import { launchStore } from "../stores/launchStore";
+import { uiStore } from "../stores/uiStore";
 
-export function HomePage() {
+const LOADER_TONE: Record<string, "accent" | "warning" | "success" | "neutral"> = {
+  fabric: "accent",
+  forge: "warning",
+  neoforge: "warning",
+  quilt: "accent",
+  vanilla: "neutral",
+};
+
+export function HomePage(): JSX.Element {
   const navigate = useNavigate();
   const instances = useInstances();
+  const accounts = useAccounts();
   const downloads = useDownloads();
   const history = useHistorySessions(50);
   const [createOpen, setCreateOpen] = createSignal(false);
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
-  const launchStates = launchStore((s) => s.byInstance);
+  const launchStates = launchStore((state) => state.byInstance);
+  const overrides = downloadStore((state) => state.overrides);
+  const currentAccountId = uiStore((state) => state.currentAccountId);
+
   const lastPlayedByInstance = createMemo(() => {
     const map = new Map<string, string>();
     for (const session of history.data?.sessions ?? []) {
@@ -32,180 +42,333 @@ export function HomePage() {
     }
     return map;
   });
+
   const current = createMemo(() => {
     const list = instances.data ?? [];
     const states = launchStates();
     const selected = selectedId();
     const lastPlayed = lastPlayedByInstance();
-    return list.find((i) => i.id === selected)
-      ?? list.find((i) => ["running", "launching", "preparing", "downloading"].includes(states[i.id]?.phase ?? ""))
-      ?? list.find((i) => i.id === [...lastPlayed.keys()][0])
+    return list.find((instance) => instance.id === selected)
+      ?? list.find((instance) => ["running", "launching", "preparing", "downloading"].includes(states[instance.id]?.phase ?? ""))
+      ?? list.find((instance) => instance.id === [...lastPlayed.keys()][0])
       ?? list[0]
       ?? null;
   });
+
   const recent = createMemo(() => {
     const lastPlayed = lastPlayedByInstance();
     const cur = current();
     return [...(instances.data ?? [])]
       .sort((a, b) => (lastPlayed.get(b.id) ?? b.createdAt).localeCompare(lastPlayed.get(a.id) ?? a.createdAt))
-      .filter((i) => i.id !== cur?.id)
+      .filter((instance) => instance.id !== cur?.id)
       .slice(0, 4);
   });
-  const overrides = downloadStore((s) => s.overrides);
-  const activeTasks = createMemo(() => Object.values(overrides()).filter((t) => t.status === "downloading"));
-  const topTask = createMemo(() => [...activeTasks()].sort((a, b) => b.progressPct - a.progressPct)[0]);
+
+  const accountFor = (preferredId: string | null) => {
+    const list = accounts.data ?? [];
+    return list.find((item) => item.id === preferredId)
+      ?? list.find((item) => item.id === currentAccountId())
+      ?? list.find((item) => item.type === "yggdrasil")
+      ?? list[0]
+      ?? null;
+  };
+
+  const activeTasks = createMemo(() =>
+    Object.values(overrides()).filter((task) => task.status === "downloading" || task.status === "pending"),
+  );
+  const topTask = createMemo(() =>
+    [...activeTasks()].sort((a, b) => b.progressPct - a.progressPct)[0],
+  );
   const totalSpeed = createMemo(() => activeTasks().reduce((sum, task) => sum + task.speedBps, 0));
+  const instanceCount = createMemo(() => instances.data?.length ?? 0);
+  const runningCount = createMemo(() =>
+    Object.values(launchStates()).filter((state) => state.phase === "running").length,
+  );
+
+  const instanceOptions = createMemo(() =>
+    (instances.data ?? []).map((instance) => ({
+      value: instance.id,
+      label: instance.name,
+      description: `Minecraft ${instance.minecraftVersion} · ${loaderLabel(instance.loader)}`,
+    })),
+  );
 
   return (
-    <Box class="fabric-home" sx={{ p: { xs: 2.5, md: 4, xl: 5 }, maxWidth: 1320, mx: "auto" }}>
-      <Box class="fabric-hero" sx={{ position: "relative", overflow: "hidden", display: "flex", alignItems: "end", justifyContent: "space-between", gap: 2, mb: 3, minHeight: { xs: 180, md: 220 }, p: { xs: 2.5, md: 3.5 }, borderRadius: "8px", backgroundColor: "#e8ece5", backgroundImage: `linear-gradient(90deg, rgba(249,251,246,.98) 0%, rgba(249,251,246,.9) 26%, rgba(249,251,246,.25) 65%, transparent 100%), url("${import.meta.env.BASE_URL}images/flu-world.jpg")`, backgroundSize: "cover", backgroundPosition: "center 57%", border: "1px solid #dce3d9" }}>
-        <Box sx={{ position: "relative", color: "#172219" }}>
-          <Typography aria-hidden="true" sx={{ fontSize: 10, fontWeight: 700, letterSpacing: ".14em", color: "#526754", mb: 1.3 }}>FLU / MINECRAFT JAVA</Typography>
-          <Typography component="h1" sx={{ fontSize: { xs: 27, md: 34 }, fontWeight: 700, letterSpacing: "-.04em", lineHeight: 1.2 }}>开始游戏</Typography>
-          <Typography sx={{ color: "#3d5140", fontSize: 13, mt: .8 }}>你的实例、账户和游戏，都在这里。</Typography>
-        </Box>
-        <Button variant="contained" onClick={() => setCreateOpen(true)} startIcon={<AppIcon name="add" size={18} />}
-          sx={{ position: "relative", flexShrink: 0, color: "#fff", bgcolor: "#293e2d", boxShadow: "none", height: 38, borderRadius: "5px", "&:hover": { bgcolor: "#1b3020", boxShadow: "none" } }}>
-          新建实例
-        </Button>
-      </Box>
+    <div class="fk-page fk-page--wide home">
+      <section class="home-hero" aria-labelledby="home-hero-title">
+        <div
+          class="home-hero__art"
+          aria-hidden="true"
+          style={{ "background-image": `url("${import.meta.env.BASE_URL}images/flu-world.jpg")` }}
+        />
+        <div class="home-hero__veil" aria-hidden="true" />
+        <div class="home-hero__grid">
+          <div class="home-hero__lead">
+            <div class="fk-eyebrow">FLU · MINECRAFT JAVA EDITION</div>
+            <h1 id="home-hero-title" class="home-hero__title">开始游戏</h1>
+            <p class="home-hero__sub">
+              你的世界、账户与游戏文件都在这里。选一个实例，按下启动。
+            </p>
+            <div class="home-hero__facts">
+              <span><strong>{instanceCount()}</strong> 个实例</span>
+              <span class="home-hero__dot" aria-hidden="true" />
+              <span><strong>{runningCount()}</strong> 个运行中</span>
+              <span class="home-hero__dot" aria-hidden="true" />
+              <span>{accounts.data?.[0] ? `${accounts.data.length} 个账户` : "尚未添加账户"}</span>
+            </div>
+            <div class="home-hero__actions">
+              <Button
+                variant="ghost"
+                icon={<AppIcon name="add" size={15} />}
+                onClick={() => setCreateOpen(true)}
+              >
+                新建实例
+              </Button>
+              <Button
+                href="/marketplace"
+                variant="link"
+                trailing={<AppIcon name="arrow_forward" size={14} />}
+              >
+                浏览内容市场
+              </Button>
+            </div>
+          </div>
 
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "minmax(0, 1fr) 250px" }, gap: { xs: 2, lg: 3 } }}>
-        <Card class="fabric-home-card fabric-home-card--current" component="section" aria-label="当前实例" sx={{ borderRadius: "6px", overflow: "hidden", boxShadow: "none", display: "flex", flexDirection: "column" }}>
-          <Box sx={{ minWidth: 0, display: "flex", flexDirection: "column", flex: 1 }}>
-          <Box sx={{ px: 2.5, py: 1.5, display: "flex", justifyContent: "space-between", alignItems: "center", borderBottom: "1px solid", borderColor: "divider" }}>
-            <Typography sx={{ fontSize: 12, fontWeight: 650, color: "text.secondary" }}>当前实例</Typography>
-            <Button component={A} href="/instances" size="small" endIcon={<AppIcon name="arrow_forward" size={15} />} sx={{ color: "text.secondary", fontSize: 12 }}>管理实例</Button>
-          </Box>
-          <Show
-            when={current()}
-            fallback={
-              <Box sx={{ p: 3, minHeight: 220, display: "flex", alignItems: "center", gap: 2 }}>
-                <InstanceMark />
-                <Box>
-                  <Typography sx={{ fontWeight: 700, fontSize: 17 }}>{instances.isError ? "无法连接后端" : instances.isLoading ? "正在加载实例…" : "还没有实例"}</Typography>
-                  <Typography sx={{ color: "text.secondary", fontSize: 13, mt: .7, mb: 2 }}>
-                    {instances.isError ? "请确认启动器后端已启动。" : instances.isLoading ? "请稍候。" : "创建实例后即可选择版本并启动游戏。"}
-                  </Typography>
-                  <Show
-                    when={instances.isError}
-                    fallback={
-                      <Button size="small" variant="contained" disabled={instances.isLoading} onClick={() => setCreateOpen(true)} startIcon={<AppIcon name="add" size={16} />}>新建实例</Button>
-                    }
-                  >
-                    <Button size="small" variant="outlined" onClick={() => void instances.refetch()}>重新连接</Button>
-                  </Show>
-                </Box>
-              </Box>
-            }
-          >
-            {(cur) => (
-              <Box sx={{ p: { xs: 2.5, md: 3 }, display: "flex", flexDirection: "column", flex: 1 }}>
-                <Box sx={{ display: "flex", gap: 2, alignItems: "flex-start" }}>
-                  <InstanceMark />
-                  <Box sx={{ minWidth: 0, flex: 1 }}>
-                    <Typography component="label" htmlFor="home-instance-select" sx={{ display: "block", fontSize: 11, color: "text.secondary", mb: .5 }}>选择实例</Typography>
-                    <Select
-                      id="home-instance-select"
-                      value={cur().id}
-                      onChange={(event: Event & { target: { value: string } }) => setSelectedId(event.target.value)}
-                      size="small"
-                      aria-label="选择要启动的实例"
-                      SelectDisplayProps={{ role: "combobox", "aria-label": "选择要启动的实例" }}
-                      MenuProps={{ TransitionProps: { timeout: 0 } }}
-                      sx={{ maxWidth: "100%", minWidth: { xs: 180, sm: 260 }, fontSize: 16, fontWeight: 700, bgcolor: "background.paper" }}
-                    >
-                      <For each={instances.data ?? []}>
-                        {(instance) => <MenuItem value={instance.id}>{instance.name}</MenuItem>}
-                      </For>
-                    </Select>
-                    <Typography sx={{ color: "text.secondary", fontSize: 13, mt: .6 }}>
-                      Minecraft {cur().minecraftVersion} · {loaderLabel(cur().loader)}{cur().loaderVersion ? ` ${cur().loaderVersion}` : ""}
-                    </Typography>
-                  </Box>
-                </Box>
-                <Box sx={{ display: "flex", gap: 2.5, flexWrap: "wrap", mt: 3, mb: 3 }}>
-                  <Detail label="上次游玩" value={fmtRelative(lastPlayedByInstance().get(cur().id))} />
-                  <Detail label="分配内存" value={fmtBytes(cur().memoryMaxMb * 1024 * 1024)} />
-                  <Box><Typography sx={{ fontSize: 11, color: "text.secondary", mb: .6 }}>启动账户</Typography><AccountChip instanceId={cur().id} /></Box>
-                </Box>
-                <Box sx={{ mt: "auto", display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", "& .MuiButton-contained": { borderRadius: "6px", minWidth: 138, fontWeight: 700 }, "& .MuiButton-text": { borderRadius: "6px" } }}>
-                  <LaunchButton instanceId={cur().id} size="large" />
-                  <Button component={A} href={`/instances/${cur().id}?tab=settings`} startIcon={<AppIcon name="tune" size={17} />}>实例设置</Button>
-                </Box>
-              </Box>
-            )}
-          </Show>
-          </Box>
-        </Card>
-
-        <Box class="fabric-quick-actions" component="section" aria-label="快捷操作" sx={{ px: { xs: 0, lg: 1.5 }, pt: 1, display: "flex", flexDirection: "column", gap: 1 }}>
-          <Typography sx={{ fontSize: 12, color: "text.secondary", fontWeight: 700, mb: .5, px: 1 }}>快捷操作</Typography>
-          <QuickLink icon="view_in_ar" title="管理实例" detail="版本、加载器与配置" to="/instances" />
-          <QuickLink icon="explore" title="内容市场" detail="Mod、资源包与光影" to="/marketplace" />
-          <QuickLink icon="account_circle" title="管理账户" detail="选择游戏账户" to="/accounts" />
-        </Box>
-      </Box>
-
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(0, 1.5fr) minmax(260px, 1fr)" }, gap: 2, mt: 3 }}>
-        <Box>
-          <SectionHeading title="最近使用" action="全部实例" to="/instances" />
-          <Box sx={{ borderTop: "1px solid", borderColor: "divider", overflow: "hidden" }}>
-            <Show when={!instances.isError && !instances.isLoading} fallback={<EmptyRow text={instances.isError ? "实例列表暂不可用" : "正在加载实例…"} action={instances.isError ? "重试" : undefined} onClick={instances.isError ? () => void instances.refetch() : undefined} />}>
-              <Show when={recent().length > 0} fallback={<EmptyRow text={current() ? "没有其他最近使用的实例" : "创建实例后会显示在这里"} />}>
-                <For each={recent()}>
+          <div class="home-deck">
+            <Show
+              when={!instances.isLoading}
+              fallback={
+                <div class="home-deck__loading">
+                  <Skeleton width={62} height={62} radius={18} />
+                  <div class="home-deck__loading-lines">
+                    <Skeleton height={18} width="58%" />
+                    <Skeleton height={11} width="38%" />
+                  </div>
+                  <Skeleton height={42} />
+                </div>
+              }
+            >
+              <Show
+                when={!instances.isError}
+                fallback={
+                  <ErrorState
+                    error={instances.error}
+                    title="无法连接启动器服务"
+                    onRetry={() => void instances.refetch()}
+                  />
+                }
+              >
+                <Show
+                  when={current()}
+                  fallback={
+                    <EmptyState
+                      compact
+                      icon={<AppIcon name="widgets" size={24} />}
+                      title="还没有实例"
+                      description="创建一个实例，选择 Minecraft 版本与加载器即可开始。"
+                      action={
+                        <Button variant="primary" icon={<AppIcon name="add" size={15} />} onClick={() => setCreateOpen(true)}>
+                          创建第一个实例
+                        </Button>
+                      }
+                    />
+                  }
+                >
                   {(instance) => (
-                    <AnimatedListItem>
-                      <Box component={A} href={`/instances/${instance.id}`} sx={{
-                        width: "100%", p: 1.75, display: "flex", gap: 1.5, alignItems: "center", textAlign: "left",
-                        textDecoration: "none", borderBottom: "1px solid", borderColor: "divider", background: "transparent", color: "text.primary", cursor: "pointer",
-                        "&:hover": { bgcolor: "action.hover" },
-                      }}>
-                        <Box sx={{ width: 35, height: 35, display: "grid", placeItems: "center", borderRadius: 1, bgcolor: "surfaceContainer", color: "primary.main" }}><AppIcon name="deployed_code" size={20} /></Box>
-                        <Box sx={{ flex: 1, minWidth: 0 }}><Typography noWrap sx={{ fontSize: 13, fontWeight: 650 }}>{instance.name}</Typography><Typography sx={{ fontSize: 11.5, color: "text.secondary", mt: .25 }}>MC {instance.minecraftVersion} · {loaderLabel(instance.loader)}</Typography></Box>
-                        <Typography sx={{ fontSize: 11.5, color: "text.secondary", whiteSpace: "nowrap" }}>{fmtRelative(lastPlayedByInstance().get(instance.id))}</Typography>
-                        <AppIcon name="chevron_right" size={18} />
-                      </Box>
-                    </AnimatedListItem>
+                    <>
+                      <div class="home-deck__head">
+                        <InstanceCover
+                          size="lg"
+                          name={instance().name}
+                          loader={instance().loader}
+                        />
+                        <div class="home-deck__identity">
+                          <label class="home-deck__label">当前实例</label>
+                          <Select
+                            class="home-deck__select"
+                            options={instanceOptions()}
+                            value={instance().id}
+                            onChange={(value) => setSelectedId(value)}
+                            ariaLabel="选择要启动的实例"
+                            size="sm"
+                          />
+                          <div class="home-deck__meta-line">
+                            <span>Minecraft {instance().minecraftVersion}</span>
+                            <Badge size="sm" tone={LOADER_TONE[instance().loader] ?? "neutral"}>
+                              {loaderLabel(instance().loader)}
+                              {instance().loaderVersion ? ` ${instance().loaderVersion}` : ""}
+                            </Badge>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div class="home-deck__stats">
+                        <FieldValue label="上次游玩" value={fmtRelative(lastPlayedByInstance().get(instance().id))} />
+                        <FieldValue label="分配内存" value={fmtBytes(instance().memoryMaxMb * 1024 * 1024)} />
+                        <FieldValue
+                          label="启动账户"
+                          value={
+                            accountFor(instance().preferredAccountId) ? (
+                              <span class="home-deck__account">
+                                <Avatar name={accountFor(instance().preferredAccountId)!.username} size="sm" tone="skin" />
+                                {accountFor(instance().preferredAccountId)!.username}
+                              </span>
+                            ) : (
+                              <span class="home-deck__muted">未选择</span>
+                            )
+                          }
+                        />
+                      </div>
+
+                      <div class="home-deck__actions">
+                        <LaunchButton instanceId={instance().id} size="large" />
+                        <Tip label="打开实例设置">
+                          <A class="fk-icon-btn" href={`/instances/${instance().id}?tab=settings`} aria-label="打开实例设置">
+                            <AppIcon name="tune" size={17} />
+                          </A>
+                        </Tip>
+                      </div>
+                      <Show when={instance().status !== "READY"}>
+                        <div class="home-deck__notice">
+                          <AppIcon name="info" size={14} />
+                          该实例尚未安装完成，启动前会自动补齐文件。
+                        </div>
+                      </Show>
+                    </>
                   )}
-                </For>
+                </Show>
               </Show>
             </Show>
-          </Box>
-        </Box>
-        <Box>
-          <SectionHeading title="下载" action="查看任务" to="/downloads" />
-          <Box sx={{ borderTop: "1px solid", borderColor: "divider", py: 2, minHeight: 80 }}>
-            <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
-              <AppIcon name="download" size={20} />
-              <Box><Typography sx={{ fontSize: 13, fontWeight: 650 }}>{topTask() ? `${activeTasks().length} 个任务进行中` : downloads.isError ? "无法获取下载状态" : downloads.data ? "没有进行中的任务" : "正在获取下载状态…"}</Typography>
-                <Show when={topTask()}>{(task) => <Typography sx={{ fontSize: 11.5, color: "text.secondary", mt: .3 }}>{fmtSpeed(totalSpeed())}</Typography>}</Show></Box>
-            </Box>
-            <Show when={topTask()}>{(task) => <LinearProgress variant="determinate" value={Math.max(0, Math.min(100, task().progressPct))} sx={{ mt: 2 }} />}</Show>
-          </Box>
-        </Box>
-      </Box>
-      <CreateInstanceDialog open={createOpen()} onClose={() => setCreateOpen(false)} onCreated={(id: string) => navigate(`/instances/${id}`)} />
-    </Box>
-  );
-}
+          </div>
+        </div>
+      </section>
 
-function InstanceMark() {
-  return <Box aria-hidden sx={{ width: 52, height: 52, flexShrink: 0, borderRadius: "4px", background: "#25352b", border: "1px solid #48634d", display: "grid", placeItems: "center", color: "#c5e2b9" }}><AppIcon name="deployed_code" size={28} /></Box>;
-}
-function Detail(props: { label: string; value: string }) {
-  return <Box><Typography sx={{ fontSize: 11, color: "text.secondary", mb: .6 }}>{props.label}</Typography><Typography sx={{ fontSize: 13, fontWeight: 600 }}>{props.value}</Typography></Box>;
-}
-function SectionHeading(props: { title: string; action: string; to: string }) {
-  return <Box sx={{ display: "flex", alignItems: "center", mb: 1 }}><Typography component="h2" sx={{ fontSize: 15, fontWeight: 700 }}>{props.title}</Typography><Button component={A} href={props.to} size="small" sx={{ ml: "auto", color: "text.secondary", fontSize: 12 }}>{props.action}</Button></Box>;
-}
-function QuickLink(props: { icon: string; title: string; detail: string; to: string }) {
-  return <Box component={A} href={props.to} sx={{ display: "flex", alignItems: "center", textAlign: "left", textDecoration: "none", gap: 1.25, p: 1, borderRadius: "4px", bgcolor: "transparent", color: "text.primary", cursor: "pointer", "&:hover": { bgcolor: "action.hover" } }}>
-    <Box sx={{ width: 34, height: 34, flexShrink: 0, display: "grid", placeItems: "center", borderRadius: 1, bgcolor: "surfaceContainer", color: "text.secondary" }}><AppIcon name={props.icon} size={19} /></Box>
-    <Box sx={{ flex: 1, minWidth: 0 }}><Typography sx={{ fontSize: 13, fontWeight: 650 }}>{props.title}</Typography><Typography sx={{ fontSize: 11.5, color: "text.secondary", mt: .2 }}>{props.detail}</Typography></Box>
-    <AppIcon name="chevron_right" size={18} />
-  </Box>;
-}
-function EmptyRow(props: { text: string; action?: string; onClick?: () => void }) {
-  return <Box sx={{ px: 2, py: 2.5, display: "flex", alignItems: "center", gap: 1 }}><Typography sx={{ fontSize: 12.5, color: "text.secondary", flex: 1 }}>{props.text}</Typography><Show when={props.action}><Button size="small" onClick={() => props.onClick?.()}>{props.action}</Button></Show></Box>;
+      <div class="home-grid">
+        <section class="fk-card home-recent" aria-labelledby="home-recent-title">
+          <header class="home-recent__head">
+            <div>
+              <h2 id="home-recent-title">最近使用</h2>
+              <p>按上次游玩时间排序</p>
+            </div>
+            <Button href="/instances" variant="link" trailing={<AppIcon name="arrow_forward" size={13} />}>
+              全部实例
+            </Button>
+          </header>
+
+          <Show
+            when={!instances.isLoading}
+            fallback={
+              <div class="home-recent__skeleton">
+                <For each={[1, 2, 3]}>{(n) => (
+                  <div class="home-row" aria-hidden="true">
+                    <Skeleton width={38} height={38} radius={11} />
+                    <div class="home-row__lines"><Skeleton height={12} width={`${52 + n * 9}%`} /><Skeleton height={9} width="34%" /></div>
+                  </div>
+                )}</For>
+              </div>
+            }
+          >
+            <Show
+              when={recent().length > 0}
+              fallback={
+                <EmptyState
+                  compact
+                  icon={<AppIcon name="schedule" size={22} />}
+                  title={current() ? "没有其他最近使用的实例" : "创建实例后会显示在这里"}
+                  description={current() ? "启动或打开另一个实例后，它会出现在这里。" : undefined}
+                />
+              }
+            >
+              <div class="home-recent__list">
+                <For each={recent()}>
+                  {(instance) => {
+                    const phase = () => launchStates()[instance.id]?.phase ?? "idle";
+                    return (
+                      <A class="home-row" href={`/instances/${instance.id}`}>
+                        <InstanceCover size="sm" name={instance.name} loader={instance.loader} />
+                        <div class="home-row__body">
+                          <span class="home-row__name">{instance.name}</span>
+                          <span class="home-row__meta">
+                            Minecraft {instance.minecraftVersion} · {loaderLabel(instance.loader)}
+                          </span>
+                        </div>
+                        <Show when={phase() === "running"}>
+                          <Badge size="sm" tone="success" dot busy>运行中</Badge>
+                        </Show>
+                        <span class="home-row__time">{fmtRelative(lastPlayedByInstance().get(instance.id))}</span>
+                        <AppIcon name="chevron_right" size={16} class="home-row__chevron" />
+                      </A>
+                    );
+                  }}
+                </For>
+              </div>
+            </Show>
+          </Show>
+        </section>
+
+        <aside class="home-side">
+          <section class="fk-card home-transfer" aria-labelledby="home-transfer-title">
+            <header class="home-card-head">
+              <div class="home-card-head__icon"><AppIcon name="downloading" size={17} /></div>
+              <div>
+                <h2 id="home-transfer-title">下载</h2>
+                <p>{activeTasks().length > 0 ? `${activeTasks().length} 个任务正在进行` : "没有进行中的任务"}</p>
+              </div>
+              <Button href="/downloads" variant="link" class="home-card-head__link">查看</Button>
+            </header>
+            <Show
+              when={topTask()}
+              fallback={
+                <div class="home-transfer__idle">
+                  <span class="home-transfer__line" aria-hidden="true" />
+                  <p>{downloads.isError ? "无法获取下载状态" : downloads.data ? "游戏文件已就绪，无需下载" : "正在读取下载状态…"}</p>
+                </div>
+              }
+            >
+              {(task) => (
+                <div class="home-transfer__task">
+                  <div class="home-transfer__meta">
+                    <span class="home-transfer__name">{task().kind === "asset" ? "资源文件" : task().kind === "library" ? "组件库" : task().kind === "client" ? "游戏本体" : task().kind}</span>
+                    <span class="home-transfer__pct">{task().progressPct.toFixed(0)}%</span>
+                  </div>
+                  <ProgressBar value={task().progressPct} tone="accent" size="sm" />
+                  <div class="home-transfer__foot">
+                    <span>{fmtBytes(task().receivedBytes)} / {fmtBytes(task().totalBytes ?? 0)}</span>
+                    <Show when={totalSpeed() > 0}><strong>{fmtSpeed(totalSpeed())}</strong></Show>
+                  </div>
+                </div>
+              )}
+            </Show>
+          </section>
+
+          <section class="fk-card home-quick" aria-labelledby="home-quick-title">
+            <h2 id="home-quick-title" class="home-quick__title">快捷操作</h2>
+            <div class="home-quick__list">
+              <button type="button" class="home-quick__item" onClick={() => setCreateOpen(true)}>
+                <span class="home-quick__icon"><AppIcon name="add" size={17} /></span>
+                <span><strong>新建实例</strong><small>选择版本与加载器</small></span>
+                <AppIcon name="chevron_right" size={15} />
+              </button>
+              <A class="home-quick__item" href="/marketplace">
+                <span class="home-quick__icon"><AppIcon name="explore" size={17} /></span>
+                <span><strong>内容市场</strong><small>Mod、资源包与光影</small></span>
+                <AppIcon name="chevron_right" size={15} />
+              </A>
+              <A class="home-quick__item" href="/accounts">
+                <span class="home-quick__icon"><AppIcon name="account_circle" size={17} /></span>
+                <span><strong>管理账户</strong><small>在线与离线身份</small></span>
+                <AppIcon name="chevron_right" size={15} />
+              </A>
+            </div>
+          </section>
+        </aside>
+      </div>
+
+      <CreateInstanceDialog
+        open={createOpen()}
+        onClose={() => setCreateOpen(false)}
+        onCreated={(id: string) => navigate(`/instances/${id}`)}
+      />
+    </div>
+  );
 }

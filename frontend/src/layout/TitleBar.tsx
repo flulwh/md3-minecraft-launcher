@@ -1,87 +1,104 @@
-import { Box, Divider, IconButton, Tooltip } from "../ui";
-import { createSignal, onCleanup, onMount, type JSX } from "solid-js";
+import { createSignal, onCleanup, onMount, Show, type JSX } from "solid-js";
+import { useLocation } from "@solidjs/router";
 import { AppIcon } from "../design-system/AppIcon";
-import { TITLEBAR_HEIGHT } from "../theme/tokens";
+import { FluMark } from "../design-system/brand/FluMark";
+import { Kbd, Tip } from "../fabrickit";
 import { uiStore } from "../stores/uiStore";
 
-function WindowButton(props: {
-  icon: string;
-  label: string;
-  danger?: boolean;
-  onClick: () => void;
-}): JSX.Element {
+const PAGE_LABEL: Array<[string, string]> = [
+  ["/instances", "实例"],
+  ["/marketplace", "市场"],
+  ["/downloads", "下载"],
+  ["/accounts", "账户"],
+  ["/settings", "设置"],
+];
+
+function WindowButton(props: { icon: string; label: string; danger?: boolean; onClick: () => void }): JSX.Element {
   return (
-    <Tooltip title={props.label}>
-      <IconButton
+    <Tip label={props.label} side="bottom">
+      <button
+        type="button"
+        class="tb-window-btn"
+        data-danger={props.danger ? "" : undefined}
         aria-label={props.label}
-        onClick={props.onClick}
-        disableRipple
-        sx={{
-          borderRadius: 0,
-          height: TITLEBAR_HEIGHT,
-          width: 44,
-          color: "text.secondary",
-          "&:hover": { bgcolor: "action.hover", color: "text.primary" },
-          ...(props.danger && { "&:hover": { bgcolor: "error.main", color: "error.contrastText" } }),
-        }}
+        onClick={() => props.onClick()}
       >
-        <AppIcon name={props.icon} size={18} />
-      </IconButton>
-    </Tooltip>
+        <AppIcon name={props.icon} size={15} />
+      </button>
+    </Tip>
   );
 }
 
 export function TitleBar(): JSX.Element {
+  const location = useLocation();
   const ext = window.launcher;
   const [maximized, setMaximized] = createSignal(false);
+  const page = () => PAGE_LABEL.find(([path]) => location.pathname.startsWith(path))?.[1] ?? "启动";
+  const mode = uiStore((state) => state.mode);
+  const setMode = uiStore((state) => state.setMode);
+  const dark = () =>
+    document.documentElement.dataset.theme === "dark";
 
   onMount(() => {
     if (!ext) return;
     let disposed = false;
-    void ext.isMaximized().then((value) => {
-      if (!disposed) setMaximized(value);
-    });
+    void ext.isMaximized().then((value) => { if (!disposed) setMaximized(value); });
     const off = ext.onMaximizedChange((value) => setMaximized(value));
-    onCleanup(() => {
-      disposed = true;
-      off();
-    });
+    onCleanup(() => { disposed = true; off(); });
   });
 
+  const toggleTheme = (): void => {
+    setMode(dark() ? "light" : "dark");
+  };
+
   return (
-    <Box
-      sx={{
-        height: TITLEBAR_HEIGHT,
-        flexShrink: 0,
-        display: "flex",
-        alignItems: "center",
-        pl: 1.5,
-        bgcolor: "background.paper",
-        borderBottom: 1,
-        borderColor: "divider",
-        ...(ext ? { "-webkit-app-region": "drag" } : {}),
-      }}
-    >
-      <Box sx={{ typography: "caption", fontWeight: 650, color: "text.secondary", userSelect: "none", letterSpacing: ".04em" }}>
-        flu <Box component="span" sx={{ color: "text.disabled", fontWeight: 400, mx: 1 }}>/</Box> Minecraft 启动器
-      </Box>
-      <Box sx={{ flexGrow: 1 }} />
-      <Box component="button" onClick={() => uiStore.getState().setPaletteOpen(true)} aria-label="打开命令面板" sx={{
-        display: "flex", alignItems: "center", gap: 1, border: 0, bgcolor: "transparent", color: "text.secondary", cursor: "pointer", mr: 2, font: "inherit", fontSize: 12,
-        ...(ext ? { "-webkit-app-region": "no-drag" } : {}),
-      }}><AppIcon name="search" size={16} /> 快速搜索 <Box component="span" sx={{ border: "1px solid", borderColor: "divider", borderRadius: 1, px: .6, fontSize: 10 }}>Ctrl K</Box></Box>
-      {ext && (
-        <Box sx={{ display: "flex", ...(ext ? { "-webkit-app-region": "no-drag" } : {}) }}>
-          <WindowButton icon="remove" label="最小化" onClick={() => void ext.minimize()} />
-          <WindowButton
-            icon={maximized() ? "filter_none" : "crop_square"}
-            label={maximized() ? "还原" : "最大化"}
-            onClick={() => void ext.maximizeToggle()}
-          />
-          <WindowButton icon="close" label="关闭" danger onClick={() => void ext.close()} />
-        </Box>
-      )}
-      {!ext && <Divider flexItem orientation="vertical" sx={{ mr: 2 }} />}
-    </Box>
+    <header class="tb" style={{ "-webkit-app-region": ext ? "drag" : "none" }}>
+      <div class="tb__brand">
+        <FluMark size={22} />
+        <span class="tb__wordmark">flu<span>.</span></span>
+        <span class="tb__crumb">
+          <span class="tb__crumb-sep">/</span>
+          {page()}
+        </span>
+      </div>
+
+      <div class="tb__center">
+        <button
+          type="button"
+          class="tb__command"
+          aria-label="打开命令面板"
+          onClick={() => uiStore.getState().setPaletteOpen(true)}
+        >
+          <AppIcon name="search" size={14} />
+          <span>搜索或运行命令</span>
+          <Kbd>Ctrl K</Kbd>
+        </button>
+      </div>
+
+      <div class="tb__actions">
+        <Show when={mode() === "system"}>
+          <span class="tb__mode-note">跟随系统</span>
+        </Show>
+        <Tip label={dark() ? "切换到浅色" : "切换到深色"} side="bottom">
+          <button type="button" class="tb__ghost" aria-label={dark() ? "切换到浅色" : "切换到深色"} onClick={toggleTheme}>
+            <AppIcon name={dark() ? "light_mode" : "dark_mode"} size={15} />
+          </button>
+        </Tip>
+        <Show when={!ext}>
+          <span class="tb__preview" title="当前在浏览器中预览，Electron 窗口控制不可用">Web</span>
+        </Show>
+        <Show when={ext}>
+          <div class="tb__window" style={{ "-webkit-app-region": "no-drag" }}>
+            <WindowButton icon="remove" label="最小化" onClick={() => void ext!.minimize()} />
+            <WindowButton
+              icon={maximized() ? "filter_none" : "crop_square"}
+              label={maximized() ? "还原" : "最大化"}
+              onClick={() => void ext!.maximizeToggle()}
+            />
+            <WindowButton icon="close" label="关闭" danger onClick={() => void ext!.close()} />
+          </div>
+        </Show>
+      </div>
+    </header>
   );
 }

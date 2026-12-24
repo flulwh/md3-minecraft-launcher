@@ -1,90 +1,66 @@
-import { Box } from "../ui";
-import { Button } from "../ui";
-import { Dialog } from "../ui";
-import { DialogActions } from "../ui";
-import { DialogContent } from "../ui";
-import { DialogTitle } from "../ui";
-import { Typography } from "../ui";
 import { createSignal, Show } from "solid-js";
 import { useNavigate } from "@solidjs/router";
+import { AppIcon } from "../design-system/AppIcon";
+import { Button, Dialog, FileDrop, Spinner } from "../fabrickit";
 import { useImportInstance } from "../hooks/queries";
 import { toast } from "../stores/toastStore";
 
 export function ImportInstanceDialog(props: { open: boolean; onClose: () => void }) {
   const navigate = useNavigate();
   const importMut = useImportInstance();
-  let inputRef: HTMLInputElement | undefined;
   const [selected, setSelected] = createSignal<string>("");
 
-  const pick = (): void => inputRef?.click();
-
   const onFile = (file: File | undefined): void => {
-    if (!file) return;
+    if (!file || importMut.isPending) return;
     setSelected(file.name);
     importMut.mutate(file, {
-      onSuccess: (r) => {
-        toast.success(`已导入「${r.instance.name}」（${r.fileCount} 个文件）`);
+      onSuccess: (result) => {
+        toast.success(`已导入「${result.instance.name}」（${result.fileCount} 个文件）`);
         setSelected("");
         props.onClose();
-        if (r.pendingInstall) {
+        navigate(`/instances/${result.instance.id}`);
+        if (result.pendingInstall) {
           // Shared game files are not included in instance exports.
-          navigate(`/instances/${r.instance.id}`);
           toast.info("该实例需要继续安装并验证基础游戏");
-        } else {
-          navigate(`/instances/${r.instance.id}`);
         }
       },
-      onError: (err) => toast.error(err instanceof Error ? err.message : "导入失败"),
+      onError: (err) => {
+        setSelected("");
+        toast.error(err instanceof Error ? err.message : "导入失败");
+      },
     });
   };
 
   return (
-    <Dialog open={props.open} onClose={importMut.isPending ? undefined : props.onClose} maxWidth="xs" fullWidth>
-      <DialogTitle>导入实例</DialogTitle>
-      <DialogContent sx={{ pb: 1 }}>
-        <Typography variant="body2" sx={{ color: "text.secondary", mb: 2 }}>
-          支持 MD3 实例包（.zip）及仅包含覆盖文件的 Modrinth 整合包（.mrpack）；引用外部文件的整合包暂不支持。导入后需要安装基础游戏。
-        </Typography>
-        <input
-          ref={inputRef}
-          type="file"
+    <Dialog
+      open={props.open}
+      onClose={props.onClose}
+      size="sm"
+      icon={<AppIcon name="upload_file" size={19} />}
+      title="导入实例"
+      description="支持 MD3 实例包（.zip）与仅包含覆盖文件的 Modrinth 整合包（.mrpack）。导入后仍需安装基础游戏。"
+      busy={importMut.isPending}
+      actions={<Button variant="ghost" onClick={props.onClose} disabled={importMut.isPending}>取消</Button>}
+    >
+      <div class="import-dialog">
+        <FileDrop
           accept=".zip,.mrpack,application/zip,application/x-zip-compressed"
-          hidden
-          onChange={(e) => onFile(e.currentTarget.files?.[0])}
+          onFile={onFile}
+          disabled={importMut.isPending}
+          label="点击选择 .zip 或 .mrpack 文件"
+          hint="也可以把实例包拖放到这里"
         />
-        <Box
-          role="button"
-          tabIndex={0}
-          onClick={importMut.isPending ? undefined : pick}
-          onKeyDown={(e: KeyboardEvent) => {
-            if (e.key === "Enter" && !importMut.isPending) pick();
-          }}
-          sx={{
-            p: 3,
-            borderRadius: 2,
-            border: 1,
-            borderColor: "outline",
-            borderStyle: "dashed",
-            textAlign: "center",
-            cursor: importMut.isPending ? "default" : "pointer",
-            "&:hover": importMut.isPending ? {} : { bgcolor: "surfaceContainerLow" },
-          }}
-        >
-          <Typography variant="body2" sx={{ color: importMut.isPending ? "text.disabled" : "text.primary" }}>
-            {selected() ? selected() : "点击选择 .zip 或 .mrpack 文件"}
-          </Typography>
-          <Show when={importMut.isPending}>
-            <Typography variant="caption" sx={{ color: "text.secondary", display: "block", mt: 0.5 }}>
-              正在导入…
-            </Typography>
-          </Show>
-        </Box>
-      </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2.5 }}>
-        <Button onClick={props.onClose} disabled={importMut.isPending}>
-          取消
-        </Button>
-      </DialogActions>
+        <Show when={importMut.isPending}>
+          <div class="import-pending" role="status">
+            <Spinner size={14} />
+            <span>正在导入{selected() ? `「${selected()}」` : ""}…</span>
+          </div>
+        </Show>
+        <p class="import-note">
+          <AppIcon name="info" size={13} />
+          引用外部文件的整合包暂不支持；覆盖文件会合并到新实例中。
+        </p>
+      </div>
     </Dialog>
   );
 }

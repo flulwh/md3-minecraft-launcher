@@ -1,4 +1,4 @@
-import { Box, Snackbar } from "../ui";
+import { Toaster } from "../fabrickit";
 import { useLocation, useNavigate } from "@solidjs/router";
 import { createEffect, For, on, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { MotionPage } from "../motion";
@@ -20,7 +20,7 @@ import { instancesApi } from "../api/instancesApi";
 import { useQueryClient } from "@tanstack/solid-query";
 import { qk, useDownloads, useLiveSessions } from "../hooks/queries";
 import { bindActions, startLaunch } from "../lib/actions";
-import { APP_NAME, STATUSBAR_HEIGHT } from "../theme/tokens";
+import { APP_NAME } from "../theme/tokens";
 
 function dispatchWsEvent(env: EventEnvelope, qc: ReturnType<typeof useQueryClient>): void {
   switch (env.type) {
@@ -267,41 +267,28 @@ export function AppShell(props: { children?: JSX.Element }): JSX.Element {
     onCleanup(() => window.removeEventListener("keydown", onKey));
   });
 
-  const toasts = toastStore((s) => s.toasts);
-  const dismissToast = toastStore((s) => s.dismiss);
-
   return (
-    <Box class="fabric-app-shell" sx={{ height: "100dvh", display: "flex", flexDirection: "column", overflow: "hidden" }}>
-      <Box component="a" href="#main-content" onClick={(event: MouseEvent) => { event.preventDefault(); mainEl?.focus(); }}
-        sx={{ position: "fixed", top: 8, left: 8, zIndex: 2000, px: 2, py: 1, bgcolor: "background.paper", color: "text.primary", border: "2px solid", borderColor: "primary.main", borderRadius: 1, transform: "translateY(-150%)", "&:focus-visible": { transform: "translateY(0)" } }}>
+    <div class="fk-shell">
+      <a class="fk-skip" href="#main-content" onClick={(event) => { event.preventDefault(); mainEl?.focus(); }}>
         跳转到主要内容
-      </Box>
+      </a>
       <TitleBar />
-      <Box class="fabric-shell-body" sx={{ flex: 1, display: "flex", minHeight: 0 }}>
+      <div class="fk-shell__body">
         <Sidebar />
-        <Box class="fabric-main" component="main" id="main-content" ref={(el: HTMLElement) => { mainEl = el; }} tabIndex={-1} sx={{ flex: 1, minWidth: 0, overflowY: "auto", scrollPadding: 2, outline: "none" }}>
-          {/* Keep the motion/style host mounted while the router swaps the
-              page outlet. Keyed remounts dispose runtime injected styles and
-              cancel CSS/Web Animations during every sidebar navigation. */}
+        <main
+          class="fk-main"
+          id="main-content"
+          ref={(el: HTMLElement) => { mainEl = el; }}
+          tabIndex={-1}
+        >
           <MotionPage>
             {props.children}
           </MotionPage>
-        </Box>
-      </Box>
+        </main>
+      </div>
       <StatusBar />
       <CommandPalette />
-      <For each={toasts()}>
-        {(t) => (
-          <Snackbar
-            open
-            autoHideDuration={4000}
-            onClose={() => dismissToast(t.id)}
-            message={t.message}
-            anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-            sx={{ bottom: `calc(${STATUSBAR_HEIGHT}px + 16px)` }}
-          />
-        )}
-      </For>
-    </Box>
+      <Toaster />
+    </div>
   );
 }

@@ -1,19 +1,10 @@
-import { Box } from "../ui";
-import { Button } from "../ui";
-import { Card } from "../ui";
-import { IconButton } from "../ui";
-import { ListItemIcon } from "../ui";
-import { Menu } from "../ui";
-import { MenuItem } from "../ui";
-import { Typography } from "../ui";
-import { Show, createSignal } from "solid-js";
-import { For } from "solid-js";
+import { For, Show, createSignal } from "solid-js";
 import type { InstanceBackup } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
-import { ConfirmDialog } from "../design-system/ConfirmDialog";
 import { useBackups, useCreateBackup, useDeleteBackup, useRestoreBackup } from "../hooks/queries";
 import { fmtBytes, fmtDateTime } from "../lib/format";
 import { toast } from "../stores/toastStore";
+import { Badge, Button, Confirm, EmptyState, IconButton, Menu, MenuItem, Skeleton } from "../fabrickit";
 
 const KIND_LABELS: Record<string, string> = {
   manual: "手动",
@@ -28,36 +19,29 @@ export function BackupPanel(props: { instanceId: string; scrollKey: string }) {
   const restore = useRestoreBackup(() => props.instanceId);
   const remove = useDeleteBackup(() => props.instanceId);
   return (
-    <Card id={props.scrollKey} sx={{ p: 2.5, scrollMarginTop: 10 }}>
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1, pb: 1 }}>
-        <AppIcon name="backup" size={22} />
-        <Typography variant="subtitle1" sx={{ flex: 1, fontWeight: 600 }}>
-          备份与还原
-        </Typography>
+    <section class="fk-card backup-panel" id={props.scrollKey} aria-label="备份与还原">
+      <header class="detail-card-head">
+        <span class="detail-card-head__icon"><AppIcon name="backup" size={16} /></span>
+        <h2>备份与还原</h2>
         <Button
-          size="small"
-          variant="contained"
-          startIcon={<AppIcon name="add" filled size={16} />}
+          size="sm"
+          variant="soft"
+          icon={<AppIcon name="add" size={14} />}
+          loading={create.isPending}
+          disabled={create.isPending}
           onClick={() =>
             create.mutate(undefined, {
-              onSuccess: (b) => toast.success(`备份完成：${b.label ?? b.fileName}`),
+              onSuccess: (backup) => toast.success(`备份完成：${backup.label ?? backup.fileName}`),
               onError: (err) => toast.error(err instanceof Error ? err.message : "备份失败"),
             })
           }
-          disabled={create.isPending}
         >
           {create.isPending ? "备份中…" : "创建备份"}
         </Button>
-      </Box>
-      <Typography variant="caption" sx={{ color: "text.secondary", display: "block", mb: 1.5 }}>
-        备份为自包含压缩包，包含存档、配置与 Mod；删除实例后备份仍会保留，可用于还原。
-      </Typography>
-      <BackupRows
-        instanceId={props.instanceId}
-        restore={restore}
-        remove={remove}
-      />
-    </Card>
+      </header>
+      <p class="backup-panel__note">备份为自包含压缩包，包含存档、配置与 Mod；删除实例后备份仍会保留，可用于还原。</p>
+      <BackupRows instanceId={props.instanceId} restore={restore} remove={remove} />
+    </section>
   );
 }
 
@@ -72,132 +56,122 @@ function BackupRows(props: {
   const [restoreTarget, setRestoreTarget] = createSignal<InstanceBackup | null>(null);
   const [deleteTarget, setDeleteTarget] = createSignal<InstanceBackup | null>(null);
 
-  const openMenu = (e: MouseEvent, b: InstanceBackup): void => {
-    setAnchor({ el: e.currentTarget as HTMLElement, backup: b });
-  };
-
   return (
     <Show
       when={!backups.isPending}
-      fallback={<Typography variant="caption" sx={{ color: "text.secondary" }}>读取中…</Typography>}
+      fallback={
+        <div class="backup-list" aria-busy="true">
+          <For each={[0, 1]}>
+            {() => <div class="backup-row"><Skeleton width={30} height={30} radius={9} /><div class="backup-row__lines"><Skeleton width="30%" height={11} /><Skeleton width="62%" height={9} /></div></div>}
+          </For>
+        </div>
+      }
     >
       <Show
         when={list().length > 0}
         fallback={
-          <Box sx={{ py: 2.5, textAlign: "center", borderRadius: 2, bgcolor: "surfaceContainerLow" }}>
-            <AppIcon name="backup_table" size={30} />
-            <Typography variant="body2" sx={{ color: "text.secondary", mt: 1 }}>
-              还没有备份。点击右上角「创建备份」可保存当前状态。
-            </Typography>
-          </Box>
+          <EmptyState
+            compact
+            icon={<AppIcon name="backup_table" size={24} />}
+            title="还没有备份"
+            description="点击「创建备份」保存当前存档、配置与 Mod。"
+          />
         }
       >
-        <>
-          <Box sx={{ display: "grid", gap: 0.75 }}>
-            <For each={list()}>
-              {(b) => (
-                <Box
-                  sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 1.5,
-                    px: 1.5,
-                    py: 1,
-                    borderRadius: 1.5,
-                    bgcolor: "surfaceContainerLow",
-                  }}
+        <div class="backup-list">
+          <For each={list()}>
+            {(backup) => (
+              <div class="backup-row">
+                <span class="backup-row__icon"><AppIcon name="archive" size={15} /></span>
+                <div class="backup-row__body">
+                  <div class="backup-row__title">
+                    <strong>{backup.label ?? backup.fileName}</strong>
+                    <Badge size="sm" tone={backup.kind === "manual" ? "neutral" : "outline"}>{KIND_LABELS[backup.kind] ?? backup.kind}</Badge>
+                  </div>
+                  <span>{fmtDateTime(backup.createdAt)} · {fmtBytes(backup.sizeBytes)} · {backup.fileCount} 个文件</span>
+                </div>
+                <IconButton
+                  label={`备份「${backup.label ?? backup.fileName}」的操作`}
+                  size="sm"
+                  aria-haspopup="menu"
+                  onClick={(event) => setAnchor({ el: event.currentTarget, backup })}
                 >
-                  <AppIcon name="archive" size={18} />
-                  <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>
-                      {b.label ?? b.fileName}
-                    </Typography>
-                    <Typography variant="caption" sx={{ color: "text.secondary" }}>
-                      {fmtDateTime(b.createdAt)} · {KIND_LABELS[b.kind] ?? b.kind} · {fmtBytes(b.sizeBytes)} · {b.fileCount} 个文件
-                    </Typography>
-                  </Box>
-                  <IconButton size="small" aria-label="备份操作" onClick={(e: MouseEvent) => openMenu(e, b)}>
-                    <AppIcon name="more_vert" size={18} />
-                  </IconButton>
-                </Box>
-              )}
-            </For>
-          </Box>
+                  <AppIcon name="more_vert" size={16} />
+                </IconButton>
+              </div>
+            )}
+          </For>
+        </div>
 
-          <Menu
-            anchorEl={anchor()?.el ?? null}
-            open={anchor() !== null}
-            onClose={() => setAnchor(null)}
+        <Menu anchor={anchor()?.el ?? null} open={anchor() !== null} onClose={() => setAnchor(null)} label="备份操作">
+          <MenuItem
+            icon={<AppIcon name="restore" size={16} />}
+            onSelect={() => {
+              const current = anchor();
+              if (current) setRestoreTarget(current.backup);
+              setAnchor(null);
+            }}
           >
-            <MenuItem
-              onClick={() => {
-                const cur = anchor();
-                if (cur) setRestoreTarget(cur.backup);
-                setAnchor(null);
-              }}
-            >
-              <ListItemIcon><AppIcon name="restore" size={18} /></ListItemIcon>
-              还原到此备份
-            </MenuItem>
-            <MenuItem
-              onClick={() => {
-                const cur = anchor();
-                if (cur) setDeleteTarget(cur.backup);
-                setAnchor(null);
-              }}
-              sx={{ color: "error.main" }}
-            >
-              <ListItemIcon><AppIcon name="delete" size={18} /></ListItemIcon>
-              删除备份
-            </MenuItem>
-          </Menu>
-
-          <ConfirmDialog
-            open={restoreTarget() !== null}
-            onClose={() => setRestoreTarget(null)}
-            title="从备份还原？"
+            还原到此备份
+          </MenuItem>
+          <MenuItem
             danger
-            confirmText="还原"
-            loading={props.restore.isPending}
-            message={
-              restoreTarget()
-                ? `将用备份「${restoreTarget()!.label ?? restoreTarget()!.fileName}」覆盖当前游戏目录中的文件，现有更改可能丢失。建议先创建一个新备份。`
-                : undefined
-            }
-            onConfirm={() => {
-              const target = restoreTarget();
-              if (!target) return;
-              props.restore.mutate(target.id, {
-                onSuccess: (r) => {
-                  setRestoreTarget(null);
-                  toast.success(`还原完成（${r.fileCount} 个文件）`);
-                },
-                onError: (err) => toast.error(err instanceof Error ? err.message : "还原失败"),
-              });
+            icon={<AppIcon name="delete" size={16} />}
+            onSelect={() => {
+              const current = anchor();
+              if (current) setDeleteTarget(current.backup);
+              setAnchor(null);
             }}
-          />
+          >
+            删除备份
+          </MenuItem>
+        </Menu>
 
-          <ConfirmDialog
-            open={deleteTarget() !== null}
-            onClose={() => setDeleteTarget(null)}
-            title="删除此备份？"
-            danger
-            confirmText="删除"
-            loading={props.remove.isPending}
-            message={deleteTarget() ? `将删除备份「${deleteTarget()!.label ?? deleteTarget()!.fileName}」，此操作不可恢复。` : undefined}
-            onConfirm={() => {
-              const target = deleteTarget();
-              if (!target) return;
-              props.remove.mutate(target.id, {
-                onSuccess: () => {
-                  setDeleteTarget(null);
-                  toast.success("备份已删除");
-                },
-                onError: (err) => toast.error(err instanceof Error ? err.message : "删除失败"),
-              });
-            }}
-          />
-        </>
+        <Confirm
+          open={restoreTarget() !== null}
+          onClose={() => setRestoreTarget(null)}
+          title="从备份还原？"
+          danger
+          confirmText="还原"
+          loading={props.restore.isPending}
+          message={
+            restoreTarget()
+              ? `将用备份「${restoreTarget()!.label ?? restoreTarget()!.fileName}」覆盖当前游戏目录中的文件，现有更改可能丢失。建议先创建一个新备份。`
+              : undefined
+          }
+          onConfirm={() => {
+            const target = restoreTarget();
+            if (!target) return;
+            props.restore.mutate(target.id, {
+              onSuccess: (result) => {
+                setRestoreTarget(null);
+                toast.success(`还原完成（${result.fileCount} 个文件）`);
+              },
+              onError: (err) => toast.error(err instanceof Error ? err.message : "还原失败"),
+            });
+          }}
+        />
+
+        <Confirm
+          open={deleteTarget() !== null}
+          onClose={() => setDeleteTarget(null)}
+          title="删除此备份？"
+          danger
+          confirmText="删除"
+          loading={props.remove.isPending}
+          message={deleteTarget() ? `将删除备份「${deleteTarget()!.label ?? deleteTarget()!.fileName}」，此操作不可恢复。` : undefined}
+          onConfirm={() => {
+            const target = deleteTarget();
+            if (!target) return;
+            props.remove.mutate(target.id, {
+              onSuccess: () => {
+                setDeleteTarget(null);
+                toast.success("备份已删除");
+              },
+              onError: (err) => toast.error(err instanceof Error ? err.message : "删除失败"),
+            });
+          }}
+        />
       </Show>
     </Show>
   );

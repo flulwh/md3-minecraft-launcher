@@ -1,13 +1,9 @@
-import { Box } from "../ui";
-import { Chip } from "../ui";
-import { FormControl } from "../ui";
-import { MenuItem } from "../ui";
-import { Select } from "../ui";
-import { Typography } from "../ui";
-import { createMemo, For, Show } from "solid-js";
+import { For, Show, createMemo } from "solid-js";
 import type { MarketContentType, MarketSortIndex } from "../api/types";
 import { useInstances } from "../hooks/queries";
 import { marketStore } from "../stores/marketStore";
+import { AppIcon } from "../design-system/AppIcon";
+import { Badge, Button, ChipToggle, Select } from "../fabrickit";
 
 export interface EffectiveMarketFilters {
   instanceId: string | null;
@@ -87,110 +83,77 @@ export function useMarketFilters(type?: MarketContentType | "all"): EffectiveMar
   };
 }
 
+/** "Browse for an instance" adapter: one place that explains what scopes the feed. */
 export function MarketAdapterBar() {
   const st = marketStore();
   const instancesQuery = useInstances();
   const filters = useMarketFilters();
+  const selected = () => instancesQuery.data?.find((i) => i.id === st.instanceId);
+  const scoped = () => Boolean(filters.loader || filters.mcVersion || st.categories.length > 0);
 
   return (
-    <Box
-      sx={{
-        display: "flex",
-        alignItems: "center",
-        gap: 1.5,
-        flexWrap: "wrap",
-        mb: 2,
-        p: 1.5,
-        borderRadius: 2,
-        border: "1px solid",
-        borderColor: "outlineVariant",
-        bgcolor: "surfaceContainerLow",
-      }}
-    >
-      <FormControl size="small" sx={{ minWidth: 180 }}>
+    <div class="market-adapter">
+      <span class="market-adapter__icon" aria-hidden="true"><AppIcon name="link" size={16} /></span>
+      <div class="market-adapter__picker">
+        <span class="market-adapter__label">适配实例</span>
         <Select
-          displayEmpty
+          class="market-adapter__select"
           value={st.instanceId ?? ""}
-          onChange={(e) => st.setInstance(e.target.value ? (e.target.value as string) : null)}
-          renderValue={(v: string) => {
-            if (!v) return <Typography color="text.secondary" sx={{ fontSize: 14 }}>选择适配的实例</Typography>;
-            return instancesQuery.data?.find((i) => i.id === v)?.name ?? "已选实例";
-          }}
-          aria-label="选择适配实例"
+          onChange={(value) => st.setInstance(value ? value : null)}
+          ariaLabel="选择适配实例"
+          options={[
+            { value: "", label: "不关联实例（浏览全部）" },
+            ...(instancesQuery.data ?? []).map((i) => ({ value: i.id, label: i.name })),
+          ]}
+        />
+      </div>
+      <div class="market-adapter__context">
+        <Show
+          when={selected()}
+          fallback={<span class="market-adapter__hint">选一个本地实例，内容会自动适配游戏版本与加载器。</span>}
         >
-          <MenuItem value="">
-            <em>不对接实例（浏览全部）</em>
-          </MenuItem>
-          <For each={instancesQuery.data ?? []}>
-            {(i) => (
-              <MenuItem value={i.id}>
-                {i.name}
-              </MenuItem>
-            )}
-          </For>
-        </Select>
-      </FormControl>
-
-      <Show
-        when={st.instanceId}
-        fallback={
-          <Typography variant="caption" color="text.secondary">
-            选择本地实例后，市场内容将自动适配其游戏版本与加载器
-          </Typography>
-        }
-      >
-        <Show when={filters.loader}>
-          <Chip size="small" color="primary" label={`加载器 · ${filters.loader}`} />
+          {(instance) => (
+            <>
+              <Badge size="sm" tone="accent"><AppIcon name="sports_esports" size={11} />{instance().name}</Badge>
+              <Show when={filters.mcVersion}><Badge size="sm" tone="outline">MC {filters.mcVersion}</Badge></Show>
+              <Show when={filters.loader}><Badge size="sm" tone="outline">{filters.loader}</Badge></Show>
+            </>
+          )}
         </Show>
-        <Show when={filters.mcVersion}>
-          <Chip size="small" color="primary" label={`版本 · ${filters.mcVersion}`} />
-        </Show>
-        <Box sx={{ flex: 1 }} />
-        <Chip size="small" label="重置过滤" variant="outlined" onClick={st.resetFilters} clickable />
+      </div>
+      <Show when={scoped()}>
+        <Button size="sm" variant="ghost" icon={<AppIcon name="restore" size={14} />} onClick={st.resetFilters}>重置筛选</Button>
       </Show>
-    </Box>
+    </div>
   );
 }
 
 export function SortSelect() {
   const st = marketStore();
   return (
-    <FormControl size="small" sx={{ minWidth: 120 }}>
-      <Select
-        value={st.sort}
-        onChange={(e) => st.setSort(e.target.value as MarketSortIndex)}
-        aria-label="排序方式"
-        renderValue={(v: MarketSortIndex) => SORT_OPTIONS.find((o) => o.value === v)?.label ?? v}
-      >
-        <For each={SORT_OPTIONS}>
-          {(o) => (
-            <MenuItem value={o.value}>
-              {o.label}
-            </MenuItem>
-          )}
-        </For>
-      </Select>
-    </FormControl>
+    <Select
+      class="market-sort"
+      size="sm"
+      value={st.sort}
+      onChange={(value) => st.setSort(value as MarketSortIndex)}
+      ariaLabel="排序方式"
+      options={SORT_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
+    />
   );
 }
 
 export function LoaderChips(props: { disabled?: boolean }) {
   const st = marketStore();
   return (
-    <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+    <div class="market-chips" role="group" aria-label="加载器筛选">
       <For each={LOADER_CATEGORIES}>
-        {(l) => (
-          <Chip
-            size="small"
-            label={l === "" ? "随实例" : l}
-            clickable
-            disabled={props.disabled}
-            color={st.loader === l ? "primary" : "default"}
-            onClick={() => st.setLoader(l)}
-          />
+        {(loader) => (
+          <ChipToggle active={st.loader === loader} disabled={props.disabled} onClick={() => st.setLoader(loader)}>
+            {loader === "" ? "随实例" : loader}
+          </ChipToggle>
         )}
       </For>
-    </Box>
+    </div>
   );
 }
 
@@ -198,24 +161,15 @@ export function LoaderChips(props: { disabled?: boolean }) {
 export function CategoryChips() {
   const st = marketStore();
   return (
-    <Box sx={{ display: "flex", alignItems: "center", gap: 0.75, flexWrap: "wrap" }}>
+    <div class="market-chips" role="group" aria-label="分类筛选">
       <For each={MARKET_CATEGORIES}>
-        {(c) => {
-          const active = () => st.categories.includes(c.value);
-          return (
-            <Chip
-              size="small"
-              clickable
-              label={c.label}
-              color={active() ? "primary" : "default"}
-              variant={active() ? "filled" : "outlined"}
-              onDelete={active() ? () => st.toggleCategory(c.value) : undefined}
-              onClick={() => st.toggleCategory(c.value)}
-            />
-          );
-        }}
+        {(category) => (
+          <ChipToggle active={st.categories.includes(category.value)} onClick={() => st.toggleCategory(category.value)}>
+            {category.label}
+          </ChipToggle>
+        )}
       </For>
-    </Box>
+    </div>
   );
 }
 
@@ -242,11 +196,11 @@ export function ActiveFilterChips(props: { type?: MarketContentType | "all" }) {
     // instance loader as a passive (non-removable) tag.
     if (st.loader !== "") list.push({ key: "loader", label: `加载器 · ${st.loader}`, onDelete: () => st.setLoader("") });
     else if (filters.loader) list.push({ key: "loader-auto", label: `随实例 · ${filters.loader}` });
-    for (const c of st.categories)
+    for (const category of st.categories)
       list.push({
-        key: `cat-${c}`,
-        label: MARKET_CATEGORIES.find((x) => x.value === c)?.label ?? c,
-        onDelete: () => st.toggleCategory(c),
+        key: `cat-${category}`,
+        label: MARKET_CATEGORIES.find((x) => x.value === category)?.label ?? category,
+        onDelete: () => st.toggleCategory(category),
       });
     if (st.sort !== "relevance")
       list.push({
@@ -259,36 +213,22 @@ export function ActiveFilterChips(props: { type?: MarketContentType | "all" }) {
 
   return (
     <Show when={tags().length > 0}>
-      <Box
-        sx={{
-          display: "flex",
-          alignItems: "center",
-          gap: 0.75,
-          flexWrap: "wrap",
-          mb: 2,
-          p: 1,
-          borderRadius: 1.5,
-          border: "1px dashed",
-          borderColor: "outlineVariant",
-        }}
-      >
-        <Typography variant="caption" sx={{ color: "text.secondary", mr: 0.5 }}>
-          当前筛选
-        </Typography>
+      <div class="market-active">
+        <span class="market-active__label">当前筛选</span>
         <For each={tags()}>
-          {(t) => (
-            <Chip
-              size="small"
-              color="info"
-              variant={t.onDelete ? "filled" : "outlined"}
-              label={t.label}
-              onDelete={t.onDelete}
-            />
+          {(tag) => (
+            <span class="market-active__tag">
+              {tag.label}
+              <Show when={tag.onDelete}>
+                <button type="button" aria-label={`移除 ${tag.label}`} onClick={() => tag.onDelete?.()}>
+                  <AppIcon name="close" size={11} />
+                </button>
+              </Show>
+            </span>
           )}
         </For>
-        <Box sx={{ flex: 1 }} />
-        <Chip size="small" variant="outlined" color="error" label="清除全部" onClick={st.resetFilters} />
-      </Box>
+        <button type="button" class="market-active__clear" onClick={st.resetFilters}>清除全部</button>
+      </div>
     </Show>
   );
 }

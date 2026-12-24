@@ -1,17 +1,6 @@
-import { Box } from "../ui";
-import { Button } from "../ui";
-import { Chip } from "../ui";
-import { Card } from "../ui";
-import { InputBase } from "../ui";
-import { LinearProgress } from "../ui";
-import { Paper } from "../ui";
-import { Skeleton } from "../ui";
-import { Typography } from "../ui";
 import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import { AppIcon } from "../design-system/AppIcon";
-import { PageHeader } from "../design-system/PageHeader";
-import { StateView } from "../design-system/StateView";
 import { DownloadTaskRow, type DownloadControlAction } from "../components/DownloadTaskRow";
 import {
   computeScrollAnchorDelta,
@@ -25,6 +14,18 @@ import { useDownloadControl, useDownloads, useInstances } from "../hooks/queries
 import { fmtBytes, fmtSpeed } from "../lib/format";
 import { INSTALL_LIVE_PHASES, INSTALL_PHASE_LABEL, installPhaseColor } from "../lib/installPhase";
 import type { InstallationSnapshot, InstanceDto } from "../api/types";
+import {
+  Badge,
+  Button,
+  EmptyState,
+  ErrorState,
+  PageHeader,
+  ProgressBar,
+  SearchInput,
+  Segmented,
+  Skeleton,
+  Tip,
+} from "../fabrickit";
 
 type StatusFilter = "all" | "downloading" | "paused" | "completed" | "failed" | "cancelled";
 
@@ -174,112 +175,135 @@ export function DownloadsPage() {
   });
 
   return (
-    <Box class="fabric-page fabric-page--downloads" sx={{ p: 3, maxWidth: 1000, mx: "auto" }}>
-      <PageHeader title="下载" description="游戏文件、组件库与资源的实时下载任务" />
+    <div class="fabric-page page page--downloads">
+      <PageHeader
+        eyebrow="任务"
+        title="下载"
+        description="游戏文件、组件库与资源文件的实时任务；历史记录不会丢失。"
+        meta={
+          <span class="page-meta">
+            <span class="dl-live"><span class="dl-live__dot" />实时</span>
+            <strong>{stats() ? stats()!.active + stats()!.queued : 0}</strong> 个进行中
+            <span class="home-hero__dot" />
+            <strong>{stats()?.completedTotal ?? 0}</strong> 个已完成
+          </span>
+        }
+        actions={
+          <Tip label="刷新任务列表">
+            <Button variant="ghost" icon={<AppIcon name="sync" size={16} />} onClick={() => void downloads.refetch()} loading={downloads.isFetching}>
+              刷新
+            </Button>
+          </Tip>
+        }
+      />
 
-      <Box component="dl" aria-label="下载概况" sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", md: "repeat(4, minmax(0, 1fr))" }, m: 0, mb: 3, borderTop: 1, borderBottom: 1, borderColor: "divider" }}>
-        <Stat label="进行中 / 排队" value={stats() ? String(stats()!.active + stats()!.queued) : "—"} />
-        <Stat label="总速度" value={stats() ? fmtSpeed(stats()!.aggregateSpeedBps) : "—"} />
-        <Stat label="已完成" value={stats() ? String(stats()!.completedTotal) : "—"} />
-        <Stat label="失败" value={stats() ? String(stats()!.failedTotal) : "—"} />
-      </Box>
+      <dl class="dl-stats" aria-label="下载概况">
+        <Stat icon="downloading" label="进行中 / 排队" value={stats() ? String(stats()!.active + stats()!.queued) : "—"} tone="accent" />
+        <Stat icon="speed" label="总速度" value={stats() ? fmtSpeed(stats()!.aggregateSpeedBps) : "—"} />
+        <Stat icon="check_circle" label="已完成" value={stats() ? String(stats()!.completedTotal) : "—"} />
+        <Stat icon="error" label="失败" value={stats() ? String(stats()!.failedTotal) : "—"} tone={stats()?.failedTotal ? "danger" : undefined} />
+      </dl>
 
       <ActiveInstalls installs={installs()} instances={instances.data ?? []} navigate={navigate} />
 
-      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1.5, mb: 1.5, flexWrap: "wrap" }}>
-        <Box role="group" aria-label="按状态筛选" sx={{ display: "flex", gap: .5, flexWrap: "wrap" }}>
-          <For each={FILTERS}>
-            {(f) => (
-              <Button size="small" aria-pressed={statusFilter() === f.key} title={f.hint} onClick={() => setStatusFilter(f.key)}
-                sx={{ color: statusFilter() === f.key ? "primary.main" : "text.secondary", borderRadius: "4px", fontWeight: statusFilter() === f.key ? 700 : 500, bgcolor: statusFilter() === f.key ? "action.selected" : "transparent" }}>
-                {f.label}
-              </Button>
+      <div class="dl-controls">
+        <div class="dl-filters" role="group" aria-label="按状态筛选">
+          <Segmented options={FILTERS.map((f) => ({ value: f.key, label: f.label }))} value={statusFilter()} onChange={setStatusFilter} ariaLabel="按状态筛选" size="sm" />
+        </div>
+        <SearchInput value={query()} onInput={setQuery} placeholder="筛选文件或类型…" label="筛选下载任务" size="sm" class="dl-search" />
+      </div>
+
+      <Show when={downloads.isLoading}>
+        <div class="fk-card dl-skeleton" aria-busy="true">
+          <For each={[0, 1, 2, 3]}>
+            {() => (
+              <div class="dl-skeleton__row">
+                <Skeleton width={34} height={34} radius={10} />
+                <div class="dl-skeleton__lines"><Skeleton width="32%" height={11} /><Skeleton width="100%" height={5} radius={999} /></div>
+              </div>
             )}
           </For>
-        </Box>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 200, border: 1, borderColor: "divider", borderRadius: "4px", px: 1.2, py: .4 }}>
-          <AppIcon name="search" size={18} />
-          <InputBase placeholder="筛选文件或类型…" value={query()} onChange={(e) => setQuery(e.target.value)}
-            inputProps={{ "aria-label": "筛选下载任务" }} sx={{ flex: 1, fontSize: 13 }} />
-        </Box>
-      </Box>
+        </div>
+      </Show>
 
-      <StateView
-        loading={downloads.isLoading}
-        error={downloads.error}
-        onRetry={() => void downloads.refetch()}
-        skeleton={
-          <Card>
-            <For each={[1, 2, 3]}>
-              {(n) => (
-                <Box sx={{ px: 2, py: 2, borderBottom: 1, borderColor: "divider" }}>
-                  <Skeleton height={28} />
-                  <Skeleton height={8} />
-                </Box>
+      <Show when={downloads.error}>
+        {(error) => <ErrorState error={error()} onRetry={() => void downloads.refetch()} title="无法载入下载任务" />}
+      </Show>
+
+      <Show when={!downloads.isLoading && !downloads.error && filtered().length === 0}>
+        <EmptyState
+          icon={<AppIcon name="cloud_off" size={26} />}
+          title={
+            tasks().length === 0
+              ? "暂无下载任务"
+              : statusFilter() === "downloading"
+                ? "当前没有进行中的下载"
+                : "没有匹配的任务"
+          }
+          description={
+            tasks().length === 0
+              ? "启动实例或修复游戏时，文件下载任务会实时显示在这里。"
+              : statusFilter() === "downloading"
+                ? "已结束的任务仍保留在「全部」「已完成」等筛选中，不会丢失。"
+                : "试试换个关键词或清除筛选。"
+          }
+          action={
+            statusFilter() !== "all" ? (
+              <Button variant="soft" size="sm" onClick={() => setStatusFilter("all")}>查看全部任务</Button>
+            ) : query() ? (
+              <Button variant="soft" size="sm" onClick={() => setQuery("")}>清除搜索</Button>
+            ) : undefined
+          }
+        />
+      </Show>
+
+      <Show when={!downloads.isLoading && !downloads.error && filtered().length > 0}>
+        <section class="fk-card dl-list" aria-label="下载任务">
+          <header class="dl-list__head">
+            <div class="dl-list__title">
+              <h2>{FILTERS.find((f) => f.key === statusFilter())?.label ?? "全部"}任务</h2>
+              <span class="dl-list__count">{filtered().length}</span>
+            </div>
+            <Show when={stats() && stats()!.active > 0}>
+              <Badge size="sm" tone="accent" busy>{stats()!.active} 个下载中</Badge>
+            </Show>
+          </header>
+          <div
+            ref={(el) => { listRef = el; }}
+            class="dl-list__scroll"
+            role="list"
+            aria-label="下载任务列表"
+            onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
+          >
+            <Show when={virtual().topSpacerHeight > 0}>
+              <div aria-hidden="true" style={{ height: `${virtual().topSpacerHeight}px` }} />
+            </Show>
+            <For each={visibleTasks()}>
+              {(task) => (
+                <div role="listitem">
+                  <DownloadTaskRow task={task} onControl={onControl} onHeight={recordHeight} />
+                </div>
               )}
             </For>
-          </Card>
-        }
-        empty={filtered().length === 0}
-        emptyIcon="cloud_off"
-        emptyTitle={
-          tasks().length === 0
-            ? "暂无下载任务"
-            : statusFilter() === "downloading"
-              ? "当前没有进行中的下载"
-              : "没有匹配的任务"
-        }
-        emptyDescription={
-          tasks().length === 0
-            ? "启动实例或修复游戏时，文件下载任务会实时显示在这里"
-            : statusFilter() === "downloading"
-              ? "已结束的任务仍保留在「全部」「已完成」等筛选中，不会丢失"
-              : undefined
-        }
-        emptyAction={
-          statusFilter() === "downloading" && tasks().length > 0 ? (
-            <Button variant="contained" onClick={() => setStatusFilter("all")}>
-              查看全部任务
-            </Button>
-          ) : undefined
-        }
-      >
-        <Paper
-          ref={listRef}
-          role="list"
-          onScroll={(e: Event) => setScrollTop((e.currentTarget as HTMLDivElement).scrollTop)}
-          sx={{
-            maxHeight: "min(60vh, 640px)",
-            overflowY: "auto",
-            overflowX: "hidden",
-            overscrollBehavior: "contain",
-          }}
-        >
-          <Show when={virtual().topSpacerHeight > 0}>
-            <Box aria-hidden style={{ height: `${virtual().topSpacerHeight}px` }} />
-          </Show>
-          <For each={visibleTasks()}>
-            {(task) => (
-              <Box role="listitem" sx={{ minWidth: 0 }}>
-                <DownloadTaskRow task={task} onControl={onControl} onHeight={recordHeight} />
-              </Box>
-            )}
-          </For>
-          <Show when={virtual().bottomSpacerHeight > 0}>
-            <Box aria-hidden style={{ height: `${virtual().bottomSpacerHeight}px` }} />
-          </Show>
-        </Paper>
-      </StateView>
-    </Box>
+            <Show when={virtual().bottomSpacerHeight > 0}>
+              <div aria-hidden="true" style={{ height: `${virtual().bottomSpacerHeight}px` }} />
+            </Show>
+          </div>
+        </section>
+      </Show>
+    </div>
   );
 }
 
-function Stat(props: { label: string; value: string }) {
+function Stat(props: { icon: string; label: string; value: string; tone?: "accent" | "danger" }) {
   return (
-    <Box sx={{ py: 1.75, pr: 2, minWidth: 0 }}>
-      <Typography component="dt" sx={{ color: "text.secondary", fontSize: 12 }}>{props.label}</Typography>
-      <Typography component="dd" sx={{ m: 0, mt: .4, fontSize: 19, lineHeight: 1.25, fontWeight: 650, fontVariantNumeric: "tabular-nums" }}>{props.value}</Typography>
-    </Box>
+    <div class="dl-stat" data-tone={props.tone}>
+      <div class="dl-stat__icon" aria-hidden="true"><AppIcon name={props.icon} size={15} /></div>
+      <div>
+        <dt>{props.label}</dt>
+        <dd>{props.value}</dd>
+      </div>
+    </div>
   );
 }
 
@@ -293,68 +317,58 @@ function ActiveInstalls(props: {
 
   return (
     <Show when={live().length > 0}>
-      <Card sx={{ mb: 2.5, overflow: "hidden" }}>
-        <Box sx={{ px: 2.5, pt: 2 }}>
-          <Typography variant="subtitle2" sx={{ fontWeight: 600, display: "flex", alignItems: "center", gap: 1 }}>
-            <AppIcon name="download" size={18} />
-            正在安装的实例
-          </Typography>
-        </Box>
+      <section class="fk-card install-live" aria-label="正在安装的实例">
+        <header class="install-live__head">
+          <div class="home-card-head">
+            <span class="home-card-head__icon"><AppIcon name="download" size={17} /></span>
+            <div>
+              <h2>正在安装的实例</h2>
+              <p>安装进度由后台实时推送</p>
+            </div>
+          </div>
+          <Badge size="sm" tone="accent" busy>{live().length} 个</Badge>
+        </header>
         <For each={live()}>
           {(s) => {
             const inst = () => props.instances.find((i) => i.id === s.instanceId);
-            const phase = () => (s.phase === "DOWNLOADING" ? "download" : "other");
-            // Loader build (PREPARING) reports live byte progress from the adapter,
-            // so render a determinate bar once the expected size is known.
-            const determinate = () => phase() === "download" || (s.phase === "PREPARING" && s.totalBytes > 0);
-            const meta = () => {
-              const i = inst();
-              return i ? `· ${i.minecraftVersion}${i.loader !== "vanilla" ? ` · ${i.loader}` : ""}` : "";
+            const determinate = () => (s.phase === "DOWNLOADING" && s.totalBytes > 0) || (s.phase === "PREPARING" && s.totalBytes > 0);
+            const tone = () => {
+              const color = installPhaseColor(s.phase);
+              return color === "error" ? "danger" as const : color === "warning" ? "warning" as const : color === "success" ? "success" as const : "accent" as const;
             };
             return (
-              <Box sx={{ px: 2.5, py: 2, borderTop: 1, borderColor: "divider" }}>
-                <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 1 }}>
-                  <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography variant="body2" sx={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {inst()?.name ?? "实例"}
-                      <Box component="span" sx={{ color: "text.secondary", fontWeight: 400 }}>
-                        {" "}
-                        {meta()}
-                      </Box>
-                    </Typography>
-                  </Box>
-                  <Chip size="small" label={INSTALL_PHASE_LABEL[s.phase]} color={installPhaseColor(s.phase)} />
-                </Box>
-                <Show when={determinate()} fallback={<LinearProgress variant="indeterminate" sx={{ mb: 1 }} />}>
-                  <LinearProgress variant="determinate" value={s.progressPct} sx={{ mb: 1 }} />
-                </Show>
+              <div class="install-live__row">
+                <div class="install-live__top">
+                  <div class="install-live__name">
+                    <span>{inst()?.name ?? "实例"}</span>
+                    <small>{inst() ? `Minecraft ${inst()!.minecraftVersion}${inst()!.loader !== "vanilla" ? ` · ${inst()!.loader}` : ""}` : ""}</small>
+                  </div>
+                  <Badge size="sm" tone={tone()} busy={!["PAUSED", "FAILED"].includes(s.phase)}>{INSTALL_PHASE_LABEL[s.phase]}</Badge>
+                </div>
+                <ProgressBar
+                  value={determinate() ? s.progressPct : null}
+                  indeterminate={!determinate()}
+                  tone={tone()}
+                  size="sm"
+                  label={`${inst()?.name ?? "实例"} 安装进度`}
+                />
                 <Show when={s.message}>
-                  <Typography variant="caption" sx={{ color: "text.secondary", display: "block", mb: 0.5 }}>
-                    {s.message}
-                  </Typography>
+                  <p class="install-live__message">{s.message}</p>
                 </Show>
-                <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
-                  <Typography variant="caption" sx={{ color: "text.secondary" }}>
-                    {s.totalBytes > 0
-                      ? `${fmtBytes(s.downloadedBytes)} / ${fmtBytes(s.totalBytes)}`
-                      : "正在计算安装大小…"}
-                  </Typography>
-                  <Box sx={{ display: "flex", alignItems: "center", gap: 1.5 }}>
-                    <Show when={s.speedBps > 0}>
-                      <Typography variant="caption" sx={{ color: "text.secondary" }}>
-                        {fmtSpeed(s.speedBps)}
-                      </Typography>
-                    </Show>
-                    <Button size="small" onClick={() => props.navigate(`/instances/${s.instanceId}`)}>
-                      查看详情
-                    </Button>
-                  </Box>
-                </Box>
-              </Box>
+                <div class="install-live__foot">
+                  <span>
+                    {s.totalBytes > 0 ? `${fmtBytes(s.downloadedBytes)} / ${fmtBytes(s.totalBytes)}` : "正在计算安装大小…"}
+                  </span>
+                  <div class="install-live__actions">
+                    <Show when={s.speedBps > 0}><span>{fmtSpeed(s.speedBps)}</span></Show>
+                    <Button size="sm" variant="ghost" onClick={() => props.navigate(`/instances/${s.instanceId}`)}>查看详情</Button>
+                  </div>
+                </div>
+              </div>
             );
           }}
         </For>
-      </Card>
+      </section>
     </Show>
   );
 }

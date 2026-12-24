@@ -1,12 +1,6 @@
-import { Alert } from "../ui";
-import { Button } from "../ui";
-import { Dialog } from "../ui";
-import { DialogActions } from "../ui";
-import { DialogContent } from "../ui";
-import { DialogTitle } from "../ui";
-import { TextField } from "../ui";
-import { Typography } from "../ui";
-import { Show, createSignal } from "solid-js";
+import { createSignal, Show } from "solid-js";
+import { AppIcon } from "../design-system/AppIcon";
+import { Button, Dialog, TextInput } from "../fabrickit";
 import { useYggdrasilLogin } from "../hooks/queries";
 import { toast } from "../stores/toastStore";
 
@@ -17,51 +11,7 @@ export function LittleSkinDialog(props: { open: boolean; onClose: () => void }) 
 
   const valid = () => email().trim().length > 0 && password().length > 0;
 
-  return (
-    <Dialog open={props.open} onClose={props.onClose} maxWidth="xs" fullWidth>
-      <DialogTitle>登录 LittleSkin 账户</DialogTitle>
-      <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2, pt: "12px !important" }}>
-        <Typography variant="body2" color="text.secondary">
-          使用你的 LittleSkin 邮箱与密码登录，启动器将自动获取你的游戏角色。
-          若账号下有多个角色，可在 LittleSkin 先选定默认角色。
-        </Typography>
-        <TextField
-          autoFocus
-          fullWidth
-          label="邮箱 / 用户名"
-          autoComplete="username"
-          value={email()}
-          onChange={(e: Event) => setEmail((e.target as HTMLInputElement).value)}
-        />
-        <TextField
-          fullWidth
-          label="密码"
-          type="password"
-          autoComplete="current-password"
-          value={password()}
-          onChange={(e: Event) => setPassword((e.target as HTMLInputElement).value)}
-          onKeyDown={(e: KeyboardEvent) => {
-            if (e.key === "Enter" && valid() && !login.isPending) submit();
-          }}
-        />
-        <Show when={login.isError}>
-          <Alert severity="error">{login.error instanceof Error ? login.error.message : "登录失败"}</Alert>
-        </Show>
-      </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2.5 }}>
-        <Button onClick={props.onClose}>取消</Button>
-        <Button
-          variant="contained"
-          disabled={!valid() || login.isPending}
-          onClick={() => submit()}
-        >
-          {login.isPending ? "登录中…" : "登录"}
-        </Button>
-      </DialogActions>
-    </Dialog>
-  );
-
-  function submit(): void {
+  const submit = (): void => {
     login.mutate(
       { username: email().trim(), password: password() },
       {
@@ -74,5 +24,57 @@ export function LittleSkinDialog(props: { open: boolean; onClose: () => void }) 
         onError: (err) => toast.error(err instanceof Error ? err.message : "登录失败"),
       },
     );
-  }
+  };
+
+  return (
+    <Dialog
+      open={props.open}
+      onClose={props.onClose}
+      size="sm"
+      icon={<AppIcon name="cloud" size={19} />}
+      title="登录 LittleSkin"
+      description="使用 LittleSkin 邮箱与密码登录，启动器会自动获取该账号下的游戏角色。若账号有多个角色，请先在 LittleSkin 选定默认角色。"
+      busy={login.isPending}
+      actions={
+        <>
+          <Button variant="ghost" onClick={props.onClose} disabled={login.isPending}>取消</Button>
+          <Button variant="primary" onClick={submit} disabled={!valid()} loading={login.isPending}>
+            {login.isPending ? "登录中…" : "登录"}
+          </Button>
+        </>
+      }
+    >
+      <div class="login-form">
+        <TextInput
+          label="邮箱 / 用户名"
+          fullWidth
+          autofocus
+          autocomplete="username"
+          value={email()}
+          onInput={(event) => setEmail(event.currentTarget.value)}
+        />
+        <TextInput
+          label="密码"
+          fullWidth
+          type="password"
+          autocomplete="current-password"
+          value={password()}
+          onInput={(event) => setPassword(event.currentTarget.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && valid() && !login.isPending) submit();
+          }}
+        />
+        <Show when={login.isError}>
+          <div class="login-error" role="alert">
+            <AppIcon name="error" size={15} />
+            <span>{login.error instanceof Error ? login.error.message : "登录失败，请检查邮箱与密码"}</span>
+          </div>
+        </Show>
+        <p class="login-note">
+          <AppIcon name="lock" size={13} />
+          凭据仅保存在本机，用于获取并刷新 Minecraft 会话。
+        </p>
+      </div>
+    </Dialog>
+  );
 }

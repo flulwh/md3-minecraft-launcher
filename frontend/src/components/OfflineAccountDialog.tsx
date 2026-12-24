@@ -1,10 +1,6 @@
-import { Button } from "../ui";
-import { Dialog } from "../ui";
-import { DialogActions } from "../ui";
-import { DialogContent } from "../ui";
-import { DialogTitle } from "../ui";
-import { TextField } from "../ui";
 import { createSignal } from "solid-js";
+import { AppIcon } from "../design-system/AppIcon";
+import { Button, Dialog, TextInput } from "../fabrickit";
 import { useOfflineLogin } from "../hooks/queries";
 import { toast } from "../stores/toastStore";
 
@@ -14,38 +10,7 @@ export function OfflineAccountDialog(props: { open: boolean; onClose: () => void
 
   const valid = () => username().trim().length >= 1 && username().trim().length <= 16;
 
-  return (
-    <Dialog open={props.open} onClose={props.onClose} maxWidth="xs" fullWidth>
-      <DialogTitle>添加离线账户</DialogTitle>
-      <DialogContent>
-        <TextField
-          autoFocus
-          fullWidth
-          label="用户名"
-          value={username()}
-          onChange={(e: Event) => setUsername((e.target as HTMLInputElement).value)}
-          error={username().length > 0 && !valid()}
-          helperText="1–16 个字符，仅用于离线会话标识"
-          inputProps={{ maxLength: 16 }}
-          onKeyDown={(e: KeyboardEvent) => {
-            if (e.key === "Enter" && valid() && !login.isPending) submit();
-          }}
-        />
-      </DialogContent>
-      <DialogActions sx={{ px: 3, pb: 2.5 }}>
-        <Button onClick={props.onClose}>取消</Button>
-        <Button
-          variant="contained"
-          disabled={!valid() || login.isPending}
-          onClick={() => submit()}
-        >
-          {login.isPending ? "创建中…" : "创建"}
-        </Button>
-      </DialogActions>
-    </Dialog>
-  );
-
-  function submit(): void {
+  const submit = (): void => {
     login.mutate(username().trim(), {
       onSuccess: (account) => {
         toast.success(`已创建离线账户 ${account.username}`);
@@ -54,5 +19,40 @@ export function OfflineAccountDialog(props: { open: boolean; onClose: () => void
       },
       onError: (err) => toast.error(err instanceof Error ? err.message : "创建失败"),
     });
-  }
+  };
+
+  return (
+    <Dialog
+      open={props.open}
+      onClose={props.onClose}
+      size="sm"
+      icon={<AppIcon name="person_add" size={19} />}
+      title="添加离线账户"
+      description="离线账户只在本机使用，适合单人或局域网联机；不会校验皮肤与身份。"
+      busy={login.isPending}
+      actions={
+        <>
+          <Button variant="ghost" onClick={props.onClose} disabled={login.isPending}>取消</Button>
+          <Button variant="primary" onClick={submit} disabled={!valid()} loading={login.isPending}>
+            {login.isPending ? "创建中…" : "创建账户"}
+          </Button>
+        </>
+      }
+    >
+      <TextInput
+        label="用户名"
+        fullWidth
+        autofocus
+        value={username()}
+        onInput={(event) => setUsername(event.currentTarget.value)}
+        maxLength={16}
+        placeholder="1–16 个字符"
+        hint="仅用于离线会话中的玩家名，可随时移除。"
+        error={username().length > 0 && !valid() ? "用户名需要 1–16 个字符" : undefined}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" && valid() && !login.isPending) submit();
+        }}
+      />
+    </Dialog>
+  );
 }
