@@ -50,6 +50,7 @@ function harness(type: MarketContentType, zipEntries: Record<string, string>) {
   const instances = {
     require: vi.fn(async () => ({ id: instanceId, minecraftVersion: "1.20.1", loader: "fabric" })),
     gameDirectory: () => gameDir,
+    assertIdle: vi.fn(async () => {}),
   };
   const downloads = {
     enqueue: vi.fn((request: { dest: string }) => {
@@ -120,5 +121,34 @@ describe("datapacks and worlds as instance content", () => {
     const h = harness("world", { "readme.txt": "no level here" });
     await expect(h.manager.installMarket("inst-1", "modrinth", "proj", "ver")).rejects.toThrow(/level\.dat/);
     expect(fs.readdirSync(path.join(h.gameDir, "saves")).filter((n) => !n.startsWith(".")).sort()).toEqual(["World", "not-a-world"].sort());
+  });
+
+  it("deletes only real world saves and refuses traversal names", async () => {
+    const h = harness("world", { "level.dat": "level" });
+    const saves = path.join(h.gameDir, "saves");
+    await h.manager.deleteWorld("inst-1", "World");
+    expect(fs.existsSync(path.join(saves, "World"))).toBe(false);
+    // not-a-world (no level.dat) must refuse and survive
+    await expect(h.manager.deleteWorld("inst-1", "not-a-world")).rejects.toThrow(/不存在/);
+    expect(fs.existsSync(path.join(saves, "not-a-world"))).toBe(true);
+    await expect(h.manager.deleteWorld("inst-1", "..")).rejects.toThrow(/Invalid world name/);
+    await expect(h.manager.deleteWorld("inst-1", "../World")).rejects.toThrow(/Invalid world name/);
+    await expect(h.manager.deleteWorld("inst-1", ".hidden")).rejects.toThrow(/Invalid world name/);
+  });
+
+  it("renames a world save and refuses collisions / missing / invalid names", async () => {
+    const h = harness("world", { "level.dat": "level" });
+    const saves = path.join(h.gameDir, "saves");
+    fs.mkdirSync(path.join(saves, "Other"), { recursive: true });
+    fs.writeFileSync(path.join(saves, "Other", "level.dat"), "level");
+    const renamed = await h.manager.renameWorld("inst-1", "World", "Renamed");
+    expect(renamed.name).toBe("Renamed");
+    expect(fs.existsSync(path.join(saves, "World"))).toBe(false);
+    expect(fs.readFileSync(path.join(saves, "Renamed", "level.dat"), "utf8")).toBe("level");
+
+    await expect(h.manager.renameWorld("inst-1", "Renamed", "Renamed")).rejects.toThrow(/相同/);
+    await expect(h.manager.renameWorld("inst-1", "Renamed", "Other")).rejects.toThrow(/已存在/);
+    await expect(h.manager.renameWorld("inst-1", "Missing", "NewName")).rejects.toThrow(/不存在/);
+    await expect(h.manager.renameWorld("inst-1", "Renamed", "../evil")).rejects.toThrow(/Invalid world name/);
   });
 });

@@ -12,8 +12,9 @@ import {
 import { fmtBytes, fmtDateTime } from "../lib/format";
 import { startLaunch } from "../lib/actions";
 import { screenshotsApi, type ScreenshotEntry } from "../api/launcherApi";
+import { marketApi } from "../api/marketApi";
 import { toast } from "../stores/toastStore";
-import { Badge, Button, Confirm, EmptyState, ErrorState, IconButton, Skeleton, Switch } from "../fabrickit";
+import { Badge, Button, Confirm, Dialog, EmptyState, ErrorState, IconButton, Skeleton, Switch, TextInput } from "../fabrickit";
 
 interface ContentListPanelProps {
   instanceId: string;
@@ -230,6 +231,47 @@ export function ContentListPanel(props: ContentListPanelProps) {
 export function WorldsPanel(props: { instanceId: string; gameDir: string }) {
   const worlds = useMarketWorlds(() => props.instanceId);
   const entries = () => worlds.data ?? [];
+  const [pendingDelete, setPendingDelete] = createSignal<string | null>(null);
+  const [renameTarget, setRenameTarget] = createSignal<string | null>(null);
+  const [renameText, setRenameText] = createSignal("");
+  const [busy, setBusy] = createSignal(false);
+
+  const invalidate = (): void => {
+    void worlds.refetch();
+  };
+  const confirmDelete = async (): Promise<void> => {
+    const target = pendingDelete();
+    if (!target) return;
+    setBusy(true);
+    try {
+      await marketApi.deleteWorld(props.instanceId, target);
+      setPendingDelete(null);
+      toast.success(`已删除世界「${target}」`);
+      invalidate();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "删除世界失败");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const confirmRename = async (): Promise<void> => {
+    const target = renameTarget();
+    const next = renameText().trim();
+    if (!target) return;
+    if (!next) return toast.error("请输入新的世界名称");
+    setBusy(true);
+    try {
+      await marketApi.renameWorld(props.instanceId, target, next);
+      setRenameTarget(null);
+      setRenameText("");
+      toast.success(`已重命名为「${next}」`);
+      invalidate();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "重命名失败");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <section class="fk-card content-panel" aria-label="世界与数据包">
@@ -311,11 +353,60 @@ export function WorldsPanel(props: { instanceId: string; gameDir: string }) {
                 >
                   直接进入
                 </Button>
+                <IconButton
+                  label={`重命名 ${world.name}`}
+                  size="sm"
+                  disabled={busy()}
+                  onClick={() => { setRenameTarget(world.name); setRenameText(world.name); }}
+                >
+                  <AppIcon name="edit" size={15} />
+                </IconButton>
+                <IconButton
+                  label={`删除 ${world.name}`}
+                  size="sm"
+                  tone="danger"
+                  disabled={busy()}
+                  onClick={() => setPendingDelete(world.name)}
+                >
+                  <AppIcon name="delete" size={15} />
+                </IconButton>
               </li>
             )}
           </For>
         </ul>
       </Show>
+      <Confirm
+        open={pendingDelete() !== null}
+        onClose={() => { if (!busy()) setPendingDelete(null); }}
+        title={`删除世界「${pendingDelete() ?? ""}」？`}
+        danger
+        confirmText="删除"
+        loading={busy()}
+        message="将永久删除该世界的存档目录，此操作不可恢复。"
+        onConfirm={() => { void confirmDelete(); }}
+      />
+      <Dialog
+        open={renameTarget() !== null}
+        onClose={() => { if (!busy()) setRenameTarget(null); }}
+        icon={<AppIcon name="edit" size={19} />}
+        title="重命名世界"
+        description={`修改世界存档「${renameTarget() ?? ""}」的文件夹名称。`}
+        busy={busy()}
+        actions={
+          <>
+            <Button variant="ghost" disabled={busy()} onClick={() => setRenameTarget(null)}>取消</Button>
+            <Button variant="primary" loading={busy()} onClick={() => { void confirmRename(); }}>重命名</Button>
+          </>
+        }
+      >
+        <TextInput
+          label="新的世界名称"
+          value={renameText()}
+          fullWidth
+          onInput={(event) => setRenameText(event.currentTarget.value)}
+          onKeyDown={(event) => { if (event.key === "Enter") { void confirmRename(); } }}
+        />
+      </Dialog>
     </section>
   );
 }

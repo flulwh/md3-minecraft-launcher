@@ -160,6 +160,26 @@ export async function marketRoutes(app: FastifyInstance, c: AppContainer): Promi
     return ok(reply, await c.content.listWorlds(params.id));
   });
 
+  /** DELETE /api/v2/instances/:id/worlds/:name — delete a world save (refused while running). */
+  app.delete("/api/v2/instances/:id/worlds/:name", async (req, reply) => {
+    const params = parseBody(
+      z.object({ id: z.string().min(1), name: z.string().min(1) }),
+      req.params,
+    );
+    await c.content.deleteWorld(params.id, params.name);
+    return ok(reply, { deleted: params.name });
+  });
+
+  /** POST /api/v2/instances/:id/worlds/:name/rename — rename a world save. */
+  app.post("/api/v2/instances/:id/worlds/:name/rename", async (req, reply) => {
+    const params = parseBody(
+      z.object({ id: z.string().min(1), name: z.string().min(1) }),
+      req.params,
+    );
+    const body = parseBody(z.object({ newName: z.string().min(1).max(200) }), req.body);
+    return ok(reply, await c.content.renameWorld(params.id, params.name, body.newName));
+  });
+
   /** POST /api/v2/market/uninstall — remove an installed market project from an instance */
   app.post("/api/v2/market/uninstall", async (req, reply) => {
     const body = parseBody(uninstallSchema, req.body);

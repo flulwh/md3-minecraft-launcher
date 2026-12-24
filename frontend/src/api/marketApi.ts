@@ -100,6 +100,10 @@ export const marketApi = {
   }): Promise<ModpackInstallResult> => http.post("/api/v2/market/install-modpack", input),
   worlds: (instanceId: string): Promise<MarketWorld[]> =>
     http.get(`/api/v2/instances/${encodeURIComponent(instanceId)}/worlds`),
+  deleteWorld: (instanceId: string, name: string): Promise<{ deleted: string }> =>
+    http.del(`/api/v2/instances/${encodeURIComponent(instanceId)}/worlds/${encodeURIComponent(name)}`),
+  renameWorld: (instanceId: string, name: string, newName: string): Promise<MarketWorld> =>
+    http.post(`/api/v2/instances/${encodeURIComponent(instanceId)}/worlds/${encodeURIComponent(name)}/rename`, { newName }),
   uninstall: (input: {
     instanceId: string;
     provider: MarketProviderId;

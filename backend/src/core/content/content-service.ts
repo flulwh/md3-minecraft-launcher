@@ -506,6 +506,53 @@ export class ContentManager {
     return out.sort((a, b) => b.lastModified.localeCompare(a.lastModified));
   }
 
+  /**
+   * Deletes a world save (its folder under saves/) after checking it actually
+   * is a world (level.dat present) and that no game process is running for the
+   * instance. Mirrors the backup/delete guards so a live world cannot vanish.
+   */
+  async deleteWorld(instanceId: string, name: string): Promise<void> {
+    const world = assertSafeWorldName(name);
+    await this.instances.require(instanceId);
+    await this.instances.assertIdle(instanceId);
+    const dir = path.join(this.savesDir(instanceId), world);
+    const resolved = resolveInside(this.savesDir(instanceId), world);
+    if (!fs.existsSync(path.join(resolved, "level.dat"))) {
+      throw new ValidationError(`世界存档「${world}」不存在`);
+    }
+    await fs.promises.rm(dir, { recursive: true, force: true });
+  }
+
+  /** Renames a world save folder (saves/<from> -> saves/<to>). */
+  async renameWorld(instanceId: string, from: string, to: string): Promise<WorldEntry> {
+    const oldName = assertSafeWorldName(from);
+    const newName = assertSafeWorldName(to);
+    if (oldName === newName) throw new ValidationError("新名称与原名称相同");
+    await this.instances.require(instanceId);
+    await this.instances.assertIdle(instanceId);
+    const dir = this.savesDir(instanceId);
+    const src = resolveInside(dir, oldName);
+    const dest = resolveInside(dir, newName);
+    if (!fs.existsSync(path.join(src, "level.dat"))) {
+      throw new ValidationError(`世界存档「${oldName}」不存在`);
+    }
+    if (fs.existsSync(dest)) throw new ValidationError(`已存在名为「${newName}」的世界`);
+    await fs.promises.rename(src, dest);
+    const level = fs.statSync(path.join(dest, "level.dat"));
+    let datapackCount = 0;
+    try {
+      datapackCount = fs.readdirSync(path.join(dest, "datapacks"), { withFileTypes: true })
+        .filter((pack) => !pack.name.startsWith(".") &&
+          (pack.isDirectory() || pack.name.toLowerCase().endsWith(".zip"))).length;
+    } catch { /* no data packs */ }
+    return {
+      name: newName,
+      sizeBytes: directorySize(dest),
+      lastModified: new Date(level.mtimeMs).toISOString(),
+      datapackCount,
+    };
+  }
+
   /** Screenshots saved by the game in <gameDir>/screenshots. */
   async listScreenshots(instanceId: string): Promise<ScreenshotEntry[]> {
     await this.instances.require(instanceId);
