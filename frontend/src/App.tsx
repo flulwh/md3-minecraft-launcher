@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/solid-query";
 import { HashRouter, Navigate, Route } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, onCleanup, onMount, type JSX } from "solid-js";
 import { MotionProvider } from "./motion";
+import { FluExperience } from "./interaction/FluExperience";
 import { ApiError } from "./api/http";
 import { AppShell } from "./layout/AppShell";
 import { AccountsPage } from "./pages/AccountsPage";
@@ -86,6 +87,7 @@ export function App(): JSX.Element {
     <QueryClientProvider client={queryClient}>
       <MotionProvider>
         <ProvisioningFailureListener />
+        <FluExperience />
         <HashRouter root={AppShellRoute}>
           <Route path="/" component={HomePage} />
           <Route path="/instances" component={InstancesPage} />

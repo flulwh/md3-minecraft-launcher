@@ -103,6 +103,10 @@ export function HomePage(): JSX.Element {
           style={{ "background-image": `url("${import.meta.env.BASE_URL}images/flu-world.jpg")` }}
         />
         <div class="home-hero__veil" aria-hidden="true" />
+        <div class="flu-hero__margin" aria-hidden="true">
+          <span>ISSUE {new Date().getFullYear()} — FLU FIELD NOTES</span>
+          <strong>{String(instanceCount()).padStart(2, "0")}</strong>
+        </div>
         <div class="home-hero__grid">
           <div class="home-hero__lead">
             <div class="fk-eyebrow">FLU · MINECRAFT JAVA EDITION</div>
@@ -120,6 +124,7 @@ export function HomePage(): JSX.Element {
             <div class="home-hero__actions">
               <Button
                 variant="ghost"
+                data-magnetic
                 icon={<AppIcon name="add" size={15} />}
                 onClick={() => setCreateOpen(true)}
               >
@@ -128,6 +133,7 @@ export function HomePage(): JSX.Element {
               <Button
                 href="/marketplace"
                 variant="link"
+                data-magnetic
                 trailing={<AppIcon name="arrow_forward" size={14} />}
               >
                 浏览内容市场
@@ -135,7 +141,7 @@ export function HomePage(): JSX.Element {
             </div>
           </div>
 
-          <div class="home-deck">
+          <div class="home-deck" data-tilt data-reveal>
             <Show
               when={!instances.isLoading}
               fallback={
@@ -247,7 +253,7 @@ export function HomePage(): JSX.Element {
       <ServerStatusCard instanceId={current()?.id} />
 
       <div class="home-grid">
-        <section class="fk-card home-recent" aria-labelledby="home-recent-title">
+        <section class="fk-card home-recent" aria-labelledby="home-recent-title" data-reveal>
           <header class="home-recent__head">
             <div>
               <h2 id="home-recent-title">最近使用</h2>
@@ -309,7 +315,7 @@ export function HomePage(): JSX.Element {
           </Show>
         </section>
 
-        <aside class="home-side">
+        <aside class="home-side" data-reveal>
           <section class="fk-card home-transfer" aria-labelledby="home-transfer-title">
             <header class="home-card-head">
               <div class="home-card-head__icon"><AppIcon name="downloading" size={17} /></div>

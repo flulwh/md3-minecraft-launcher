@@ -1,31 +1,8 @@
-import { onMount, type JSX } from "solid-js";
-import { motionTokens } from "./config";
-import { useMotionPreferences } from "./useMotionPreferences";
+import type { JSX } from "solid-js";
 
-/** Entry only: we don't retain the previous route or risk stale business effects. */
+/** Route entry is owned by the CSS motion contract ([data-motion-page]).
+ *  Keeping a single animation source avoids double-animating the page and
+ *  ensures app/OS reduced-motion preferences are respected in one place. */
 export function MotionPage(props: { children: JSX.Element }) {
-  const prefs = useMotionPreferences();
-  let el: HTMLDivElement | undefined;
-
-  onMount(() => {
-    if (!el || prefs.reduce) return;
-    const offset = prefs.effective === "full" ? 8 : 0;
-    el.animate(
-      [
-        { opacity: 0, transform: offset ? `translateY(${offset}px)` : "none" },
-        { opacity: 1, transform: "none" },
-      ],
-      {
-        duration: motionTokens.duration.normal * 1000,
-        easing: `cubic-bezier(${motionTokens.easing.enter.join(", ")})`,
-        fill: "both",
-      },
-    );
-  });
-
-  return (
-    <div ref={el} data-motion-page="">
-      {props.children}
-    </div>
-  );
+  return <div data-motion-page="">{props.children}</div>;
 }

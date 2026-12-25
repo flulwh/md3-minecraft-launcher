@@ -19,8 +19,8 @@ export function AnimatedListItem(props: { children: JSX.Element }) {
         { transform: "none", opacity: 1 },
       ],
       {
-        duration: 300,
-        easing: "cubic-bezier(0.16, 1, 0.3, 1)",
+        duration: motionTokens.duration.slow * 1000,
+        easing: `cubic-bezier(${motionTokens.easing.enter.join(", ")})`,
         fill: "both",
       },
     );
