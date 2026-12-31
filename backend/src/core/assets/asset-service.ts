@@ -8,7 +8,7 @@ import { DownloadManager } from "../download/download-manager.js";
 import { DownloadRequest } from "../download/types.js";
 import { sha1File } from "../../utils/hash.js";
 import { assertInside } from "../../utils/paths.js";
-import { MirrorMode, urlCandidates } from "../../infrastructure/mirror/mirrors.js";
+import { MirrorConfig, MirrorMode, urlCandidates } from "../../infrastructure/mirror/mirrors.js";
 import type { SettingsService } from "../../services/settings-service.js";
 
 const ASSET_BASES = [
@@ -49,9 +49,9 @@ export class AssetService {
     this.fallbackMirrorMode = mirrorMode;
   }
 
-  private async getMirrorMode(): Promise<MirrorMode> {
-    if (this.settings) return this.settings.getMirrorMode();
-    return this.fallbackMirrorMode;
+  private async getMirrorConfig(): Promise<MirrorConfig> {
+    if (this.settings) return this.settings.getMirrorConfig();
+    return { mode: this.fallbackMirrorMode };
   }
 
   assetIndexPath(indexId: string): string {
@@ -81,9 +81,9 @@ export class AssetService {
     if (!existingValid) {
       fs.mkdirSync(path.dirname(indexPath), { recursive: true });
       this.logger.debug({ indexId: indexMeta.id }, "downloading asset index");
-      const mirrorMode = await this.getMirrorMode();
+      const mirror = await this.getMirrorConfig();
       const outcome = await this.downloads.enqueue({
-        urls: urlCandidates(indexMeta.url, mirrorMode),
+        urls: urlCandidates(indexMeta.url, mirror),
         dest: indexPath,
         sha1: indexMeta.sha1,
         size: indexMeta.size,
@@ -128,7 +128,7 @@ export class AssetService {
     presentObjects: number;
     requests: DownloadRequest[];
   }> {
-    const mirrorMode = await this.getMirrorMode();
+    const mirror = await this.getMirrorConfig();
     const requests: DownloadRequest[] = [];
     let presentObjects = 0;
     let totalBytes = 0;
@@ -150,7 +150,7 @@ export class AssetService {
       }
       const canonical = ASSET_BASES.map((base) => `${base}/${obj.hash.slice(0, 2)}/${obj.hash}`);
       requests.push({
-        urls: canonical.flatMap((u) => urlCandidates(u, mirrorMode)),
+        urls: canonical.flatMap((u) => urlCandidates(u, mirror)),
         dest,
         size: obj.size,
         sha1: obj.hash,

@@ -1,5 +1,5 @@
 /**
- * Download source mirroring via BMCLAPI.
+ * Download source mirroring via BMCLAPI and optional custom upstreams.
  *
  * Reference: https://bmclapidoc.bangbang93.com
  *
@@ -20,6 +20,9 @@
  *   meta.fabricmc.net                      -> <base>/fabric-meta
  *   version/<id>/client                    -> downloadable client jar for the stable game body
  *
+ * Custom upstreams reuse the same BMCLAPI path layout against a user-supplied
+ * HTTPS base, then fall back to the official Mojang URLs.
+ *
  * NOTE: piston-data.mojang.com is deliberately NOT rewritten to a generic
  * path — BMCLAPI exposes no `/v1/objects/<hash>` endpoint. The fast domestic
  * path for the game jar is `<base>/version/<id>/client` (see download-service).
@@ -29,7 +32,12 @@
  * BMCLAPI under the `<base>/bmclapi` prefix, e.g. 齐鲁工业大学
  *   https://mirrors.qlu.edu.cn/bmclapi/maven/net/minecraftforge/forge/
  */
-export type MirrorMode = "auto" | "official" | "bmclapi";
+export type MirrorMode = "auto" | "official" | "bmclapi" | "custom";
+
+export interface MirrorConfig {
+  mode: MirrorMode;
+  customBase?: string | null;
+}
 
 export const BMCLAPI_BASE = "https://bmclapi2.bangbang93.com";
 
@@ -68,6 +76,20 @@ const MIRROR_RULES: MirrorRule[] = [
   { prefix: "https://meta.quiltmc.org/", target: "/quilt-meta/" },
 ];
 
+export function normalizeMirror(input: MirrorMode | MirrorConfig): MirrorConfig {
+  if (typeof input === "string") return { mode: input };
+  return { mode: input.mode, customBase: input.customBase ?? null };
+}
+
+function mirrorBases(config: MirrorConfig): string[] {
+  if (config.mode === "official") return [];
+  if (config.mode === "custom") {
+    const base = config.customBase?.replace(/\/+$/, "");
+    return base ? [base] : [BMCLAPI_BASE, ...BMCLAPI_MIRROR_BASES];
+  }
+  return [BMCLAPI_BASE, ...BMCLAPI_MIRROR_BASES];
+}
+
 /** Returns the BMCLAPI-relative path suffix for a canonical URL, or null. */
 export function mirrorPath(url: string): string | null {
   for (const rule of MIRROR_RULES) {
@@ -89,32 +111,38 @@ export function toMirror(url: string): string | null {
  *   auto    -> official first, mirrors fallback
  *   official-> official only
  *   bmclapi -> BMCLAPI + university mirrors first, official fallback
+ *   custom  -> configured HTTPS base first, official fallback
  */
-export function urlCandidates(url: string, mode: MirrorMode): string[] {
+export function urlCandidates(url: string, mode: MirrorMode | MirrorConfig): string[] {
+  const config = normalizeMirror(mode);
   const path = mirrorPath(url);
-  if (mode === "official" || path === null) return [url];
+  if (config.mode === "official" || path === null) return [url];
 
-  const mirrored = [`${BMCLAPI_BASE}${path}`, ...BMCLAPI_MIRROR_BASES.map((b) => `${b}${path}`)];
-  if (mode === "bmclapi") return [...mirrored, url];
-  // auto
+  const mirrored = mirrorBases(config).map((base) => `${base}${path}`);
+  if (config.mode === "bmclapi" || config.mode === "custom") return [...mirrored, url];
   return [url, ...mirrored];
 }
 
-/** Manifest endpoint: every BMCLAPI base serves the same canonical path. */
+/** Manifest endpoint: every BMCLAPI-compatible base serves the same canonical path. */
 function manifestCandidates(base: string): string[] {
-  return [`${base}/mc/game/version_manifest_v2.json`];
+  return [`${base.replace(/\/+$/, "")}/mc/game/version_manifest_v2.json`];
 }
 
 /** Manifest endpoints in preference order for the active mode. */
-export function manifestSources(mode: MirrorMode): string[] {
-  const mirrorHosts = [BMCLAPI_BASE, ...BMCLAPI_MIRROR_BASES];
-  if (mode === "official") return OFFICIAL_MANIFEST_URLS;
-  if (mode === "bmclapi") return mirrorHosts.flatMap(manifestCandidates);
+export function manifestSources(mode: MirrorMode | MirrorConfig): string[] {
+  const config = normalizeMirror(mode);
+  const mirrorHosts = mirrorBases(config);
+  if (config.mode === "official") return OFFICIAL_MANIFEST_URLS;
+  if (config.mode === "bmclapi" || config.mode === "custom") {
+    return [...mirrorHosts.flatMap(manifestCandidates), ...OFFICIAL_MANIFEST_URLS];
+  }
   return [...OFFICIAL_MANIFEST_URLS, ...mirrorHosts.flatMap(manifestCandidates)];
 }
 
-/** Fast domestic candidates for a version's client jar via BMCLAPI. */
-export function clientJarMirrorUrls(versionId: string): string[] {
+/** Fast candidates for a version's client jar via BMCLAPI-compatible hosts. */
+export function clientJarMirrorUrls(versionId: string, mode: MirrorMode | MirrorConfig = "bmclapi"): string[] {
+  const config = normalizeMirror(mode);
+  if (config.mode === "official") return [];
   const safe = encodeURIComponent(versionId);
-  return [BMCLAPI_BASE, ...BMCLAPI_MIRROR_BASES].map((b) => `${b}/version/${safe}/client`);
+  return mirrorBases(config.mode === "auto" ? { mode: "bmclapi" } : config).map((base) => `${base}/version/${safe}/client`);
 }

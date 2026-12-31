@@ -67,6 +67,16 @@ export async function contentRoutes(app: FastifyInstance, c: AppContainer): Prom
     return ok(reply, await c.content.listScreenshots(id));
   });
 
+  /** DELETE /instances/:id/screenshots/:file — remove one screenshot */
+  app.delete("/api/v1/instances/:id/screenshots/:file", async (req, reply) => {
+    const { id, file } = parseBody(
+      contentParamsSchema.omit({ kind: true }).extend({ file: z.string().min(1) }),
+      req.params,
+    );
+    await c.content.deleteScreenshot(id, file);
+    return ok(reply, { deleted: file });
+  });
+
   /** GET /instances/:id/screenshots/:file — serve one screenshot PNG */
   app.get("/api/v1/instances/:id/screenshots/:file", async (req, reply) => {
     const { id, file } = parseBody(

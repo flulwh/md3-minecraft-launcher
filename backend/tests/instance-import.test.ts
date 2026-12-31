@@ -20,14 +20,27 @@ function fixture() {
       return { taskId: "task", outcome: Promise.resolve({ status: "completed", snapshot: { error: undefined } }) };
     }),
   };
-  const manager = new ImportManager(makeConfig({ instancesDir: root }), instances as never, { publish: vi.fn() } as never, makeLogger(), downloads as never);
+  const resolve = vi.fn(async (_projectId: number, fileId: number) => ({
+    url: `https://cdn.example/${fileId}.jar`,
+    fileName: `${fileId}.jar`,
+    size: 10,
+    sha1: "abc",
+    folder: "mods",
+  }));
+  const manager = new ImportManager(makeConfig({ instancesDir: root }), instances as never, { publish: vi.fn() } as never, makeLogger(), downloads as never, resolve);
   function archive(index: unknown, extra: Record<string, string> = {}, md3 = false) {
     const zip = new AdmZip();
     zip.addFile(md3 ? "pack.json" : "modrinth.index.json", Buffer.from(JSON.stringify(index)));
     for (const [name, value] of Object.entries(extra)) zip.addFile(name, Buffer.from(value));
     const file = path.join(dir, "pack.zip"); zip.writeZip(file); return file;
   }
-  return { manager, archive, create, instances, root, downloads };
+  function curseForgeArchive(manifest: unknown, extra: Record<string, string> = {}) {
+    const zip = new AdmZip();
+    zip.addFile("manifest.json", Buffer.from(JSON.stringify(manifest)));
+    for (const [name, value] of Object.entries(extra)) zip.addFile(name, Buffer.from(value));
+    const file = path.join(dir, "cf.zip"); zip.writeZip(file); return file;
+  }
+  return { manager, archive, curseForgeArchive, create, instances, root, downloads, resolve, dir };
 }
 const index = { formatVersion: 1, game: "minecraft", name: "Test", dependencies: { minecraft: "1.20.1", "fabric-loader": "0.15.0" }, files: [] };
 
@@ -79,5 +92,42 @@ describe("instance import", () => {
     expect(result.pendingInstall).toBe(true);
     expect(f.instances.setStatus).not.toHaveBeenCalledWith("new", "READY", expect.anything());
     expect(fs.readFileSync(path.join(f.root, "new", ".minecraft", "options.txt"), "utf8")).toBe("settings");
+  });
+  it("imports a CurseForge zip, resolves loader metadata and downloads required files", async () => {
+    const f = fixture();
+    const zip = f.curseForgeArchive({
+      manifestType: "minecraftModpack",
+      name: "Sky Factory",
+      minecraft: { version: "1.20.1", modLoaders: [{ id: "forge-47.2.0", primary: true }] },
+      files: [{ projectID: 238222, fileID: 99, required: true }, { projectID: 1, fileID: 2, required: false }],
+      overrides: "overrides",
+    }, { "overrides/config/pack.txt": "ok" });
+    const result = await f.manager.importFrom(zip, "sky.zip");
+    expect(result.format).toBe("curseforge");
+    expect(f.create).toHaveBeenCalledWith({ name: "Sky Factory", minecraftVersion: "1.20.1", loader: "forge", loaderVersion: "47.2.0" });
+    expect(fs.readFileSync(path.join(f.root, "new", ".minecraft", "config", "pack.txt"), "utf8")).toBe("ok");
+    expect(fs.readFileSync(path.join(f.root, "new", ".minecraft", "mods", "99.jar"), "utf8")).toBe("downloaded");
+    expect(f.resolve).toHaveBeenCalledTimes(1);
+  });
+  it("imports an override-only CurseForge pack without an API resolver", async () => {
+    const f = fixture();
+    const manager = new ImportManager(makeConfig({ instancesDir: f.root }), f.instances as never, { publish: vi.fn() } as never, makeLogger(), f.downloads as never);
+    const zip = f.curseForgeArchive({
+      name: "Local Pack",
+      minecraft: { version: "1.21", modLoaders: [{ id: "fabric-0.16.0", primary: true }] },
+      files: [],
+    }, { "overrides/mods/local.jar": "mod" });
+    await expect(manager.importFrom(zip, "local.zip")).resolves.toMatchObject({ format: "curseforge", fileCount: 1 });
+  });
+  it("rejects CurseForge packs that need remote files when no API key is configured", async () => {
+    const f = fixture();
+    const manager = new ImportManager(makeConfig({ instancesDir: f.root }), f.instances as never, { publish: vi.fn() } as never, makeLogger(), f.downloads as never);
+    const zip = f.curseForgeArchive({
+      name: "Needs Key",
+      minecraft: { version: "1.20.1", modLoaders: [{ id: "neoforge-21.1.0", primary: true }] },
+      files: [{ projectID: 10, fileID: 20, required: true }],
+    });
+    await expect(manager.importFrom(zip, "needs.zip")).rejects.toThrow(/CURSEFORGE_API_KEY/);
+    expect(f.create).not.toHaveBeenCalled();
   });
 });

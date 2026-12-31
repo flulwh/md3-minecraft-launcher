@@ -186,6 +186,11 @@ export function InstanceDetailPage() {
                     <AppIcon name="folder_open" size={17} />
                   </IconButton>
                 </Tip>
+                <Tip label="打开 Mods 目录">
+                  <IconButton label="打开 Mods 目录" onClick={() => void window.launcher?.revealItem(`${inst().gameDir}/mods`)}>
+                    <AppIcon name="extension" size={17} />
+                  </IconButton>
+                </Tip>
                 <Tip label="复制完整启动命令">
                   <IconButton label="复制启动命令" onClick={() => void copyLaunchCommand(inst().id)}>
                     <AppIcon name="terminal" size={17} />
@@ -881,7 +886,7 @@ function SettingsForm(props: SettingsFormProps) {
               </Show>
             </div>
           </div>
-          <div class="set-row">
+          <div class="set-row" id="instance-java">
             <div class="set-row__text"><h3>Java 运行时</h3><p>留空则由启动器按 Minecraft 版本要求自动匹配。</p></div>
             <div class="set-row__control">
               <Select class="set-select" value={javaPath()} onChange={setJavaPath} ariaLabel="Java 运行时" options={javaOptions()} />

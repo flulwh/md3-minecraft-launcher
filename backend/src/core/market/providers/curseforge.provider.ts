@@ -151,6 +151,22 @@ export class CurseForgeProvider implements MarketProvider {
     return { items, total, offset, limit, hasMore: offset + items.length < total };
   }
 
+  /** Looks up a Minecraft modpack by its CurseForge slug. */
+  async findBySlug(slug: string, type: MarketContentType = "modpack"): Promise<MarketItemSummary | null> {
+    const qs = new URLSearchParams({
+      gameId: String(MINECRAFT_GAME_ID),
+      classId: String(curseForgeClassId(type)),
+      slug: slug.trim(),
+      pageSize: "5",
+    });
+    const res = await this.http.getJson<CfList<CfProject>>(`${BASE}/mods/search?${qs.toString()}`, {
+      headers: this.headers(),
+    });
+    const match = (res.data ?? []).find((project) => project.slug.toLowerCase() === slug.trim().toLowerCase())
+      ?? res.data?.[0];
+    return match ? this.toSummary(match) : null;
+  }
+
   async getProject(id: string, type?: MarketContentType): Promise<MarketItemSummary> {
     if (type !== undefined && !CurseForgeProvider.supportsType(type)) {
       throw new ValidationError(`Unsupported market content type '${String(type)}'`);

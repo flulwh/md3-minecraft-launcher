@@ -145,13 +145,21 @@ describe("frontend market content types", () => {
     expect(screen.queryByText(/暂不支持直接安装/)).toBeNull();
   });
 
-  it("does not offer a failing one-click install for a non-mrpack modpack file", () => {
+  it("offers one-click install for CurseForge zip modpack files", () => {
     query.item = item("modpack");
     query.versions = [{ ...version("v1"), fileName: "curseforge-pack.zip" }];
     renderAt("/marketplace/item/proj-1", () => <MarketDetailPage />);
     const oneClick = screen.getAllByRole("button", { name: /一键安装/ });
+    expect(oneClick.every((button) => !button.hasAttribute("disabled"))).toBe(true);
+  });
+
+  it("does not offer a failing one-click install for a non-archive modpack file", () => {
+    query.item = item("modpack");
+    query.versions = [{ ...version("v1"), fileName: "readme.txt" }];
+    renderAt("/marketplace/item/proj-1", () => <MarketDetailPage />);
+    const oneClick = screen.getAllByRole("button", { name: /一键安装/ });
     expect(oneClick.every((button) => button.hasAttribute("disabled"))).toBe(true);
-    expect(screen.getByText(/当前一键安装仅支持 \.mrpack/)).toBeTruthy();
+    expect(screen.getByText(/没有可导入的整合包文件/)).toBeTruthy();
   });
 
   it("keeps shader detail pages installable regardless of mod loaders and labels cards", () => {

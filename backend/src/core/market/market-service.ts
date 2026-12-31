@@ -77,6 +77,12 @@ export class MarketService {
     return this.fetch(key, 30 * 60_000, () => this.provider(id).getProject(projectId, type));
   }
 
+  async findCurseForgeBySlug(slug: string): Promise<MarketItemSummary | null> {
+    const provider = this.providers.get("curseforge");
+    if (!(provider instanceof CurseForgeProvider) || !provider.available) return null;
+    return provider.findBySlug(slug, "modpack");
+  }
+
   async versions(id: MarketProviderId, projectId: string): Promise<MarketVersion[]> {
     const key = cacheKey("versions-v2", id, [projectId]);
     return this.fetch(key, 60 * 60_000, () => this.provider(id).getVersions(projectId));

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { CachedFetcher } from "../../infrastructure/cache/cache.js";
 import { Logger } from "../../config/logger.js";
-import { manifestSources, MirrorMode } from "../../infrastructure/mirror/mirrors.js";
+import { manifestSources, MirrorConfig, MirrorMode } from "../../infrastructure/mirror/mirrors.js";
 import type { SettingsService } from "../../services/settings-service.js";
 
 const manifestSchema = z.object({
@@ -49,14 +49,14 @@ export class VersionManifestService {
     this.fallbackMode = mode;
   }
 
-  private async getMirrorMode(): Promise<MirrorMode> {
-    if (this.settings) return this.settings.getMirrorMode();
-    return this.fallbackMode;
+  private async getMirrorConfig(): Promise<MirrorConfig> {
+    if (this.settings) return this.settings.getMirrorConfig();
+    return { mode: this.fallbackMode };
   }
 
   /** Public accessor so dependent services (e.g. version.json fetching) can build mirror candidates. */
-  async currentMirrorMode(): Promise<MirrorMode> {
-    return this.getMirrorMode();
+  async currentMirrorConfig(): Promise<MirrorConfig> {
+    return this.getMirrorConfig();
   }
 
   // Shared key that always holds the last known-good manifest, so a switch to
@@ -64,9 +64,9 @@ export class VersionManifestService {
   private static readonly FALLBACK_KEY = "manifest:v2";
 
   async getManifest(): Promise<VersionManifest> {
-    const mode = await this.getMirrorMode();
+    const mirror = await this.getMirrorConfig();
     let lastError: unknown;
-    for (const url of manifestSources(mode)) {
+    for (const url of manifestSources(mirror)) {
       const key = `manifest:v2:${url}`;
       try {
         const { data } = await this.cachedFetcher.getJsonWithCache<unknown>(url, key, {

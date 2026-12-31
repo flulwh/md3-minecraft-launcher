@@ -50,7 +50,7 @@ describe("modpack one-click installer", () => {
     expect(f.installs.start).toHaveBeenCalledWith("inst");
   });
 
-  it("rejects non-modpack projects and non-mrpack files before downloading", async () => {
+  it("rejects non-modpack projects and non-archive files before downloading", async () => {
     const f = fixture();
     f.market.project.mockResolvedValueOnce({ id: "proj", provider: "modrinth", name: "Sodium", type: "mod", slug: null, description: null, author: null, iconUrl: null, website: null, downloads: 0 } as never);
     await expect(f.installer.install("modrinth", "proj", "ver")).rejects.toThrow(/not a modpack/);
@@ -58,9 +58,20 @@ describe("modpack one-click installer", () => {
     const original = f.market.versions.getMockImplementation()!;
     f.market.versions.mockImplementation(async () => {
       const versions = await original();
+      return versions.map((entry) => ({ ...entry, fileName: "readme.txt", fileUrl: "https://cdn.example/readme.txt" }));
+    });
+    await expect(f.installer.install("modrinth", "proj", "ver")).rejects.toThrow(/not an \.mrpack or \.zip/);
+    expect(f.downloads.enqueue).not.toHaveBeenCalled();
+  });
+
+  it("accepts CurseForge zip archives", async () => {
+    const f = fixture();
+    const original = f.market.versions.getMockImplementation()!;
+    f.market.versions.mockImplementation(async () => {
+      const versions = await original();
       return versions.map((entry) => ({ ...entry, fileName: "pack.zip", fileUrl: "https://cdn.example/pack.zip" }));
     });
-    await expect(f.installer.install("modrinth", "proj", "ver")).rejects.toThrow(/not an \.mrpack/);
-    expect(f.downloads.enqueue).not.toHaveBeenCalled();
+    await expect(f.installer.install("curseforge", "proj", "ver")).resolves.toMatchObject({ installStarted: true });
+    expect(f.imports.importFrom).toHaveBeenCalledWith(expect.stringMatching(/pack\.zip$/), "pack.zip", expect.objectContaining({ provider: "curseforge" }));
   });
 });

@@ -225,6 +225,29 @@ export class AppContainer {
       this.bus,
       this.logger.child({ module: "imports" }),
       this.downloadManager,
+      async (projectId, fileId) => {
+        if (!this.market.availableProviders().includes("curseforge")) {
+          throw new Error("导入 CurseForge 整合包需要配置 CURSEFORGE_API_KEY");
+        }
+        const version = await this.market.version("curseforge", String(fileId));
+        let folder = "mods";
+        try {
+          const project = await this.market.project("curseforge", String(projectId || version.itemId));
+          if (project.type === "resourcepack") folder = "resourcepacks";
+          else if (project.type === "shader") folder = "shaderpacks";
+          else if (project.type === "world") folder = "saves";
+          else if (project.type === "datapack") folder = "datapacks";
+        } catch {
+          /* Keep the default mods folder when the project lookup fails. */
+        }
+        return {
+          url: version.fileUrl,
+          fileName: version.fileName,
+          size: version.fileSize,
+          ...(version.hash?.algorithm === "sha1" ? { sha1: version.hash.value } : {}),
+          folder,
+        };
+      },
     );
 
     // --- instance health / deletion summary (read-only reporting)

@@ -246,6 +246,14 @@ export function useImportInstance() {
   }));
 }
 
+export function useImportInstanceSource() {
+  const qc = useQueryClient();
+  return useMutation(() => ({
+    mutationFn: (source: string) => instancesApi.importSource(source),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.instances }),
+  }));
+}
+
 // ---- Phase 8 health / deletion summary ----
 
 export function useInstanceHealth(instanceId: MaybeAccessor<string | undefined>) {

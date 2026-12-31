@@ -1,29 +1,48 @@
 import { createSignal, Show } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import { AppIcon } from "../design-system/AppIcon";
-import { Button, Dialog, FileDrop, Spinner } from "../fabrickit";
-import { useImportInstance } from "../hooks/queries";
+import { Button, Dialog, FileDrop, Spinner, TextInput } from "../fabrickit";
+import { useImportInstance, useImportInstanceSource } from "../hooks/queries";
 import { toast } from "../stores/toastStore";
+import type { ImportResult } from "../api/types";
 
 export function ImportInstanceDialog(props: { open: boolean; onClose: () => void }) {
   const navigate = useNavigate();
   const importMut = useImportInstance();
+  const sourceMut = useImportInstanceSource();
   const [selected, setSelected] = createSignal<string>("");
+  const [source, setSource] = createSignal("");
+  const busy = () => importMut.isPending || sourceMut.isPending;
+
+  const finish = (result: ImportResult): void => {
+    toast.success(`已导入「${result.instance.name}」（${result.fileCount} 个文件）`);
+    setSelected("");
+    setSource("");
+    props.onClose();
+    navigate(`/instances/${result.instance.id}`);
+    if (result.pendingInstall) {
+      toast.info("该实例需要继续安装并验证基础游戏");
+    }
+  };
 
   const onFile = (file: File | undefined): void => {
-    if (!file || importMut.isPending) return;
+    if (!file || busy()) return;
     setSelected(file.name);
     importMut.mutate(file, {
-      onSuccess: (result) => {
-        toast.success(`已导入「${result.instance.name}」（${result.fileCount} 个文件）`);
+      onSuccess: finish,
+      onError: (err) => {
         setSelected("");
-        props.onClose();
-        navigate(`/instances/${result.instance.id}`);
-        if (result.pendingInstall) {
-          // Shared game files are not included in instance exports.
-          toast.info("该实例需要继续安装并验证基础游戏");
-        }
+        toast.error(err instanceof Error ? err.message : "导入失败");
       },
+    });
+  };
+
+  const onSource = (): void => {
+    const value = source().trim();
+    if (!value || busy()) return;
+    setSelected(value);
+    sourceMut.mutate(value, {
+      onSuccess: finish,
       onError: (err) => {
         setSelected("");
         toast.error(err instanceof Error ? err.message : "导入失败");
@@ -38,19 +57,38 @@ export function ImportInstanceDialog(props: { open: boolean; onClose: () => void
       size="sm"
       icon={<AppIcon name="upload_file" size={19} />}
       title="导入实例"
-      description="支持 MD3 实例包（.zip）与 Modrinth 整合包（.mrpack）。索引中的客户端文件会校验并下载，导入后仍需安装基础游戏。"
-      busy={importMut.isPending}
-      actions={<Button variant="ghost" onClick={props.onClose} disabled={importMut.isPending}>取消</Button>}
+      description="支持 MD3 实例包、Modrinth .mrpack 与 CurseForge zip，也可以粘贴项目链接或 ID。"
+      busy={busy()}
+      actions={<Button variant="ghost" onClick={props.onClose} disabled={busy()}>取消</Button>}
     >
       <div class="import-dialog">
         <FileDrop
           accept=".zip,.mrpack,application/zip,application/x-zip-compressed"
           onFile={onFile}
-          disabled={importMut.isPending}
+          disabled={busy()}
           label="点击选择 .zip 或 .mrpack 文件"
           hint="也可以把实例包拖放到这里"
         />
-        <Show when={importMut.isPending}>
+        <div class="import-source">
+          <TextInput
+            fullWidth
+            value={source()}
+            onInput={(event) => setSource(event.currentTarget.value)}
+            placeholder="Modrinth / CurseForge 链接、slug 或数字 ID"
+            aria-label="整合包链接或项目 ID"
+            disabled={busy()}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                onSource();
+              }
+            }}
+          />
+          <Button variant="soft" disabled={!source().trim() || busy()} loading={sourceMut.isPending} onClick={onSource}>
+            从链接导入
+          </Button>
+        </div>
+        <Show when={busy()}>
           <div class="import-pending" role="status">
             <Spinner size={14} />
             <span>正在导入{selected() ? `「${selected()}」` : ""}…</span>
@@ -58,7 +96,7 @@ export function ImportInstanceDialog(props: { open: boolean; onClose: () => void
         </Show>
         <p class="import-note">
           <AppIcon name="info" size={13} />
-          整合包会创建独立实例；索引中的外部文件会校验并下载，overrides 会合并到新实例中。
+          导入后会创建独立实例并解析 Minecraft 版本与加载器。CurseForge 压缩包中的模组文件需要后端配置 CURSEFORGE_API_KEY。
         </p>
       </div>
     </Dialog>

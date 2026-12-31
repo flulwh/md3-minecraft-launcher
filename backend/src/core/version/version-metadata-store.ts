@@ -117,8 +117,8 @@ export class VersionMetadataStore {
   }
 
   private async fetchRemote(entry: ManifestVersion): Promise<VersionJson> {
-    const mode = await this.manifests.currentMirrorMode();
-    const candidates = urlCandidates(entry.url, mode);
+    const mirror = await this.manifests.currentMirrorConfig();
+    const candidates = urlCandidates(entry.url, mirror);
     let lastError: unknown;
     for (const candidate of candidates) {
       try {

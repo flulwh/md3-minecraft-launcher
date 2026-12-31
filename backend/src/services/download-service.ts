@@ -11,7 +11,7 @@ import { AssetService, AssetIndexContent } from "../core/assets/asset-service.js
 import { LibraryResolver } from "../core/libraries/library-resolver.js";
 import { currentRuntime } from "../utils/runtime-env.js";
 import { prepareNatives } from "../core/natives/native-extractor.js";
-import { urlCandidates, clientJarMirrorUrls, MirrorMode } from "../infrastructure/mirror/mirrors.js";
+import { urlCandidates, clientJarMirrorUrls, MirrorConfig, MirrorMode } from "../infrastructure/mirror/mirrors.js";
 import { assertInside } from "../utils/paths.js";
 import type { SettingsService } from "./settings-service.js";
 import { AppError } from "../errors/index.js";
@@ -63,9 +63,9 @@ export class DownloadService {
     this.fallbackMirrorMode = mirrorMode;
   }
 
-  private async getMirrorMode(): Promise<MirrorMode> {
-    if (this.settings) return this.settings.getMirrorMode();
-    return this.fallbackMirrorMode;
+  private async getMirrorConfig(): Promise<MirrorConfig> {
+    if (this.settings) return this.settings.getMirrorConfig();
+    return { mode: this.fallbackMirrorMode };
   }
 
   /** Shared library/asset store location (used by instance repair too). */
@@ -132,9 +132,10 @@ export class DownloadService {
       // its client jar is the underlying vanilla game body, so fetch it via the
       // mirror's /version/<id>/client endpoint.
       if (mirrorId) {
+        const mirror = await this.getMirrorConfig();
         const paused = await this.runBatch([
           {
-            urls: clientJarMirrorUrls(mirrorId),
+            urls: clientJarMirrorUrls(mirrorId, mirror),
             dest,
             kind: "client",
             context: { version: resolved.id },
@@ -146,15 +147,15 @@ export class DownloadService {
       throw new Error(`Version '${resolved.id}' provides no client download metadata`);
     }
 
-    const mirrorMode = await this.getMirrorMode();
+    const mirror = await this.getMirrorConfig();
     // The rest of the manifest lives on Mojang (piston-data has no generic mirror
     // rule), but the client jar itself is served domestically by BMCLAPI as
     // /version/<id>/client. Give it priority in mirror mode so loader instances
     // (Forge etc.) also download the game body fast right after creation.
-    const official = urlCandidates(artifact.url, mirrorMode);
-    const mirrored = clientJarMirrorUrls(mirrorId);
+    const official = urlCandidates(artifact.url, mirror);
+    const mirrored = clientJarMirrorUrls(mirrorId, mirror);
     const urls =
-      mirrorMode === "bmclapi" ? [...mirrored, ...official] : [...official, ...mirrored];
+      mirror.mode === "bmclapi" || mirror.mode === "custom" ? [...mirrored, ...official] : [...official, ...mirrored];
     const paused = await this.runBatch([
       {
         urls,
@@ -182,11 +183,11 @@ export class DownloadService {
   }
 
   async ensureLibraries(libraries: ResolvedLibrary[]): Promise<number> {
-    const mirrorMode = await this.getMirrorMode();
+    const mirror = await this.getMirrorConfig();
     const requests: DownloadRequest[] = libraries
       .filter((lib) => lib.artifact.urls.length > 0)
       .map((lib) => ({
-        urls: lib.artifact.urls.flatMap((u) => urlCandidates(u, mirrorMode)),
+        urls: lib.artifact.urls.flatMap((u) => urlCandidates(u, mirror)),
         dest: lib.artifact.file,
         ...(lib.artifact.sha1 !== undefined ? { sha1: lib.artifact.sha1 } : {}),
         ...(lib.artifact.size !== undefined ? { size: lib.artifact.size } : {}),
@@ -197,9 +198,9 @@ export class DownloadService {
   }
 
   async ensureNativeJars(natives: ResolvedNativeLibrary[]): Promise<number> {
-    const mirrorMode = await this.getMirrorMode();
+    const mirror = await this.getMirrorConfig();
     const requests: DownloadRequest[] = natives.map((n) => ({
-      urls: n.artifact.urls.flatMap((u) => urlCandidates(u, mirrorMode)),
+      urls: n.artifact.urls.flatMap((u) => urlCandidates(u, mirror)),
       dest: n.artifact.file,
       ...(n.artifact.sha1 !== undefined ? { sha1: n.artifact.sha1 } : {}),
       ...(n.artifact.size !== undefined ? { size: n.artifact.size } : {}),

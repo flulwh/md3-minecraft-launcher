@@ -51,7 +51,10 @@ function VersionRow(props: {
   onInstallModpack?: (version: MarketVersion) => void;
 }) {
   const loaders = () => props.version.loaders ?? (props.version.loader ? [props.version.loader] : []);
-  const modpackOneClick = () => Boolean(props.version.fileUrl && props.version.fileName.toLowerCase().endsWith(".mrpack"));
+  const modpackOneClick = () => {
+    const name = props.version.fileName.toLowerCase();
+    return Boolean(props.version.fileUrl && (name.endsWith(".mrpack") || name.endsWith(".zip")));
+  };
   return (
     <div class="version-row" data-installed={props.installed || undefined} data-disabled={(props.disabled && !props.modpack) || undefined}>
       <div class="version-row__main">
@@ -95,7 +98,7 @@ function VersionRow(props: {
               variant="primary"
               disabled={!modpackOneClick() || props.modpackInstalling || props.disabled}
               loading={props.modpackInstalling}
-              title={modpackOneClick() ? "下载 .mrpack、创建独立实例并自动开始安装" : "一键安装目前仅支持 .mrpack；请使用旁边的下载按钮"}
+              title={modpackOneClick() ? "下载整合包、创建独立实例并自动开始安装" : "该版本没有可安装的整合包文件"}
               icon={<AppIcon name="rocket" size={14} />}
               onClick={() => { if (modpackOneClick()) props.onInstallModpack?.(props.version); }}
             >
@@ -105,7 +108,7 @@ function VersionRow(props: {
               size="sm"
               variant="ghost"
               disabled={!props.version.fileUrl}
-              title={props.version.fileName.toLowerCase().endsWith(".mrpack") ? "只下载 .mrpack，之后可手动导入" : "下载整合包文件" }
+              title="只下载整合包文件，之后可手动导入"
               icon={<AppIcon name="download" size={14} />}
               onClick={() => openExternal(props.version.fileUrl)}
             >
@@ -207,9 +210,10 @@ export function MarketDetailPage() {
     return list;
   });
   const hidingSome = createMemo(() => !showAll() && (versions() ?? []).length !== compatible().length);
-  // CurseForge modpacks are manifest .zip archives, not .mrpack. The one-click
-  // pipeline only understands .mrpack, so never present a button that fails.
-  const oneClickVersion = createMemo(() => compatible().find((version) => version.fileName.toLowerCase().endsWith(".mrpack")));
+  const oneClickVersion = createMemo(() => compatible().find((version) => {
+    const name = version.fileName.toLowerCase();
+    return name.endsWith(".mrpack") || name.endsWith(".zip");
+  }));
   const oneClickPending = () => modpackMutation.isPending && modpackPendingId() === oneClickVersion()?.id;
 
   const installedFiles = createMemo(
@@ -280,11 +284,12 @@ export function MarketDetailPage() {
 
   const installModpackVersion = (version: MarketVersion | undefined): void => {
     if (!version || !id()) {
-      toast.warning("没有可一键安装的 .mrpack 文件");
+      toast.warning("没有可一键安装的整合包文件");
       return;
     }
-    if (!version.fileName.toLowerCase().endsWith(".mrpack")) {
-      toast.warning("此整合包是 .zip 格式；一键安装仅支持 .mrpack，请先下载文件");
+    const archive = version.fileName.toLowerCase();
+    if (!archive.endsWith(".mrpack") && !archive.endsWith(".zip")) {
+      toast.warning("此版本没有可导入的 .mrpack 或 .zip 文件");
       return;
     }
     setModpackPendingId(version.id);
@@ -437,7 +442,7 @@ export function MarketDetailPage() {
                       variant="primary"
                       disabled={!oneClickVersion() || modpackMutation.isPending}
                       loading={oneClickPending()}
-                      title={oneClickVersion() ? "下载 .mrpack、创建独立实例并自动开始安装" : "此来源的整合包不是 .mrpack；请使用下载按钮"}
+                      title={oneClickVersion() ? "下载整合包、创建独立实例并自动开始安装" : "没有可一键安装的整合包文件"}
                       icon={<AppIcon name="rocket" size={15} />}
                       onClick={() => installModpackVersion(oneClickVersion())}
                     >
@@ -468,12 +473,12 @@ export function MarketDetailPage() {
                   <strong>整合包会创建独立实例并自动安装</strong>
                   <p>
                     {oneClickVersion()
-                      ? "一键安装会下载 .mrpack、校验并下载索引中的全部客户端文件、写入覆盖文件，然后启动正常的游戏/加载器安装。也可以只下载 .mrpack 手动导入。"
-                      : "此来源提供的是 .zip 整合包，当前一键安装仅支持 .mrpack；可下载文件后手动处理，或打开项目页查看安装说明。"}
+                      ? "一键安装会下载整合包、解析版本与加载器、写入覆盖文件并下载依赖，然后启动正常的游戏安装。也可以只下载文件后手动导入。"
+                      : "这个版本没有可导入的整合包文件；可打开项目页查看安装说明。"}
                   </p>
                 </div>
                 <div class="market-import-panel__actions">
-                  <Button size="sm" variant="primary" icon={<AppIcon name="rocket" size={14} />} disabled={!oneClickVersion() || modpackMutation.isPending} loading={oneClickPending()} title={oneClickVersion() ? "下载 .mrpack 并创建实例" : "该整合包不是 .mrpack"} onClick={() => installModpackVersion(oneClickVersion())}>
+                  <Button size="sm" variant="primary" icon={<AppIcon name="rocket" size={14} />} disabled={!oneClickVersion() || modpackMutation.isPending} loading={oneClickPending()} title={oneClickVersion() ? "下载整合包并创建实例" : "没有可安装的整合包文件"} onClick={() => installModpackVersion(oneClickVersion())}>
                     一键安装
                   </Button>
                   <Button size="sm" variant="soft" icon={<AppIcon name="upload_file" size={14} />} onClick={() => navigate("/instances?import=1")}>

@@ -476,6 +476,8 @@ export function WorldsPanel(props: { instanceId: string; gameDir: string }) {
 export function ScreenshotsPanel(props: { instanceId: string; gameDir: string }) {
   const [shots, setShots] = createSignal<ScreenshotEntry[] | null>(null);
   const [error, setError] = createSignal(false);
+  const [pendingDelete, setPendingDelete] = createSignal<ScreenshotEntry | null>(null);
+  const [deleting, setDeleting] = createSignal(false);
   const load = (): void => {
     screenshotsApi
       .list(props.instanceId)
@@ -484,6 +486,21 @@ export function ScreenshotsPanel(props: { instanceId: string; gameDir: string })
   };
   load();
   const entries = () => shots() ?? [];
+  const removeShot = async (): Promise<void> => {
+    const shot = pendingDelete();
+    if (!shot) return;
+    setDeleting(true);
+    try {
+      await screenshotsApi.remove(props.instanceId, shot.name);
+      setPendingDelete(null);
+      toast.success(`已删除 ${shot.name}`);
+      load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "删除截图失败");
+    } finally {
+      setDeleting(false);
+    }
+  };
 
   return (
     <section class="fk-card content-panel" aria-label="游戏截图">
@@ -534,25 +551,44 @@ export function ScreenshotsPanel(props: { instanceId: string; gameDir: string })
         <div class="shot-grid" role="list">
           <For each={entries()}>
             {(shot) => (
-              <a
-                class="shot-grid__item"
-                role="listitem"
-                href={screenshotsApi.url(props.instanceId, shot.name)}
-                target="_blank"
-                rel="noreferrer"
-                title={`${shot.name} · ${fmtBytes(shot.sizeBytes)} · ${fmtDateTime(shot.lastModified)}`}
-              >
-                <img
-                  class="shot-grid__img"
-                  src={screenshotsApi.url(props.instanceId, shot.name)}
-                  alt={shot.name}
-                  loading="lazy"
-                />
-              </a>
+              <div class="shot-grid__item" role="listitem">
+                <a
+                  class="shot-grid__link"
+                  href={screenshotsApi.url(props.instanceId, shot.name)}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={`${shot.name} · ${fmtBytes(shot.sizeBytes)} · ${fmtDateTime(shot.lastModified)}`}
+                >
+                  <img
+                    class="shot-grid__img"
+                    src={screenshotsApi.url(props.instanceId, shot.name)}
+                    alt={shot.name}
+                    loading="lazy"
+                  />
+                </a>
+                <IconButton
+                  class="shot-grid__delete"
+                  size="sm"
+                  label={`删除截图 ${shot.name}`}
+                  onClick={() => setPendingDelete(shot)}
+                >
+                  <AppIcon name="delete" size={14} />
+                </IconButton>
+              </div>
             )}
           </For>
         </div>
       </Show>
+      <Confirm
+        open={pendingDelete() !== null}
+        onClose={() => setPendingDelete(null)}
+        title="删除这张截图？"
+        danger
+        confirmText="删除"
+        loading={deleting()}
+        message={pendingDelete() ? `将删除 ${pendingDelete()!.name}，此操作无法撤销。` : ""}
+        onConfirm={() => void removeShot()}
+      />
     </section>
   );
 }

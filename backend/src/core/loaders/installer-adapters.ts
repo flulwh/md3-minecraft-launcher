@@ -8,7 +8,7 @@ import { HttpClient } from "../../infrastructure/http/http-client.js";
 import { AppError, JavaRuntimeNotFoundError, NotFoundError } from "../../errors/index.js";
 import { VersionMetadataStore } from "../version/version-metadata-store.js";
 import { JavaRuntimeManager } from "../java/java-runtime-manager.js";
-import { urlCandidates, MirrorMode, clientJarMirrorUrls } from "../../infrastructure/mirror/mirrors.js";
+import { urlCandidates, MirrorConfig, clientJarMirrorUrls } from "../../infrastructure/mirror/mirrors.js";
 import { parseMavenName, mavenArtifactPath } from "../libraries/maven.js";
 import type { SettingsService } from "../../services/settings-service.js";
 import {
@@ -163,9 +163,9 @@ abstract class InstallerAdapter implements ModLoaderAdapter {
     private readonly mirrorSettings?: SettingsService,
   ) {}
 
-  private async getMirrorMode(): Promise<MirrorMode> {
-    if (this.mirrorSettings) return this.mirrorSettings.getMirrorMode();
-    return "auto";
+  private async getMirrorConfig(): Promise<MirrorConfig> {
+    if (this.mirrorSettings) return this.mirrorSettings.getMirrorConfig();
+    return { mode: "auto" };
   }
 
   /** e.g. 1.20.1-47.2.0 */
@@ -518,7 +518,7 @@ abstract class InstallerAdapter implements ModLoaderAdapter {
     if (!fs.existsSync(cleanJar)) {
       this.logger.info({ loader: this.id, cleanJar }, "downloading vanilla client jar for binary patching");
       fs.mkdirSync(path.dirname(cleanJar), { recursive: true });
-      const lastErr = await this.downloadFirstTo(clientJarMirrorUrls(minecraftVersion), cleanJar, onProgress);
+      const lastErr = await this.downloadFirstTo(clientJarMirrorUrls(minecraftVersion, await this.getMirrorConfig()), cleanJar, onProgress);
       if (lastErr !== null) {
         throw lastErr instanceof Error ? lastErr : new NotFoundError(`Vanilla client jar '${minecraftVersion}'`);
       }
@@ -618,9 +618,9 @@ abstract class InstallerAdapter implements ModLoaderAdapter {
     const relPath = mavenArtifactPath(coords);
     const dest = path.join(this.config.librariesDir, relPath);
     if (fs.existsSync(dest)) return dest;
-    const mode = await this.getMirrorMode();
+    const mirror = await this.getMirrorConfig();
     const canonical = `https://maven.minecraftforge.net/${relPath}`;
-    const lastErr = await this.downloadFirstTo(urlCandidates(canonical, mode), dest, onProgress);
+    const lastErr = await this.downloadFirstTo(urlCandidates(canonical, mirror), dest, onProgress);
     if (lastErr !== null) {
       throw lastErr instanceof Error ? lastErr : new NotFoundError(mavenName);
     }
@@ -688,8 +688,8 @@ abstract class InstallerAdapter implements ModLoaderAdapter {
     dest: string,
     onProgress?: (downloadedBytes: number, totalBytes: number) => void,
   ): Promise<void> {
-    const mode = await this.getMirrorMode();
-    const candidates = urlCandidates(url, mode);
+    const mirror = await this.getMirrorConfig();
+    const candidates = urlCandidates(url, mirror);
     let lastError: unknown;
     for (const candidate of candidates) {
       try {

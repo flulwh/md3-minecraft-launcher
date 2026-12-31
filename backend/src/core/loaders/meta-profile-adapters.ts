@@ -5,7 +5,7 @@ import { Logger } from "../../config/logger.js";
 import { HttpClient } from "../../infrastructure/http/http-client.js";
 import { AppError } from "../../errors/index.js";
 import { VersionMetadataStore } from "../version/version-metadata-store.js";
-import { urlCandidates, MirrorMode } from "../../infrastructure/mirror/mirrors.js";
+import { urlCandidates, MirrorConfig } from "../../infrastructure/mirror/mirrors.js";
 import type { SettingsService } from "../../services/settings-service.js";
 import {
   LoaderVersion,
@@ -40,15 +40,15 @@ abstract class MetaProfileAdapter implements ModLoaderAdapter {
     private readonly mirrorSettings?: SettingsService,
   ) {}
 
-  private async getMirrorMode(): Promise<MirrorMode> {
-    if (this.mirrorSettings) return this.mirrorSettings.getMirrorMode();
-    return "auto";
+  private async getMirrorConfig(): Promise<MirrorConfig> {
+    if (this.mirrorSettings) return this.mirrorSettings.getMirrorConfig();
+    return { mode: "auto" };
   }
 
   /** GET JSON from a canonical meta URL, falling back through mirror candidates. */
   private async fetchJson<T>(url: string): Promise<T> {
-    const mode = await this.getMirrorMode();
-    const candidates = urlCandidates(url, mode);
+    const mirror = await this.getMirrorConfig();
+    const candidates = urlCandidates(url, mirror);
     let lastError: unknown;
     for (const candidate of candidates) {
       try {

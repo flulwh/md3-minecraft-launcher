@@ -1,16 +1,21 @@
 import { z } from "zod";
 import { Database } from "../infrastructure/database/database.js";
-import type { MirrorMode } from "../infrastructure/mirror/mirrors.js";
+import type { MirrorConfig, MirrorMode } from "../infrastructure/mirror/mirrors.js";
+import { ValidationError } from "../errors/index.js";
+import { normalizePublicHttpsBase } from "../utils/public-url.js";
 
 export const settingsSchema = z.object({
   downloadConcurrency: z.number().int().min(1).max(64).optional(),
   defaultMemoryMaxMb: z.number().int().min(256).max(65536).optional(),
   preferredJavaPath: z.string().max(512).nullable().optional(),
   extraJvmArgs: z.array(z.string()).max(128).optional(),
-  mirrorMode: z.enum(["auto", "official", "bmclapi"]).optional(),
+  mirrorMode: z.enum(["auto", "official", "bmclapi", "custom"]).optional(),
+  customMirrorBase: z.string().max(512).nullable().optional(),
 });
 
 export type SettingsPayload = z.infer<typeof settingsSchema>;
+
+const MIRROR_MODES = new Set<MirrorMode>(["auto", "official", "bmclapi", "custom"]);
 
 /**
  * Key/value application settings persisted in the Setting table.
@@ -32,8 +37,10 @@ export class SettingsService {
           if (value === null || typeof value === "string") out.preferredJavaPath = value;
         } else if (row.key === "extraJvmArgs" && Array.isArray(value)) {
           out.extraJvmArgs = value.filter((v): v is string => typeof v === "string");
-        } else if (row.key === "mirrorMode" && typeof value === "string") {
+        } else if (row.key === "mirrorMode" && typeof value === "string" && MIRROR_MODES.has(value as MirrorMode)) {
           out.mirrorMode = value as MirrorMode;
+        } else if (row.key === "customMirrorBase") {
+          if (value === null || typeof value === "string") out.customMirrorBase = value;
         }
       } catch {
         /* skip malformed */
@@ -45,7 +52,16 @@ export class SettingsService {
   /** Returns the active mirror mode, falling back to "auto". */
   async getMirrorMode(): Promise<MirrorMode> {
     const settings = await this.getAll();
-    return (settings.mirrorMode as MirrorMode) ?? "auto";
+    return settings.mirrorMode ?? "auto";
+  }
+
+  /** Mode plus the optional custom upstream used by manifest / library fetches. */
+  async getMirrorConfig(): Promise<MirrorConfig> {
+    const settings = await this.getAll();
+    return {
+      mode: settings.mirrorMode ?? "auto",
+      customBase: settings.customMirrorBase ?? null,
+    };
   }
 
   async update(patch: SettingsPayload): Promise<SettingsPayload> {
@@ -55,6 +71,20 @@ export class SettingsService {
     if (patch.preferredJavaPath !== undefined) entries.push(["preferredJavaPath", patch.preferredJavaPath]);
     if (patch.extraJvmArgs !== undefined) entries.push(["extraJvmArgs", patch.extraJvmArgs]);
     if (patch.mirrorMode !== undefined) entries.push(["mirrorMode", patch.mirrorMode]);
+    let nextBase = (await this.getAll()).customMirrorBase ?? null;
+    if (patch.customMirrorBase !== undefined) {
+      if (patch.customMirrorBase === null || patch.customMirrorBase.trim() === "") {
+        nextBase = null;
+        entries.push(["customMirrorBase", null]);
+      } else {
+        nextBase = await normalizePublicHttpsBase(patch.customMirrorBase);
+        entries.push(["customMirrorBase", nextBase]);
+      }
+    }
+    const nextMode = patch.mirrorMode ?? (await this.getMirrorMode());
+    if (nextMode === "custom" && !nextBase) {
+      throw new ValidationError("自定义镜像需要填写 HTTPS 上游地址");
+    }
 
     for (const [key, value] of entries) {
       await this.db.client.setting.upsert({

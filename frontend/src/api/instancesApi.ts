@@ -75,6 +75,8 @@ export const instancesApi = {
     form.append("file", file, file.name);
     return http.upload("/api/v1/instances/import", form);
   },
+  importSource: (source: string, name?: string): Promise<ImportResult> =>
+    http.post("/api/v1/instances/import-source", name ? { source, name } : { source }),
   // ---- Phase 8 health / deletion summary ----
   health: (id: string, deep?: boolean): Promise<HealthReport> =>
     http.get(`/api/v1/instances/${id}/health${deep ? "?deep=true" : ""}`),

@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import { AppContainer } from "../../container.js";
 import { ok } from "../respond.js";
-import { createInstanceSchema, patchInstanceSchema, idParamSchema, repairSchema, backupSchema, duplicateSchema } from "../schemas/index.js";
+import { createInstanceSchema, patchInstanceSchema, idParamSchema, repairSchema, backupSchema, duplicateSchema, importSourceSchema } from "../schemas/index.js";
 import { parseBody } from "./health.js";
 import { ValidationError, AppError } from "../../errors/index.js";
 import { z } from "zod";
@@ -259,7 +259,14 @@ export async function instanceRoutes(app: FastifyInstance, c: AppContainer): Pro
     return ok(reply, await c.exports.exportInstance(params.id, { format }));
   });
 
-  /** POST /api/v1/instances/import — upload a MD3 `.zip` or Modrinth `.mrpack`. */
+  /** POST /api/v1/instances/import-source — import from URL, slug, or project id. */
+  app.post("/api/v1/instances/import-source", async (req, reply) => {
+    const body = parseBody(importSourceSchema, req.body);
+    const result = await c.modpacks.importSource(body.source, body.name ? { name: body.name } : {});
+    return ok(reply, result, 201);
+  });
+
+  /** POST /api/v1/instances/import — upload a MD3 `.zip`, Modrinth `.mrpack`, or CurseForge zip. */
   app.post("/api/v1/instances/import", async (req, reply) => {
     const data = await req.file();
     if (!data) throw new ValidationError("未上传文件");

@@ -94,7 +94,13 @@ export const updateSettingsSchema = z.object({
   defaultMemoryMaxMb: z.number().int().min(256).max(65536).optional(),
   preferredJavaPath: z.string().max(512).nullable().optional(),
   extraJvmArgs: z.array(z.string().max(1024)).max(128).optional(),
-  mirrorMode: z.enum(["auto", "official", "bmclapi"]).optional(),
+  mirrorMode: z.enum(["auto", "official", "bmclapi", "custom"]).optional(),
+  customMirrorBase: z.string().max(512).nullable().optional(),
+});
+
+export const importSourceSchema = z.object({
+  source: z.string().min(1).max(2048),
+  name: z.string().min(1).max(64).optional(),
 });
 
 export const listLogsQuerySchema = z.object({

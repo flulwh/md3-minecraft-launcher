@@ -58,6 +58,8 @@ export const screenshotsApi = {
     http.get(`/api/v1/instances/${encodeURIComponent(instanceId)}/screenshots`),
   url: (instanceId: string, name: string): string =>
     `/api/v1/instances/${encodeURIComponent(instanceId)}/screenshots/${encodeURIComponent(name)}`,
+  remove: (instanceId: string, name: string): Promise<{ deleted: string }> =>
+    http.del(`/api/v1/instances/${encodeURIComponent(instanceId)}/screenshots/${encodeURIComponent(name)}`),
 };
 
 export const gameLogsApi = {

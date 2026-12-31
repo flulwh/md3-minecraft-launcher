@@ -160,7 +160,7 @@ export interface ExportResult {
 
 export interface ImportResult {
   instance: InstanceDto;
-  format: "md3" | "mrpack";
+  format: "md3" | "mrpack" | "curseforge";
   fileCount: number;
   pendingInstall: boolean;
 }
@@ -426,7 +426,8 @@ export interface SettingsPayload {
   defaultMemoryMaxMb?: number;
   preferredJavaPath?: string | null;
   extraJvmArgs?: string[];
-  mirrorMode?: "auto" | "official" | "bmclapi";
+  mirrorMode?: "auto" | "official" | "bmclapi" | "custom";
+  customMirrorBase?: string | null;
 }
 
 export interface ManifestVersion {
@@ -659,7 +660,7 @@ export interface MarketWorld {
 
 export interface ModpackInstallResult {
   instance: { id: string; name: string };
-  format: "md3" | "mrpack";
+  format: "md3" | "mrpack" | "curseforge";
   fileCount: number;
   pendingInstall: boolean;
   installStarted: boolean;

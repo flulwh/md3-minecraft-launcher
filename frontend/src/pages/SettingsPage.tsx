@@ -46,6 +46,7 @@ export function SettingsPage() {
   const [concurrency, setConcurrency] = createSignal<number>(8);
   const [jvmArgsText, setJvmArgsText] = createSignal("");
   const [mirrorMode, setMirrorMode] = createSignal<SettingsPayload["mirrorMode"]>("auto");
+  const [customMirrorBase, setCustomMirrorBase] = createSignal("");
   const [dirty, setDirty] = createSignal(false);
   const [active, setActive] = createSignal<string>("general");
   const [searchParams, setSearchParams] = useSearchParams<{ tab?: string }>();
@@ -58,6 +59,7 @@ export function SettingsPage() {
     setConcurrency(data.downloadConcurrency ?? 8);
     setJvmArgsText((data.extraJvmArgs ?? []).join("\n"));
     setMirrorMode(data.mirrorMode ?? "auto");
+    setCustomMirrorBase(data.customMirrorBase ?? "");
     setDirty(false);
   });
 
@@ -94,6 +96,7 @@ export function SettingsPage() {
         downloadConcurrency: concurrency(),
         extraJvmArgs: jvmArgsText().split("\n").map((s) => s.trim()).filter(Boolean),
         mirrorMode: mirrorMode(),
+        customMirrorBase: customMirrorBase().trim() ? customMirrorBase().trim() : null,
       },
       {
         onSuccess: () => {
@@ -199,7 +202,7 @@ export function SettingsPage() {
                 />
               </div>
             </Row>
-            <Row label="镜像源" description="选择 Minecraft 资源的下载来源；自动模式优先官方并回退镜像。">
+            <Row label="镜像源" description="选择版本清单、资源索引与库文件的上游来源；自动模式优先官方并回退镜像。">
               <Select
                 class="set-select"
                 value={mirrorMode()}
@@ -209,9 +212,21 @@ export function SettingsPage() {
                   { value: "auto", label: "自动（官方优先，镜像回退）", icon: <AppIcon name="swap_horiz" size={15} /> },
                   { value: "official", label: "官方源", icon: <AppIcon name="public" size={15} /> },
                   { value: "bmclapi", label: "BMCLAPI 镜像（国内加速）", icon: <AppIcon name="cloud_download" size={15} /> },
+                  { value: "custom", label: "自定义上游", icon: <AppIcon name="link" size={15} /> },
                 ]}
               />
             </Row>
+            <Show when={mirrorMode() === "custom"}>
+              <Row label="自定义上游地址" description="填写 HTTPS 镜像根地址，路径布局与 BMCLAPI 相同；失败时回退官方源。" wide>
+                <TextInput
+                  fullWidth
+                  value={customMirrorBase()}
+                  onInput={(event) => { setCustomMirrorBase(event.currentTarget.value); markDirty(); }}
+                  placeholder="https://mirror.example.com"
+                  aria-label="自定义上游地址"
+                />
+              </Row>
+            </Show>
           </Section>
 
           <Section id="sec-advanced" icon="code" title="高级" hint="附加到所有实例的启动参数">

@@ -93,6 +93,7 @@ export function LogViewer(props: { instanceId: string }) {
           </Show>
           <Button size="sm" variant="ghost" icon={<AppIcon name="article" size={14} />} onClick={() => void loadLatest()}>读取 latest.log</Button>
           <Button size="sm" variant="ghost" icon={<AppIcon name="folder_open" size={14} />} onClick={() => { void window.launcher?.revealItem(`${instance.data?.gameDir ?? ""}/logs`); }}>打开日志目录</Button>
+          <Button size="sm" variant="ghost" icon={<AppIcon name="report" size={14} />} onClick={() => { void window.launcher?.revealItem(`${instance.data?.gameDir ?? ""}/crash-reports`); }}>打开崩溃报告</Button>
           <Button size="sm" variant="ghost" icon={<AppIcon name="content_copy" size={14} />} disabled={(lines()?.length ?? 0) === 0} onClick={() => void copyAll()}>复制全部</Button>
           <Button size="sm" variant="ghost" icon={<AppIcon name="delete_sweep" size={14} />} disabled={(lines()?.length ?? 0) === 0} onClick={() => logStore.getState().clear(props.instanceId)}>清空</Button>
         </div>

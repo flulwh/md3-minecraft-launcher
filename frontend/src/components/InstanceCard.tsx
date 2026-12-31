@@ -19,7 +19,7 @@ import { launchStore } from "../stores/launchStore";
 import { logStore } from "../stores/logStore";
 import { toast } from "../stores/toastStore";
 import { describeDeleteError } from "../lib/deleteErrors";
-import { Badge, Button, Confirm, IconButton, Menu, MenuItem, MenuSeparator } from "../fabrickit";
+import { Badge, Button, Confirm, Dialog, IconButton, Menu, MenuItem, MenuSeparator, TextInput } from "../fabrickit";
 
 export interface InstanceCardProps {
   instance: InstanceDto;
@@ -34,6 +34,8 @@ export function InstanceCard(props: InstanceCardProps) {
   const [menuAnchor, setMenuAnchor] = createSignal<HTMLElement | null>(null);
   const [confirmDelete, setConfirmDelete] = createSignal(false);
   const [confirmDuplicate, setConfirmDuplicate] = createSignal(false);
+  const [renameOpen, setRenameOpen] = createSignal(false);
+  const [renameValue, setRenameValue] = createSignal("");
   const deleteInstance = useDeleteInstance();
   const duplicate = useDuplicateInstance();
   const exportInstance = useExportInstance();
@@ -45,6 +47,9 @@ export function InstanceCard(props: InstanceCardProps) {
 
   const openGameDir = (): void => {
     void window.launcher?.revealItem(props.instance.gameDir);
+  };
+  const openFolder = (relative: string): void => {
+    void window.launcher?.revealItem(`${props.instance.gameDir}/${relative}`);
   };
 
   const closeMenu = (): void => { setMenuAnchor(null); };
@@ -169,6 +174,22 @@ export function InstanceCard(props: InstanceCardProps) {
         <MenuItem icon={<AppIcon name="folder_open" size={16} />} onClick={() => { closeMenu(); openGameDir(); }}>
           打开游戏目录
         </MenuItem>
+        <MenuItem icon={<AppIcon name="extension" size={16} />} onClick={() => { closeMenu(); openFolder("mods"); }}>
+          打开 Mods 目录
+        </MenuItem>
+        <MenuItem icon={<AppIcon name="image" size={16} />} onClick={() => { closeMenu(); openFolder("screenshots"); }}>
+          打开截图目录
+        </MenuItem>
+        <MenuItem icon={<AppIcon name="coffee" size={16} />} onClick={() => { closeMenu(); navigate(`${detailHref()}?tab=settings`); }}>
+          切换 Java 运行时
+        </MenuItem>
+        <MenuItem
+          disabled={runningLike()}
+          icon={<AppIcon name="notebook" size={16} />}
+          onClick={() => { closeMenu(); setRenameValue(props.instance.name); setRenameOpen(true); }}
+        >
+          重命名
+        </MenuItem>
         <MenuItem
           icon={<AppIcon name="image" size={16} />}
           onClick={() => {
@@ -277,6 +298,45 @@ export function InstanceCard(props: InstanceCardProps) {
           })
         }
       />
+
+      <Dialog
+        open={renameOpen()}
+        onClose={() => setRenameOpen(false)}
+        title="重命名实例"
+        size="sm"
+        actions={
+          <>
+            <Button variant="ghost" onClick={() => setRenameOpen(false)}>取消</Button>
+            <Button
+              variant="primary"
+              disabled={!renameValue().trim() || renameValue().trim() === props.instance.name}
+              loading={updateInstance.isPending}
+              onClick={() =>
+                updateInstance.mutate(
+                  { name: renameValue().trim() },
+                  {
+                    onSuccess: () => {
+                      setRenameOpen(false);
+                      toast.success("已重命名实例");
+                    },
+                    onError: (err) => toast.error(err instanceof Error ? err.message : "重命名失败"),
+                  },
+                )
+              }
+            >
+              保存
+            </Button>
+          </>
+        }
+      >
+        <TextInput
+          fullWidth
+          value={renameValue()}
+          onInput={(event) => setRenameValue(event.currentTarget.value)}
+          maxLength={64}
+          aria-label="实例名称"
+        />
+      </Dialog>
 
       <Confirm
         open={confirmDuplicate()}

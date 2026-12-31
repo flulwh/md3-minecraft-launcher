@@ -628,6 +628,12 @@ export class ContentManager {
     return out.sort((a, b) => b.lastModified.localeCompare(a.lastModified));
   }
 
+  /** Deletes one screenshot after the same name checks used to serve it. */
+  async deleteScreenshot(instanceId: string, name: string): Promise<void> {
+    const file = await this.screenshotPath(instanceId, name);
+    await fs.promises.unlink(file);
+  }
+
   /** Absolute path of a screenshot after validating it stays inside the folder. */
   async screenshotPath(instanceId: string, name: string): Promise<string> {
     await this.instances.require(instanceId);

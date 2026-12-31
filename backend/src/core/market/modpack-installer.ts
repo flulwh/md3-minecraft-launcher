@@ -8,6 +8,8 @@ import { ImportManager, ImportResult } from "../../instance/ImportManager.js";
 import { InstallationManager } from "../../installation/manager.js";
 import type { MarketProviderId } from "./models/market-item.js";
 import { MarketService } from "./market-service.js";
+import { downloadPublicPack, isPackArchiveName, parsePackSource } from "./pack-source.js";
+import { assertPublicHttpsUrl } from "../../utils/public-url.js";
 
 export interface ModpackInstallResult extends ImportResult {
   provider: MarketProviderId;
@@ -51,8 +53,8 @@ export class ModpackInstaller {
     if (!version) throw new ValidationError(`Market version '${versionId}' not found`);
     if (!version.fileUrl) throw new ValidationError("Modpack file has no downloadable URL");
     const fileName = path.basename(version.fileName || "pack.mrpack");
-    if (!fileName.toLowerCase().endsWith(".mrpack")) {
-      throw new ValidationError(`Modpack file '${fileName}' is not an .mrpack archive`);
+    if (!isPackArchiveName(fileName)) {
+      throw new ValidationError(`Modpack file '${fileName}' is not an .mrpack or .zip archive`);
     }
 
     const staging = await fs.promises.mkdtemp(path.join(this.config.downloadsDir, ".modpack-"));
@@ -82,5 +84,63 @@ export class ModpackInstaller {
     } finally {
       await fs.promises.rm(staging, { recursive: true, force: true }).catch(() => undefined);
     }
+  }
+
+  /**
+   * Imports from a pasted URL, Modrinth slug/URL, or CurseForge id/URL.
+   * Market sources install the requested or latest pack file; direct HTTPS
+   * archives are downloaded with SSRF checks, then handed to ImportManager.
+   */
+  async importSource(source: string, opts: { name?: string } = {}): Promise<ModpackInstallResult> {
+    const parsed = parsePackSource(source);
+    if (parsed.kind === "url") {
+      await assertPublicHttpsUrl(parsed.url);
+      const staging = await fs.promises.mkdtemp(path.join(this.config.downloadsDir, ".modpack-"));
+      try {
+        const archive = path.join(staging, "pack.bin");
+        const fileName = await downloadPublicPack(parsed.url, archive);
+        const imported = await this.imports.importFrom(archive, fileName, {
+          ...(opts.name ? { name: opts.name } : {}),
+          cleanupOnFailure: true,
+        });
+        this.installs.start(imported.instance.id);
+        return {
+          ...imported,
+          provider: imported.format === "curseforge" ? "curseforge" : "modrinth",
+          projectId: "",
+          versionId: "",
+          installStarted: true,
+        };
+      } finally {
+        await fs.promises.rm(staging, { recursive: true, force: true }).catch(() => undefined);
+      }
+    }
+
+    let provider: MarketProviderId = parsed.kind;
+    let project;
+    try {
+      project = await this.resolveProject(provider, parsed.id);
+    } catch (err) {
+      if (provider !== "modrinth") throw err;
+      const curse = await this.market.findCurseForgeBySlug(parsed.id);
+      if (!curse) throw err;
+      provider = "curseforge";
+      project = curse;
+    }
+    const versions = await this.market.versions(provider, project.id);
+    const chosen = parsed.versionId
+      ? versions.find((entry) => entry.id === parsed.versionId)
+      : versions.find((entry) => isPackArchiveName(entry.fileName));
+    if (!chosen) throw new ValidationError("找不到可导入的整合包文件");
+    return this.install(provider, project.id, chosen.id, opts);
+  }
+
+  private async resolveProject(provider: MarketProviderId, id: string) {
+    if (provider === "curseforge" && !/^\d+$/.test(id)) {
+      const found = await this.market.findCurseForgeBySlug(id);
+      if (!found) throw new ValidationError(`找不到 CurseForge 整合包：${id}`);
+      return found;
+    }
+    return this.market.project(provider, id);
   }
 }
