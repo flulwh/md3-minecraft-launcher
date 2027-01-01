@@ -8,7 +8,7 @@ import {
   RotateCcw, Rocket, Search, Settings2, ShieldCheck, Ship, SlidersHorizontal, Sparkles, Sprout, Square, SquareDashed,
   Star, Store, Sun, SunMoon, Table2, Tag, Terminal, Trash2, TriangleAlert, Upload, UserRound, UserRoundPlus,
   UsersRound, WandSparkles, WifiOff, X, Zap, Shield, SearchX, UserRoundMinus, Lock, LockOpen,
-  Ban, Gauge, Bell, Bookmark, Layers, Timer, ChartNoAxesColumn, NotebookPen, History,
+  Ban, Gauge, Bell, Bookmark, Layers, Timer, ChartNoAxesColumn, NotebookPen, History, Pencil,
 } from "lucide-solid";
 import type { LucideIcon } from "lucide-solid";
 import { Dynamic } from "solid-js/web";
@@ -64,6 +64,7 @@ const icons: Record<string, LucideIcon> = {
   deployed_code: Box,
   description: FileText,
   download: Download,
+  edit: Pencil,
   downloading: ArrowDownToLine,
   error: CircleAlert,
   explore: Compass,

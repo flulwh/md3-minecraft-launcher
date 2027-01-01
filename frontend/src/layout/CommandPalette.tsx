@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal, For, onCleanup, Show, type JSX 
 import { Portal } from "solid-js/web";
 import { useNavigate } from "@solidjs/router";
 import { AppIcon } from "../design-system/AppIcon";
+import { createOverlayPresence } from "../fluid/dialogIsland";
 import { Kbd, cx } from "../fabrickit";
 import { useInstances } from "../hooks/queries";
 import { loaderLabel } from "../lib/format";
@@ -22,6 +23,7 @@ interface Command {
 
 export function CommandPalette(): JSX.Element {
   const open = uiStore((state) => state.paletteOpen);
+  const presence = createOverlayPresence(open);
   const setOpen = uiStore((state) => state.setPaletteOpen);
   const [query, setQuery] = createSignal("");
   const [activeIndex, setActiveIndex] = createSignal(0);
@@ -39,6 +41,7 @@ export function CommandPalette(): JSX.Element {
       { id: "nav-accounts", icon: "person", label: "前往账户", group: "页面", run: () => navigate("/accounts") },
       { id: "nav-studio", icon: "auto_fix", label: "前往工作室", hint: "集合、统计与工具", group: "页面", run: () => navigate("/studio") },
       { id: "nav-settings", icon: "settings", label: "前往设置", group: "页面", run: () => navigate("/settings") },
+      { id: "nav-help", icon: "help", label: "前往帮助", hint: "安装、导入与排查", group: "页面", run: () => navigate("/help") },
     ];
     const actions: Command[] = [
       {
@@ -178,8 +181,9 @@ export function CommandPalette(): JSX.Element {
 
   return (
     <Portal>
-      <Show when={open()}>
-        <div class="fk-command-layer" onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>
+      <Show when={presence.visible()}>
+        <div ref={presence.ref} class="fk-command-layer" inert={!open()} aria-hidden={!open() || undefined}
+          onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false); }}>
           <div class="fk-command" role="dialog" aria-modal="true" aria-label="命令面板">
             <div class="fk-command__head">
               <AppIcon name="search" size={18} />

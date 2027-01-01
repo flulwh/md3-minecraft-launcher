@@ -76,7 +76,16 @@ export function recommendMemory(input: MemoryRecommendationInput): MemoryRecomme
     reason = `已安装 ${mods} 个模组，额外预留约 ${Math.round(modExtra / 256) * 256} MB`;
   }
 
-  const recommendedMb = roundToStep(Math.min(cap, base));
+  let recommendedMb = roundToStep(Math.min(cap, base));
+  // PCL2-style auto allocation also watches currently free RAM so a busy
+  // machine does not hand the JVM more heap than the OS can spare.
+  if (input.freeMemMb !== undefined && Number.isFinite(input.freeMemMb)) {
+    const freeCap = roundToStep(Math.max(512, Math.floor(input.freeMemMb) - 1024));
+    if (freeCap < recommendedMb) {
+      recommendedMb = Math.max(512, freeCap);
+      reason = `${reason}；当前可用内存约 ${Math.floor(input.freeMemMb)} MB，已下调推荐值`;
+    }
+  }
   // Minimum is a sane floor, never above the recommendation.
   const minMb = Math.min(recommendedMb, 1024);
 

@@ -6,6 +6,9 @@ import { AuthError, AuthNetworkError, AccountNotFoundError } from "../../errors/
 import { TokenCipher } from "./token-cipher.js";
 import { YggdrasilAuthService, YggdrasilProfile } from "./yggdrasil-auth-service.js";
 import { MinecraftProfileInfo, offlineUuidFor, normalizeUuid, type ProfileTexture } from "./auth-types.js";
+import { MicrosoftAuthService, type MicrosoftSession } from "./microsoft-auth-service.js";
+import type { SettingsService } from "../../services/settings-service.js";
+import { DEFAULT_MICROSOFT_CLIENT_ID } from "./microsoft-auth-service.js";
 
 type ProfileRow = {
   id: string;
@@ -75,7 +78,72 @@ export class AuthenticationService {
     private readonly yggdrasil: YggdrasilAuthService,
     private readonly cipher: TokenCipher,
     private readonly logger: Logger,
+    private readonly microsoft?: MicrosoftAuthService,
+    private readonly settings?: SettingsService,
   ) {}
+
+  private async microsoftClientId(): Promise<string> {
+    const settings = this.settings ? await this.settings.getAll() : {};
+    const custom = settings.microsoftClientId?.trim();
+    return custom || DEFAULT_MICROSOFT_CLIENT_ID;
+  }
+
+  private requireMicrosoft(): MicrosoftAuthService {
+    if (!this.microsoft) throw new AuthError("微软登录尚未配置");
+    return this.microsoft;
+  }
+
+  async startMicrosoftLogin() {
+    return this.requireMicrosoft().startDeviceLogin(await this.microsoftClientId());
+  }
+
+  async pollMicrosoftLogin(deviceCode: string): Promise<PublicAccount | null> {
+    const session = await this.requireMicrosoft().pollDeviceLogin(await this.microsoftClientId(), deviceCode);
+    if (!session) return null;
+    return this.persistMicrosoft(session);
+  }
+
+  private async persistMicrosoft(session: MicrosoftSession): Promise<PublicAccount> {
+    const username = `microsoft:${session.profile.name}`;
+    const textureData = {
+      skins: JSON.stringify(session.profile.skins),
+      capes: JSON.stringify(session.profile.capes),
+    };
+    const existing = await this.db.client.account.findUnique({ where: { username } });
+    const row = existing
+      ? await this.db.client.account.update({
+          where: { id: existing.id },
+          data: {
+            type: "microsoft",
+            accessToken: this.cipher.encrypt(session.accessToken),
+            clientToken: this.cipher.encrypt(session.refreshToken),
+            accessTokenExpiresAt: session.expiresAt,
+            profiles: {
+              upsert: {
+                where: { accountId_name: { accountId: existing.id, name: session.profile.name } },
+                create: { id: session.profile.id, name: session.profile.name, isActive: true, ...textureData },
+                update: { id: session.profile.id, isActive: true, ...textureData },
+              },
+            },
+          },
+          include: { profiles: true },
+        })
+      : await this.db.client.account.create({
+          data: {
+            type: "microsoft",
+            username,
+            accessToken: this.cipher.encrypt(session.accessToken),
+            clientToken: this.cipher.encrypt(session.refreshToken),
+            accessTokenExpiresAt: session.expiresAt,
+            profiles: {
+              create: [{ id: session.profile.id, name: session.profile.name, isActive: true, ...textureData }],
+            },
+          },
+          include: { profiles: true },
+        });
+    this.logger.info({ account: row.id }, "microsoft account linked");
+    return this.toPublic(row);
+  }
 
   // ---------------------------------------------------------------- accounts
 
@@ -232,6 +300,26 @@ export class AuthenticationService {
       include: { profiles: true },
     });
     if (!row) throw new AccountNotFoundError(accountId);
+
+    if (row.type === "microsoft") {
+      if (!row.accessToken || !row.clientToken) throw new AuthError("此微软账户没有已保存的凭据，请重新登录");
+      const profile = this.activeProfileRow(row.profiles);
+      if (!profile) throw new AuthError("此账户没有可用的游戏角色");
+      const expires = row.accessTokenExpiresAt?.getTime() ?? 0;
+      if (expires - Date.now() > 60_000) {
+        return { token: this.decryptToken(row.accessToken), name: profile.name, uuid: profile.id };
+      }
+      const refreshed = await this.requireMicrosoft().refresh(await this.microsoftClientId(), this.decryptToken(row.clientToken));
+      await this.db.client.account.update({
+        where: { id: row.id },
+        data: {
+          accessToken: this.cipher.encrypt(refreshed.accessToken),
+          clientToken: this.cipher.encrypt(refreshed.refreshToken),
+          accessTokenExpiresAt: refreshed.expiresAt,
+        },
+      });
+      return { token: refreshed.accessToken, name: refreshed.profile.name, uuid: refreshed.profile.id };
+    }
 
     if (row.type === "offline") {
       const profile = row.profiles[0];
@@ -401,16 +489,21 @@ export class AuthenticationService {
   }
 
   private toPublic(row: AccountWithProfiles): PublicAccount {
-    const display = row.username.replace(/^(yggdrasil|offline):/, "");
+    const display = row.username.replace(/^(yggdrasil|offline|microsoft):/, "");
     const yggdrasil = row.type === "yggdrasil";
+    const microsoft = row.type === "microsoft";
     return {
       id: row.id,
       type: row.type,
       username: display,
-      authServer: this.config.env.YGG_BASE_URL,
+      authServer: microsoft ? "https://login.microsoftonline.com" : this.config.env.YGG_BASE_URL,
       hasStoredCredentials: row.accessToken !== null,
       profiles: row.profiles.map((p) => {
-        const avatarUrl = yggdrasil ? this.avatarUrl(p.name) : undefined;
+        const avatarUrl = yggdrasil
+          ? this.avatarUrl(p.name)
+          : microsoft
+            ? `https://mc-heads.net/avatar/${encodeURIComponent(p.id)}/64`
+            : undefined;
         const skins = p.skins != null ? parseStoredTextures(p.skins) : undefined;
         const capes = p.capes != null ? parseStoredTextures(p.capes) : undefined;
         return {

@@ -13,6 +13,7 @@ const PAGE_LABEL: Array<[string, string]> = [
   ["/studio", "工作室"],
   ["/accounts", "账户"],
   ["/settings", "设置"],
+  ["/help", "帮助"],
 ];
 
 function WindowButton(props: { icon: string; label: string; danger?: boolean; onClick: () => void }): JSX.Element {
@@ -50,10 +51,22 @@ export function TitleBar(): JSX.Element {
   const page = () => PAGE_LABEL.find(([path]) => location.pathname.startsWith(path))?.[1] ?? "启动";
   const mode = uiStore((state) => state.mode);
   const setMode = uiStore((state) => state.setMode);
-  const dark = () =>
-    document.documentElement.dataset.theme === "dark";
+  const [systemDark, setSystemDark] = createSignal(
+    typeof window !== "undefined" && Boolean(window.matchMedia?.("(prefers-color-scheme: dark)").matches),
+  );
+  const dark = () => {
+    const current = mode();
+    if (current === "dark") return true;
+    if (current === "light") return false;
+    return systemDark();
+  };
 
   onMount(() => {
+    const media = window.matchMedia?.("(prefers-color-scheme: dark)");
+    const syncSystemDark = (): void => { setSystemDark(Boolean(media?.matches)); };
+    syncSystemDark();
+    media?.addEventListener?.("change", syncSystemDark);
+    onCleanup(() => media?.removeEventListener?.("change", syncSystemDark));
     if (!ext) return;
     let disposed = false;
     void ext.isMaximized().then((value) => { if (!disposed) setMaximized(value); });

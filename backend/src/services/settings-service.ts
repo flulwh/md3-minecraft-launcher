@@ -7,10 +7,12 @@ import { normalizePublicHttpsBase } from "../utils/public-url.js";
 export const settingsSchema = z.object({
   downloadConcurrency: z.number().int().min(1).max(64).optional(),
   defaultMemoryMaxMb: z.number().int().min(256).max(65536).optional(),
+  memoryAuto: z.boolean().optional(),
   preferredJavaPath: z.string().max(512).nullable().optional(),
   extraJvmArgs: z.array(z.string()).max(128).optional(),
   mirrorMode: z.enum(["auto", "official", "bmclapi", "custom"]).optional(),
   customMirrorBase: z.string().max(512).nullable().optional(),
+  microsoftClientId: z.string().max(80).nullable().optional(),
 });
 
 export type SettingsPayload = z.infer<typeof settingsSchema>;
@@ -33,6 +35,8 @@ export class SettingsService {
           out.downloadConcurrency = value;
         } else if (row.key === "defaultMemoryMaxMb" && typeof value === "number") {
           out.defaultMemoryMaxMb = value;
+        } else if (row.key === "memoryAuto" && typeof value === "boolean") {
+          out.memoryAuto = value;
         } else if (row.key === "preferredJavaPath") {
           if (value === null || typeof value === "string") out.preferredJavaPath = value;
         } else if (row.key === "extraJvmArgs" && Array.isArray(value)) {
@@ -41,6 +45,8 @@ export class SettingsService {
           out.mirrorMode = value as MirrorMode;
         } else if (row.key === "customMirrorBase") {
           if (value === null || typeof value === "string") out.customMirrorBase = value;
+        } else if (row.key === "microsoftClientId") {
+          if (value === null || typeof value === "string") out.microsoftClientId = value;
         }
       } catch {
         /* skip malformed */
@@ -68,9 +74,15 @@ export class SettingsService {
     const entries: Array<[string, unknown]> = [];
     if (patch.downloadConcurrency !== undefined) entries.push(["downloadConcurrency", patch.downloadConcurrency]);
     if (patch.defaultMemoryMaxMb !== undefined) entries.push(["defaultMemoryMaxMb", patch.defaultMemoryMaxMb]);
+    if (patch.memoryAuto !== undefined) entries.push(["memoryAuto", patch.memoryAuto]);
     if (patch.preferredJavaPath !== undefined) entries.push(["preferredJavaPath", patch.preferredJavaPath]);
     if (patch.extraJvmArgs !== undefined) entries.push(["extraJvmArgs", patch.extraJvmArgs]);
     if (patch.mirrorMode !== undefined) entries.push(["mirrorMode", patch.mirrorMode]);
+    if (patch.microsoftClientId !== undefined) {
+      const value = patch.microsoftClientId?.trim() || null;
+      if (value && !/^[0-9a-fA-F-]{8,80}$/.test(value)) throw new ValidationError("微软 Client ID 格式无效");
+      entries.push(["microsoftClientId", value]);
+    }
     let nextBase = (await this.getAll()).customMirrorBase ?? null;
     if (patch.customMirrorBase !== undefined) {
       if (patch.customMirrorBase === null || patch.customMirrorBase.trim() === "") {

@@ -17,7 +17,17 @@ export interface UpdateCheckResult {
   releaseUrl: string | null;
   releaseNotes: string | null;
   publishedAt: string | null;
+  downloadUrl: string | null;
+  assetName: string | null;
+  assetSize: number | null;
   checkedAt: string;
+}
+
+interface GithubReleaseAsset {
+  name?: string;
+  browser_download_url?: string;
+  size?: number;
+  content_type?: string;
 }
 
 interface GithubRelease {
@@ -27,6 +37,30 @@ interface GithubRelease {
   prerelease?: boolean;
   draft?: boolean;
   published_at?: string;
+  assets?: GithubReleaseAsset[];
+}
+
+interface UpdateFeed {
+  version?: string;
+  notes?: string;
+  downloadUrl?: string;
+  publishedAt?: string;
+  assetName?: string;
+  assetSize?: number;
+  releaseUrl?: string;
+}
+
+export function pickWindowsInstaller(assets: GithubReleaseAsset[] | undefined): GithubReleaseAsset | null {
+  if (!assets?.length) return null;
+  const ranked = assets.filter((asset) => {
+    const name = asset.name?.toLowerCase() ?? "";
+    return name.endsWith(".exe") && Boolean(asset.browser_download_url);
+  });
+  return (
+    ranked.find((asset) => /setup|install/i.test(asset.name ?? "")) ??
+    ranked[0] ??
+    null
+  );
 }
 
 const CACHE_TTL_MS = 10 * 60_000;
@@ -87,16 +121,38 @@ export class UpdateCheckService {
       releaseUrl: null,
       releaseNotes: null,
       publishedAt: null,
+      downloadUrl: null,
+      assetName: null,
+      assetSize: null,
       checkedAt: new Date().toISOString(),
     };
-    if (!repo) return empty;
+    const feedUrl = this.config.env.UPDATE_FEED_URL?.trim();
+    if (!repo && !feedUrl) return empty;
     try {
+      if (feedUrl) {
+        const feed = await this.http.getJson<UpdateFeed>(feedUrl);
+        const latestVersion = feed.version?.replace(/^v/i, "") ?? null;
+        if (!latestVersion) return empty;
+        return {
+          currentVersion,
+          latestVersion,
+          updateAvailable: compareVersions(latestVersion, currentVersion) > 0,
+          releaseUrl: feed.releaseUrl ?? feedUrl,
+          releaseNotes: feed.notes?.slice(0, 2000) ?? null,
+          publishedAt: feed.publishedAt ?? null,
+          downloadUrl: feed.downloadUrl ?? null,
+          assetName: feed.assetName ?? null,
+          assetSize: typeof feed.assetSize === "number" ? feed.assetSize : null,
+          checkedAt: new Date().toISOString(),
+        };
+      }
       const release = await this.http.getJson<GithubRelease>(
         `https://api.github.com/repos/${repo}/releases/latest`,
         { headers: { accept: "application/vnd.github+json" } },
       );
       const latestVersion = release.tag_name?.replace(/^v/i, "") ?? null;
       if (!latestVersion) return empty;
+      const installer = pickWindowsInstaller(release.assets);
       return {
         currentVersion,
         latestVersion,
@@ -104,6 +160,9 @@ export class UpdateCheckService {
         releaseUrl: release.html_url ?? null,
         releaseNotes: release.body?.slice(0, 2000) ?? null,
         publishedAt: release.published_at ?? null,
+        downloadUrl: installer?.browser_download_url ?? null,
+        assetName: installer?.name ?? null,
+        assetSize: typeof installer?.size === "number" ? installer.size : null,
         checkedAt: new Date().toISOString(),
       };
     } catch (err) {

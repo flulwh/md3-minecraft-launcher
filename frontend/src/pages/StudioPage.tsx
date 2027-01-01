@@ -1,5 +1,6 @@
-import { For, Show, createMemo, createSignal, onCleanup, onMount } from "solid-js";
-import { A, useNavigate, useSearchParams } from "@solidjs/router";
+import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { A, useNavigate } from "@solidjs/router";
+import { usePageActive, usePageSearchParams } from "../layout/KeepAlivePages";
 import type { Collection, JvmPreset } from "../stores/workspaceStore";
 import {
   ACCENTS,
@@ -72,7 +73,8 @@ function shortDate(value: string): string {
 
 export function StudioPage() {
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams<{ tab?: string }>();
+  const [searchParams, setSearchParams] = usePageSearchParams<{ tab?: string }>();
+  const pageActive = usePageActive();
   const instances = useInstances();
   const history = useHistorySessions(100);
   const live = useLiveSessions();
@@ -84,7 +86,8 @@ export function StudioPage() {
   const recent = workspaceStore((state) => state.recentInstances);
   const marketFavorites = workspaceStore((state) => state.marketFavorites);
 
-  onMount(() => {
+  createEffect(() => {
+    if (!pageActive()) return;
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     onCleanup(() => window.clearInterval(timer));
   });
@@ -253,7 +256,7 @@ function OverviewTab(props: {
             </Badge>
           </header>
           <Show when={props.activeSessions.length > 0} fallback={
-            <p class="studio-muted">没有正在运行的游戏。从实例页或启动页开始一局。</p>
+            <p class="studio-muted studio-empty">没有正在运行的游戏。从实例页或启动页开始一局。</p>
           }>
             <For each={props.activeSessions}>
               {(session) => (
@@ -276,7 +279,7 @@ function OverviewTab(props: {
             <div><span class="studio-card__icon"><AppIcon name="star" size={16} /></span><h2>市场收藏</h2></div>
             <Button variant="link" size="sm" onClick={() => props.navigate("/marketplace")}>去市场</Button>
           </header>
-          <Show when={props.marketFavorites.length > 0} fallback={<p class="studio-muted">在市场卡片上点星标，收藏会出现在这里。</p>}>
+          <Show when={props.marketFavorites.length > 0} fallback={<p class="studio-muted studio-empty">在市场卡片上点星标，收藏会出现在这里。</p>}>
             <div class="studio-favorites">
               <For each={props.marketFavorites.slice(0, 6)}>
                 {(item) => (
@@ -625,7 +628,7 @@ function InsightsTab(props: {
           <header class="studio-card__head">
             <div><span class="studio-card__icon"><AppIcon name="view_in_ar" size={16} /></span><h2>实例时长排行</h2></div>
           </header>
-          <Show when={stats().byInstance.length > 0} fallback={<p class="studio-muted">暂无数据。</p>}>
+          <Show when={stats().byInstance.length > 0} fallback={<p class="studio-muted studio-empty">暂无数据。</p>}>
             <ul class="studio-rank">
               <For each={stats().byInstance.slice(0, 8)}>
                 {(item, index) => (
@@ -650,7 +653,7 @@ function InsightsTab(props: {
           <header class="studio-card__head">
             <div><span class="studio-card__icon"><AppIcon name="history" size={16} /></span><h2>最近会话</h2></div>
           </header>
-          <Show when={filteredHistory().length > 0} fallback={<p class="studio-muted">暂无历史会话。</p>}>
+          <Show when={filteredHistory().length > 0} fallback={<p class="studio-muted studio-empty">暂无历史会话。</p>}>
             <ul class="studio-session-list">
               <For each={[...filteredHistory()].sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 10)}>
                 {(session) => (
@@ -807,7 +810,7 @@ function PresetsTab(props: { instances: InstanceDto[] }) {
           <TextInput value={description()} onInput={(event) => setDescription(event.currentTarget.value)} label="说明" placeholder="用途或适用整合包" maxlength={100} />
           <div class="studio-range-field">
             <span>最小内存 <strong>{minMb()} MB</strong></span>
-            <Slider min={512} max={8192} step={512} value={minMb()} onChange={setMinMb} label="最小内存" />
+            <Slider min={512} max={16384} step={512} value={minMb()} onChange={setMinMb} label="最小内存" />
           </div>
           <div class="studio-range-field">
             <span>最大内存 <strong>{maxMb()} MB</strong></span>

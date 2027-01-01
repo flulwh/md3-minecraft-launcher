@@ -2,8 +2,9 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { AppContainer } from "../../container.js";
 import { ok } from "../respond.js";
-import { launchRequestSchema } from "../schemas/index.js";
-import { parseBody } from "./health.js";
+import { launchRequestSchema, listSessionsQuerySchema } from "../schemas/index.js";
+import { NotFoundError, ValidationError } from "../../errors/index.js";
+import { parseBody, parseQuery } from "./health.js";
 
 const sessionActionSchema = z.object({
   sessionId: z.string().min(1),
@@ -38,7 +39,7 @@ export async function launchRoutes(app: FastifyInstance, c: AppContainer): Promi
   app.get("/api/v1/launch/profile", async (req, reply) => {
     const q = req.query as { instanceId?: string; accountId?: string };
     if (typeof q.instanceId !== "string" || typeof q.accountId !== "string") {
-      return reply.code(400).send({ error: "instanceId and accountId are required query params" });
+      throw new ValidationError("instanceId and accountId are required query params");
     }
     const result = await c.launch.launch({
       instanceId: q.instanceId,
@@ -48,13 +49,13 @@ export async function launchRoutes(app: FastifyInstance, c: AppContainer): Promi
     return ok(reply, { profile: result.profile, compatibility: result.compatibility, removedJvmArgs: result.removedJvmArgs });
   });
 
-  /** GET /api/v1/launch/sessions?live=1 — live processes or persisted history */
+  /** GET /api/v1/launch/sessions?live=1&limit= — live processes or persisted history */
   app.get("/api/v1/launch/sessions", async (req, reply) => {
-    const q = req.query as { live?: string };
+    const q = parseQuery(listSessionsQuerySchema, req.query ?? {});
     if (q.live === "1" || q.live === "true") {
       return ok(reply, { live: true, sessions: c.launch.listSessions() });
     }
-    return ok(reply, { live: false, sessions: await c.launch.recentSessions() });
+    return ok(reply, { live: false, sessions: await c.launch.recentSessions(q.limit ?? 20) });
   });
 
   /** GET /api/v1/launch/sessions/:sessionId/incident — Process-Supervisor diagnosis */
@@ -65,7 +66,7 @@ export async function launchRoutes(app: FastifyInstance, c: AppContainer): Promi
   app.get("/api/v1/launch/sessions/:sessionId/incident", async (req, reply) => {
     const params = parseBody(sessionActionSchema, req.params);
     const proc = c.processes.get(params.sessionId);
-    if (!proc) return reply.code(404).send({ error: "session not found" });
+    if (!proc) throw new NotFoundError("Launch session", params.sessionId);
     const report = proc.crashReportPath;
     let reportContent: string | null = null;
     if (report) {

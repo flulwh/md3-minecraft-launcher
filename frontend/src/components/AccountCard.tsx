@@ -143,6 +143,8 @@ export function AccountCard(props: {
     return resolveAccount()?.id === props.account.id;
   });
   const isYggdrasil = () => props.account.type === "yggdrasil";
+  const isMicrosoft = () => props.account.type === "microsoft";
+  const isOnline = () => isYggdrasil() || isMicrosoft();
   const primaryProfile = () => props.account.profiles.find((p) => p.isActive) ?? props.account.profiles[0];
   const uuid = () => primaryProfile()?.id ?? props.account.id;
 
@@ -153,7 +155,7 @@ export function AccountCard(props: {
           name={props.account.username}
           src={primaryProfile()?.avatarUrl}
           size="lg"
-          tone={isYggdrasil() ? "skin" : "neutral"}
+          tone={isOnline() ? "skin" : "neutral"}
         />
         <div class="account-card__identity">
           <div class="account-card__name-line">
@@ -164,17 +166,17 @@ export function AccountCard(props: {
           </div>
           <span class="account-card__uuid" title={uuid()}>{dashedUuid(uuid())}</span>
         </div>
-        <span class="account-card__type" data-online={isYggdrasil() || undefined} title={isYggdrasil() ? "LittleSkin 在线账户" : "离线账户"}>
-          <AppIcon name={isYggdrasil() ? "cloud" : "wifi_off"} size={13} />
+        <span class="account-card__type" data-online={isOnline() || undefined} title={isMicrosoft() ? "微软正版账户" : isYggdrasil() ? "LittleSkin 在线账户" : "离线账户"}>
+          <AppIcon name={isOnline() ? "cloud" : "wifi_off"} size={13} />
         </span>
       </header>
 
       <div class="account-card__badges">
-        <Badge size="sm" tone={isYggdrasil() ? "accent" : "outline"}>
-          <AppIcon name={isYggdrasil() ? "verified_user" : "person"} size={11} />
-          {isYggdrasil() ? "LittleSkin 账户" : "离线账户"}
+        <Badge size="sm" tone={isOnline() ? "accent" : "outline"}>
+          <AppIcon name={isOnline() ? "verified_user" : "person"} size={11} />
+          {isMicrosoft() ? "微软正版" : isYggdrasil() ? "LittleSkin 账户" : "离线账户"}
         </Badge>
-        <Show when={isYggdrasil()}>
+        <Show when={isOnline()}>
           <Badge size="sm" tone={props.account.hasStoredCredentials ? "success" : "warning"}>
             <AppIcon name={props.account.hasStoredCredentials ? "lock" : "lock_open"} size={11} />
             {props.account.hasStoredCredentials ? "凭据已保存" : "需重新登录"}
@@ -194,7 +196,7 @@ export function AccountCard(props: {
           </div>
           <div class="account-detail">
             <dt>资料模式</dt>
-            <dd>{isYggdrasil() ? "Yggdrasil（LittleSkin）" : "本地离线"}</dd>
+            <dd>{isMicrosoft() ? "微软正版" : isYggdrasil() ? "Yggdrasil（LittleSkin）" : "本地离线"}</dd>
           </div>
           <div class="account-detail">
             <dt>本地凭据</dt>

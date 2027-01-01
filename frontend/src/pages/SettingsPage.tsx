@@ -1,13 +1,15 @@
-import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount, type JSX } from "solid-js";
-import { useSearchParams } from "@solidjs/router";
+import { For, Show, createEffect, createMemo, createSignal, type JSX } from "solid-js";
+import { usePageActive, usePageSearchParams } from "../layout/KeepAlivePages";
 import { AppIcon } from "../design-system/AppIcon";
-import { useJavaRuntimes, useJavaScan, useJavaAdd, useJavaRemove, useSaveSettings, useSettings } from "../hooks/queries";
+import { useSaveSettings, useSettings, useSystemMemory } from "../hooks/queries";
+import { JavaRuntimePanel } from "../components/JavaRuntimePanel";
+import { MemoryStatusCard } from "../components/MemoryStatusCard";
+import { formatMemoryMb, sliderMarks, sliderMaxMb } from "../lib/memory";
 import { toast } from "../stores/toastStore";
 import { ACCENTS, workspaceStore } from "../stores/workspaceStore";
 import { downloadText } from "../lib/toolkit";
 import { uiStore, type ThemeMode, type MotionPreference } from "../stores/uiStore";
 import { APP_VERSION } from "../theme/tokens";
-import { useMotionPreferences } from "../motion";
 import type { SettingsPayload } from "../api/types";
 import { appApi } from "../api/launcherApi";
 import { SystemLogPanel } from "../components/SystemLogPanel";
@@ -15,8 +17,6 @@ import {
   Badge,
   Button,
   Confirm,
-  EmptyState,
-  IconButton,
   PageHeader,
   Segmented,
   Select,
@@ -25,7 +25,6 @@ import {
   Switch,
   TextArea,
   TextInput,
-  Tip,
 } from "../fabrickit";
 
 const SECTIONS = [
@@ -33,58 +32,46 @@ const SECTIONS = [
   { key: "appearance", icon: "palette", label: "外观", hint: "主题与动态效果" },
   { key: "workspace", icon: "group", label: "工作区", hint: "集合与本地备份" },
   { key: "java", icon: "coffee", label: "Java", hint: "运行时与扫描" },
+  { key: "about", icon: "info", label: "关于", hint: "版本与更新" },
   { key: "downloads", icon: "download", label: "下载", hint: "并发与镜像" },
   { key: "advanced", icon: "code", label: "高级", hint: "全局 JVM 参数" },
   { key: "logs", icon: "article", label: "日志", hint: "客户端日志" },
 ] as const;
 
+type SettingsTab = (typeof SECTIONS)[number]["key"];
+
+function parseTab(raw: string | undefined): SettingsTab {
+  return SECTIONS.some((section) => section.key === raw) ? (raw as SettingsTab) : "general";
+}
+
 export function SettingsPage() {
-  const motion = useMotionPreferences();
   const settings = useSettings();
+  const systemMemory = useSystemMemory();
+  const pageActive = usePageActive();
   const save = useSaveSettings();
   const [memory, setMemory] = createSignal<number>(2048);
+  const [memoryAuto, setMemoryAuto] = createSignal(false);
+  const memoryMax = createMemo(() => sliderMaxMb(systemMemory.data?.totalMemMb, memory()));
   const [concurrency, setConcurrency] = createSignal<number>(8);
   const [jvmArgsText, setJvmArgsText] = createSignal("");
   const [mirrorMode, setMirrorMode] = createSignal<SettingsPayload["mirrorMode"]>("auto");
   const [customMirrorBase, setCustomMirrorBase] = createSignal("");
+  const [microsoftClientId, setMicrosoftClientId] = createSignal("");
   const [dirty, setDirty] = createSignal(false);
-  const [active, setActive] = createSignal<string>("general");
-  const [searchParams, setSearchParams] = useSearchParams<{ tab?: string }>();
-  const sectionKeys = SECTIONS.map((section) => section.key) as readonly string[];
+  const [searchParams, setSearchParams] = usePageSearchParams<{ tab?: string }>();
+  const active = createMemo(() => parseTab(typeof searchParams.tab === "string" ? searchParams.tab : undefined));
 
   createEffect(() => {
     const data = settings.data;
     if (!data) return;
     setMemory(data.defaultMemoryMaxMb ?? 2048);
+    setMemoryAuto(data.memoryAuto === true);
     setConcurrency(data.downloadConcurrency ?? 8);
     setJvmArgsText((data.extraJvmArgs ?? []).join("\n"));
     setMirrorMode(data.mirrorMode ?? "auto");
     setCustomMirrorBase(data.customMirrorBase ?? "");
+    setMicrosoftClientId(data.microsoftClientId ?? "");
     setDirty(false);
-  });
-
-  onMount(() => {
-    const initial = searchParams.tab;
-    if (initial && sectionKeys.includes(initial)) {
-      // Deep links (`/settings?tab=java`) should land on the section, not the top of the page.
-      requestAnimationFrame(() => {
-        document.getElementById(`sec-${initial}`)?.scrollIntoView({ block: "start" });
-        setActive(initial);
-      });
-    }
-    if (typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const visible = entries.filter((entry) => entry.isIntersecting).sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-        if (visible?.target.id) setActive(visible.target.id.replace("sec-", ""));
-      },
-      { rootMargin: "-18% 0px -62% 0px", threshold: 0 },
-    );
-    for (const section of SECTIONS) {
-      const el = document.getElementById(`sec-${section.key}`);
-      if (el) observer.observe(el);
-    }
-    onCleanup(() => observer.disconnect());
   });
 
   const markDirty = (): void => { setDirty(true); };
@@ -93,10 +80,12 @@ export function SettingsPage() {
     save.mutate(
       {
         defaultMemoryMaxMb: memory(),
+        memoryAuto: memoryAuto(),
         downloadConcurrency: concurrency(),
         extraJvmArgs: jvmArgsText().split("\n").map((s) => s.trim()).filter(Boolean),
         mirrorMode: mirrorMode(),
         customMirrorBase: customMirrorBase().trim() ? customMirrorBase().trim() : null,
+        microsoftClientId: microsoftClientId().trim() ? microsoftClientId().trim() : null,
       },
       {
         onSuccess: () => {
@@ -108,9 +97,7 @@ export function SettingsPage() {
     );
   };
 
-  const goTo = (key: string): void => {
-    document.getElementById(`sec-${key}`)?.scrollIntoView({ behavior: motion.reduce ? "auto" : "smooth", block: "start" });
-    setActive(key);
+  const goTo = (key: SettingsTab): void => {
     setSearchParams({ tab: key === "general" ? undefined : key }, { replace: true });
   };
 
@@ -165,86 +152,121 @@ export function SettingsPage() {
             </div>
           </Show>
 
-          <Section id="sec-general" icon="settings" title="常规" hint="新建实例与默认资源分配">
-            <Row label="默认最大内存" description="新建实例时的默认内存分配，可在实例设置中覆盖。">
-              <div class="set-slider">
-                <Slider
-                  value={memory()}
-                  onChange={(value) => { setMemory(value); markDirty(); }}
-                  min={512}
-                  max={8192}
-                  step={256}
-                  format={(value) => `${value} MB · ${(value / 1024).toFixed(value % 1024 === 0 ? 0 : 1)} GB`}
-                  marks={[1024, 4096, 8192]}
-                />
-              </div>
-            </Row>
-          </Section>
-
-          <AppearanceSection />
-          <WorkspaceSection />
-
-          <JavaSection />
-
-          <AboutSection />
-
-          <Section id="sec-downloads" icon="download" title="下载" hint="并发连接与资源镜像">
-            <Row label="并发下载数" description="同时进行的文件下载数量；过高可能占用更多带宽。">
-              <div class="set-slider">
-                <Slider
-                  value={concurrency()}
-                  onChange={(value) => { setConcurrency(value); markDirty(); }}
-                  min={1}
-                  max={64}
-                  step={1}
-                  format={(value) => `${value} 个连接`}
-                  marks={[1, 16, 32, 64]}
-                />
-              </div>
-            </Row>
-            <Row label="镜像源" description="选择版本清单、资源索引与库文件的上游来源；自动模式优先官方并回退镜像。">
-              <Select
-                class="set-select"
-                value={mirrorMode()}
-                onChange={(value) => { setMirrorMode(value as SettingsPayload["mirrorMode"]); markDirty(); }}
-                ariaLabel="镜像源"
-                options={[
-                  { value: "auto", label: "自动（官方优先，镜像回退）", icon: <AppIcon name="swap_horiz" size={15} /> },
-                  { value: "official", label: "官方源", icon: <AppIcon name="public" size={15} /> },
-                  { value: "bmclapi", label: "BMCLAPI 镜像（国内加速）", icon: <AppIcon name="cloud_download" size={15} /> },
-                  { value: "custom", label: "自定义上游", icon: <AppIcon name="link" size={15} /> },
-                ]}
+          <Show when={active() === "general"}>
+            <Section id="sec-general" icon="settings" title="常规" hint="新建实例与默认资源分配">
+              <MemoryStatusCard
+                snapshot={systemMemory.data}
+                auto={memoryAuto()}
+                recommendedMb={systemMemory.data?.recommendedMb}
+                reason={systemMemory.data?.reason}
               />
-            </Row>
-            <Show when={mirrorMode() === "custom"}>
-              <Row label="自定义上游地址" description="填写 HTTPS 镜像根地址，路径布局与 BMCLAPI 相同；失败时回退官方源。" wide>
-                <TextInput
-                  fullWidth
-                  value={customMirrorBase()}
-                  onInput={(event) => { setCustomMirrorBase(event.currentTarget.value); markDirty(); }}
-                  placeholder="https://mirror.example.com"
-                  aria-label="自定义上游地址"
+              <Row label="自动分配内存" description="开启后启动时按本机可用内存、游戏版本、加载器和模组数量计算堆大小，接近 PCL / Prism 的自动做法。">
+                <Switch
+                  checked={memoryAuto()}
+                  onChange={(value) => { setMemoryAuto(value); markDirty(); }}
+                  label={memoryAuto() ? "已开启" : "手动指定"}
                 />
               </Row>
-            </Show>
-          </Section>
+              <Row label="默认最大内存" description={memoryAuto() ? "自动模式下该值只作为关闭自动分配后的回退值。" : "新建实例时的默认内存分配，可在实例设置中覆盖。滑杆上限按本机内存计算，不再固定为 8 GB。"}>
+                <div class="set-slider">
+                  <Slider
+                    value={memory()}
+                    onChange={(value) => { setMemory(value); markDirty(); }}
+                    min={512}
+                    max={memoryMax()}
+                    step={256}
+                    disabled={memoryAuto()}
+                    format={formatMemoryMb}
+                    marks={sliderMarks(memoryMax())}
+                  />
+                </div>
+              </Row>
+            </Section>
+          </Show>
 
-          <Section id="sec-advanced" icon="code" title="高级" hint="附加到所有实例的启动参数">
-            <Row label="全局 JVM 参数" description="每行一条，追加到所有实例的启动命令；不覆盖实例级参数。" wide>
-              <TextArea
-                rows={4}
-                fullWidth
-                value={jvmArgsText()}
-                onInput={(event) => { setJvmArgsText(event.currentTarget.value); markDirty(); }}
-                placeholder="-XX:+UseG1GC"
-                class="set-jvm"
-              />
-            </Row>
-          </Section>
+          <Show when={active() === "appearance"}><AppearanceSection /></Show>
+          <Show when={active() === "workspace"}><WorkspaceSection /></Show>
 
-          <Section id="sec-logs" icon="article" title="客户端日志" hint="后端运行日志的实时视图">
-            <SystemLogPanel />
-          </Section>
+          <Show when={active() === "java"}>
+            <Section id="sec-java" icon="coffee" title="Java 运行时" hint="查看版本、下载 Temurin、设为默认或手动添加路径">
+              <JavaRuntimePanel />
+            </Section>
+          </Show>
+
+          <Show when={active() === "about"}><AboutSection /></Show>
+
+          <Show when={active() === "downloads"}>
+            <Section id="sec-downloads" icon="download" title="下载" hint="并发连接与资源镜像">
+              <Row label="并发下载数" description="同时进行的文件下载数量；过高可能占用更多带宽。">
+                <div class="set-slider">
+                  <Slider
+                    value={concurrency()}
+                    onChange={(value) => { setConcurrency(value); markDirty(); }}
+                    min={1}
+                    max={64}
+                    step={1}
+                    format={(value) => `${value} 个连接`}
+                    marks={[1, 16, 32, 64]}
+                  />
+                </div>
+              </Row>
+              <Row label="镜像源" description="选择版本清单、资源索引与库文件的上游来源；自动模式优先官方并回退镜像。">
+                <Select
+                  class="set-select"
+                  value={mirrorMode()}
+                  onChange={(value) => { setMirrorMode(value as SettingsPayload["mirrorMode"]); markDirty(); }}
+                  ariaLabel="镜像源"
+                  options={[
+                    { value: "auto", label: "自动（官方优先，镜像回退）", icon: <AppIcon name="swap_horiz" size={15} /> },
+                    { value: "official", label: "官方源", icon: <AppIcon name="public" size={15} /> },
+                    { value: "bmclapi", label: "BMCLAPI 镜像（国内加速）", icon: <AppIcon name="cloud_download" size={15} /> },
+                    { value: "custom", label: "自定义上游", icon: <AppIcon name="link" size={15} /> },
+                  ]}
+                />
+              </Row>
+              <Show when={mirrorMode() === "custom"}>
+                <Row label="自定义上游地址" description="填写 HTTPS 镜像根地址，路径布局与 BMCLAPI 相同；失败时回退官方源。" wide>
+                  <TextInput
+                    fullWidth
+                    value={customMirrorBase()}
+                    onInput={(event) => { setCustomMirrorBase(event.currentTarget.value); markDirty(); }}
+                    placeholder="https://mirror.example.com"
+                    aria-label="自定义上游地址"
+                  />
+                </Row>
+              </Show>
+            </Section>
+          </Show>
+
+          <Show when={active() === "advanced"}>
+            <Section id="sec-advanced" icon="code" title="高级" hint="附加到所有实例的启动参数">
+              <Row label="微软 Client ID" description="留空使用启动器默认应用。填写自己的 Azure 应用 ID 后，微软正版登录会改用该应用。" wide>
+                <TextInput
+                  fullWidth
+                  value={microsoftClientId()}
+                  onInput={(event) => { setMicrosoftClientId(event.currentTarget.value); markDirty(); }}
+                  placeholder="例如 00000000-0000-0000-0000-000000000000"
+                  aria-label="微软 Client ID"
+                />
+              </Row>
+              <Row label="全局 JVM 参数" description="每行一条，追加到所有实例的启动命令；不覆盖实例级参数。" wide>
+                <TextArea
+                  rows={4}
+                  fullWidth
+                  value={jvmArgsText()}
+                  onInput={(event) => { setJvmArgsText(event.currentTarget.value); markDirty(); }}
+                  placeholder="-XX:+UseG1GC"
+                  class="set-jvm"
+                />
+              </Row>
+            </Section>
+          </Show>
+
+          <Show when={active() === "logs" && pageActive()}>
+            <Section id="sec-logs" icon="article" title="客户端日志" hint="后端运行日志的实时视图">
+              <SystemLogPanel />
+            </Section>
+          </Show>
         </div>
       </div>
 
@@ -292,6 +314,7 @@ function Row(props: { label: string; description?: string; wide?: boolean; child
 function AboutSection() {
   const [result, setResult] = createSignal<Awaited<ReturnType<typeof appApi.updateCheck>> | null>(null);
   const [checking, setChecking] = createSignal(false);
+  const [installing, setInstalling] = createSignal(false);
 
   const run = (force: boolean): void => {
     setChecking(true);
@@ -300,6 +323,22 @@ function AboutSection() {
       .then((r) => { setResult(r); if (r.latestVersion === null) toast.error("检查更新失败：未配置更新源或网络不可用"); })
       .catch(() => toast.error("检查更新失败"))
       .finally(() => setChecking(false));
+  };
+
+  const install = async (): Promise<void> => {
+    const current = result();
+    if (!current?.downloadUrl || !window.launcher?.downloadUpdate || !window.launcher.installUpdate) {
+      if (current?.releaseUrl) void window.launcher?.openExternal(current.releaseUrl);
+      return;
+    }
+    setInstalling(true);
+    try {
+      const file = await window.launcher.downloadUpdate(current.downloadUrl, current.assetName);
+      await window.launcher.installUpdate(file);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "下载更新失败");
+      setInstalling(false);
+    }
   };
 
   return (
@@ -317,13 +356,13 @@ function AboutSection() {
             label={result()!.updateAvailable ? `发现新版本 v${latest()}` : `已是最新版本（上游 v${latest()}）`}
             description={
               result()!.updateAvailable
-                ? `发布于 ${result()!.publishedAt?.slice(0, 10) ?? "未知日期"}。点击前往发布页下载。`
-                : "当前已是上游最新发布版本."
+                ? `发布于 ${result()!.publishedAt?.slice(0, 10) ?? "未知日期"}。可以下载安装程序完成更新。`
+                : "当前已是上游最新发布版本。"
             }
           >
-            <Show when={result()!.updateAvailable && result()!.releaseUrl}>
-              <Button size="sm" variant="primary" onClick={() => void window.launcher?.openExternal(result()!.releaseUrl!)}>
-                前往发布页
+            <Show when={result()!.updateAvailable && (result()!.downloadUrl || result()!.releaseUrl)}>
+              <Button size="sm" variant="primary" loading={installing()} onClick={() => void install()}>
+                {window.launcher?.downloadUpdate ? "下载并安装" : "前往发布页"}
               </Button>
             </Show>
           </Row>
@@ -517,172 +556,3 @@ function WorkspaceSection() {
   );
 }
 
-function JavaSection() {
-  const java = useJavaRuntimes();
-  const scan = useJavaScan();
-  const addJava = useJavaAdd();
-  const removeJava = useJavaRemove();
-  const runtimes = () => java.data ?? [];
-  const [manualPath, setManualPath] = createSignal("");
-  const [addStatus, setAddStatus] = createSignal<"idle" | "validating" | "success" | "error">("idle");
-  const [addError, setAddError] = createSignal("");
-
-  const handleAdd = async (): Promise<void> => {
-    const path = manualPath().trim();
-    if (!path) return;
-    setAddStatus("validating");
-    setAddError("");
-    try {
-      await addJava.mutateAsync(path);
-      setAddStatus("success");
-      setManualPath("");
-      toast.success("Java 路径已添加");
-      setTimeout(() => setAddStatus("idle"), 2000);
-    } catch (err) {
-      setAddStatus("error");
-      setAddError(err instanceof Error ? err.message : "验证失败，路径无效");
-    }
-  };
-
-  const handleRemove = async (path: string): Promise<void> => {
-    try {
-      await removeJava.mutateAsync(path);
-      toast.success("已移除");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "移除失败");
-    }
-  };
-
-  const handleScan = (deep: boolean): void => {
-    scan.mutate(deep, {
-      onSuccess: (result) => {
-        const stats = result.stats;
-        if (!stats) {
-          toast.success(`扫描完成，发现 ${result.runtimes.length} 个 Java 运行时`);
-          return;
-        }
-        const parts = [
-          `耗时 ${(stats.durationMs / 1000).toFixed(1)} 秒`,
-          `候选 ${stats.candidates}`,
-          `实测 ${stats.probed}`,
-          stats.cached > 0 ? `缓存命中 ${stats.cached}` : null,
-          stats.dirsScanned !== undefined ? `浏览目录 ${stats.dirsScanned}` : null,
-          stats.deepScanTimedOut ? "已触及时间上限，结果可能不完整" : null,
-        ].filter((part): part is string => part !== null);
-        toast.success(`${deep ? "深度扫描" : "扫描"}完成，发现 ${result.runtimes.length} 个 Java 运行时（${parts.join(" · ")}）`);
-      },
-      onError: () => toast.error(deep ? "深度扫描失败" : "扫描失败"),
-    });
-  };
-
-  const scanSummary = createMemo(() => {
-    const stats = scan.data?.stats;
-    if (!stats) return "";
-    return [
-      `上次扫描：${stats.deep ? "深度" : "快速"}`,
-      `耗时 ${(stats.durationMs / 1000).toFixed(1)}s`,
-      `候选 ${stats.candidates}`,
-      `实测 ${stats.probed}`,
-      `缓存 ${stats.cached}`,
-      stats.dirsScanned !== undefined ? `目录 ${stats.dirsScanned}` : null,
-      stats.deepScanTimedOut ? "触及时间上限" : null,
-    ].filter(Boolean).join(" · ");
-  });
-
-  return (
-    <Section id="sec-java" icon="coffee" title="Java 运行时" hint="启动时按 Minecraft 版本要求自动匹配">
-      <div class="java-toolbar">
-        <p>已列出 {runtimes().length} 个运行时（含不可用的手动路径）</p>
-        <div class="java-toolbar__actions">
-          <Tip label="深度扫描全部磁盘：遍历所有挂载盘查找 Java（较慢，受时间预算限制）">
-            <Button size="sm" variant="ghost" icon={<AppIcon name="hard_drive" size={15} />} loading={scan.isPending && scan.variables === true} disabled={scan.isPending} onClick={() => handleScan(true)}>
-              深度扫描
-            </Button>
-          </Tip>
-          <Tip label="重新扫描系统中的 Java">
-            <Button size="sm" variant="soft" icon={<AppIcon name="refresh" size={15} />} loading={scan.isPending && scan.variables !== true} disabled={scan.isPending} onClick={() => handleScan(false)}>
-              扫描
-            </Button>
-          </Tip>
-        </div>
-      </div>
-
-      <Show when={scanSummary()}>
-        <p class="java-scan-summary">{scanSummary()}</p>
-      </Show>
-
-      <div class="java-add">
-        <TextInput
-          class="java-add__input"
-          fullWidth
-          value={manualPath()}
-          onInput={(event) => {
-            setManualPath(event.currentTarget.value);
-            if (addStatus() !== "idle") setAddStatus("idle");
-          }}
-          onKeyDown={(event) => { if (event.key === "Enter") void handleAdd(); }}
-          placeholder="输入 Java 可执行文件路径，如 C:\Program Files\Eclipse Adoptium\jdk-21\bin\java.exe"
-          aria-label="Java 可执行文件路径"
-          error={addStatus() === "error" ? addError() : undefined}
-          hint={addStatus() === "success" ? "验证通过，已添加" : undefined}
-          disabled={addJava.isPending}
-        />
-        <Button
-          variant="primary"
-          loading={addStatus() === "validating"}
-          disabled={!manualPath().trim() || addJava.isPending}
-          onClick={() => void handleAdd()}
-        >
-          添加
-        </Button>
-      </div>
-
-      <Show when={java.isLoading}>
-        <div class="java-list" aria-busy="true">
-          <For each={[0, 1]}>
-            {() => <div class="java-row"><Skeleton width={58} height={19} radius={999} /><Skeleton width="45%" height={13} /></div>}
-          </For>
-        </div>
-      </Show>
-
-      <Show when={!java.isLoading && runtimes().length === 0}>
-        <EmptyState
-          compact
-          icon={<AppIcon name="coffee" size={24} />}
-          title="未检测到 Java"
-          description="安装 Java（如 Adoptium Temurin）后重新扫描，或在上方手动添加路径。"
-        />
-      </Show>
-
-      <Show when={runtimes().length > 0}>
-        <ul class="java-list">
-          <For each={runtimes()}>
-            {(runtime) => (
-              <li class="java-row" data-unavailable={runtime.available === false || undefined}>
-                <Badge size="sm" tone={runtime.available === false ? "danger" : "accent"}>
-                  Java {runtime.majorVersion}
-                  {runtime.available === false ? " · 不可用" : ""}
-                </Badge>
-                <span class="java-row__arch">{runtime.architecture}</span>
-                <Badge size="sm" tone="outline">
-                  {runtime.source === "system" ? "系统" : runtime.source === "managed" ? "托管" : "手动"}
-                </Badge>
-                <Tip label={runtime.path}>
-                  <span class="java-row__path">{runtime.path}</span>
-                </Tip>
-                <span class="java-row__vendor">{runtime.vendor ?? runtime.versionString ?? ""}</span>
-                <Show when={runtime.source === "explicit"}>
-                  <Tip label="移除此路径">
-                    <IconButton label={`移除 ${runtime.path}`} size="sm" tone="danger" disabled={removeJava.isPending} onClick={() => void handleRemove(runtime.path)}>
-                      <AppIcon name="delete" size={15} />
-                    </IconButton>
-                  </Tip>
-                </Show>
-              </li>
-            )}
-          </For>
-        </ul>
-      </Show>
-    </Section>
-  );
-}

@@ -75,6 +75,11 @@ export class LogBuffer {
     this.entries = [];
   }
 
+  /** Id of the newest record ever pushed; restarts at 0 with the process. */
+  get lastId(): number {
+    return this.nextId - 1;
+  }
+
   get size(): number {
     return this.entries.length;
   }

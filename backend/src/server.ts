@@ -2,6 +2,7 @@ import { loadConfig, ensureDirectories } from "./config/env.js";
 import { AppContainer } from "./container.js";
 import { buildApp } from "./app.js";
 import { loadOrCreateApiToken } from "./services/api-token.js";
+import { ensureSchema } from "./infrastructure/database/ensure-schema.js";
 
 async function main(): Promise<void> {
   const config = loadConfig();
@@ -9,6 +10,7 @@ async function main(): Promise<void> {
 
   const container = new AppContainer(config);
   await container.db.connect();
+  await ensureSchema(container.db.client, config.rootDir, container.logger);
 
   // Ensure the local API token exists before serving requests. Only the token
   // file location/source is logged — never the token value itself.

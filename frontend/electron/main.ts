@@ -2,6 +2,8 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, session, shell } from "
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { packagedApiBase, packagedApiPort, packagedTokenFile, startPackagedBackend, stopPackagedBackend } from "./backend-host";
+import { checkDesktopUpdate, downloadDesktopUpdate, installDesktopUpdate } from "./app-update";
 
 const DEV_URL = app.isPackaged ? undefined : "http://127.0.0.1:5173";
 
@@ -14,7 +16,9 @@ const DEV_URL = app.isPackaged ? undefined : "http://127.0.0.1:5173";
  * for the opaque file:// initiator passes (no credentials are used).
  */
 const BRIDGE_ORIGIN = "http://127.0.0.1:5173";
-const LOCAL_API_PORT = "8787";
+function localApiPort(): string {
+  return app.isPackaged ? String(packagedApiPort()) : "8787";
+}
 const API_TOKEN_HEADER = "x-launcher-token";
 const API_TOKEN_FILENAME = ".api-token";
 const LOCAL_API_URL_FILTER = {
@@ -61,6 +65,7 @@ function resolveBackendRoot(): string {
 }
 
 function resolveTokenFile(): string {
+  if (app.isPackaged) return packagedTokenFile();
   const backendRoot = resolveBackendRoot();
   const override = process.env.LAUNCHER_API_TOKEN_FILE?.trim();
   if (override) {
@@ -125,7 +130,7 @@ function isLocalApiUrl(rawUrl: string): boolean {
     const parsed = new URL(rawUrl);
     if (parsed.protocol !== "http:" && parsed.protocol !== "ws:") return false;
     if (parsed.hostname !== "127.0.0.1" && parsed.hostname !== "localhost") return false;
-    return parsed.port === LOCAL_API_PORT;
+    return parsed.port === localApiPort();
   } catch {
     return false;
   }
@@ -205,6 +210,9 @@ function installLocalApiBridge(): void {
   apiSession.webRequest.onErrorOccurred(LOCAL_API_URL_FILTER, release);
 
   ipcMain.handle("launcher:apiToken", () => getApiToken());
+  ipcMain.on("launcher:apiBase", (event) => {
+    event.returnValue = app.isPackaged ? packagedApiBase() : "";
+  });
 }
 
 function createWindow(): void {
@@ -301,6 +309,18 @@ ipcMain.handle("dialog:pickImage", async (e) => {
   if (result.canceled || result.filePaths.length === 0) return null;
   return result.filePaths[0]!;
 });
+ipcMain.handle("dialog:pickJava", async (e) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  const result = await dialog.showOpenDialog(win!, {
+    title: "选择 Java 可执行文件",
+    properties: ["openFile"],
+    filters: process.platform === "win32"
+      ? [{ name: "Java", extensions: ["exe"] }]
+      : [{ name: "Java", extensions: ["*"] }],
+  });
+  if (result.canceled || result.filePaths.length === 0) return null;
+  return result.filePaths[0]!;
+});
 ipcMain.handle("dialog:pickFolder", async (e) => {
   const win = BrowserWindow.fromWebContents(e.sender);
   const result = await dialog.showOpenDialog(win!, {
@@ -318,12 +338,46 @@ ipcMain.handle("clipboard:writeText", (_e, text: string) => {
   clipboard.writeText(text);
 });
 
-app.whenReady().then(() => {
-  installLocalApiBridge();
-  createWindow();
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+ipcMain.handle("update:check", () => checkDesktopUpdate());
+ipcMain.handle("update:download", async (event, url: string, assetName: string | null) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  return downloadDesktopUpdate(url, assetName, (progress) => {
+    win?.webContents.send("update:progress", progress);
   });
+});
+ipcMain.handle("update:install", (_e, filePath: string) => installDesktopUpdate(filePath));
+
+app.setName("flu");
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    const win = BrowserWindow.getAllWindows()[0];
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  });
+
+  app.whenReady().then(async () => {
+    installLocalApiBridge();
+    try {
+      await startPackagedBackend();
+    } catch (err) {
+      dialog.showErrorBox("flu 启动失败", err instanceof Error ? err.message : String(err));
+      app.quit();
+      return;
+    }
+    createWindow();
+    app.on("activate", () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+}
+
+app.on("before-quit", () => {
+  stopPackagedBackend();
 });
 
 app.on("window-all-closed", () => {

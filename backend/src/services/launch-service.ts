@@ -25,6 +25,7 @@ import { currentRuntime } from "../utils/runtime-env.js";
 import { AppError, LaunchError } from "../errors/index.js";
 import { applyJvmArgumentRules } from "../core/java/jvm-argument-rules.js";
 import { checkJavaCompatibility, requiredMajorForVersion } from "../core/java/java-compatibility-engine.js";
+import { recommendMemoryFromSystem } from "../core/memory/memory-recommendation.js";
 import { buildLaunchProfile, LaunchProfile } from "../core/launch/launch-profile.js";
 import { redactLaunchArgs } from "../core/process/log-redaction.js";
 
@@ -89,6 +90,36 @@ export function applyQuickPlayArgs(
     }
     gameArgsList.push("--quickPlayMultiplayer", quickServer);
   }
+}
+
+/**
+ * User JVM args for one launch: the global settings first, then the instance's
+ * own. The JVM keeps the last occurrence, so instance values win. Memory flags
+ * and disallowed arguments are rejected from either source.
+ */
+export function collectUserJvmArgs(globalArgs: string[], instanceArgs: string[]): string[] {
+  const args = [...globalArgs, ...instanceArgs];
+  // Memory is configured through the dedicated memoryMaxMb/memoryMinMb fields
+  // (rendered into -Xmx/-Xms). A user-supplied -Xmx/-Xms/-Xss would silently
+  // override or duplicate them — the JVM takes the last occurrence, making the
+  // effective value unpredictable, so reject it instead (#5).
+  const MEMORY_JVM_RE = /^-X(?:mx|ms|ss)[0-9.]+[kmgt]?$/i;
+  const memoryConflict = args.find((a) => MEMORY_JVM_RE.test(a));
+  if (memoryConflict) {
+    throw new LaunchError(
+      `JVM 参数「${memoryConflict}」与「最大内存」设置冲突：请在“最大内存”滑块中设置内存，不要在额外 JVM 参数中重复填写`,
+    );
+  }
+  // User-supplied JVM args must pass the allow-list (no agent loading, no
+  // classpath/JAR override).
+  for (const userArg of args) {
+    try {
+      assertSafeLaunchJvmArg(userArg);
+    } catch (err) {
+      throw new LaunchError(err instanceof Error ? err.message : "disallowed JVM argument");
+    }
+  }
+  return args;
 }
 
 /** Marker resource Forge/NeoForge's patched client jar must contain. */
@@ -159,6 +190,8 @@ export class LaunchService {
     private readonly processes: MinecraftProcessManager,
     private readonly logger: Logger,
     private readonly loaders: LoaderRegistry,
+    private readonly javaProvisioner?: import("../core/java/java-provisioner.js").JavaProvisioner,
+    private readonly settings?: import("./settings-service.js").SettingsService,
   ) {
     this.gameArgs = new GameArgumentResolver(logger);
     this.jvmArgs = new JvmArgumentResolver(logger);
@@ -169,6 +202,51 @@ export class LaunchService {
 
   private newPreflight(): ReturnType<PreflightChecker["newReport"]> {
     return this.preflightChecker.newReport();
+  }
+
+  /**
+   * When settings.memoryAuto is on, ignore the stored instance heap and pick a
+   * PCL2/Prism-style value from version, loader, mod count and free RAM.
+   */
+  private async resolveLaunchMemory(instance: {
+    id: string;
+    minecraftVersion: string;
+    loader: string;
+    memoryMinMb: number | null;
+    memoryMaxMb: number;
+    customGameDir: string | null;
+  }): Promise<{
+    minMb: number | null;
+    maxMb: number;
+    auto: boolean;
+    reason: string | null;
+  }> {
+    const settings = this.settings ? await this.settings.getAll() : {};
+    if (settings.memoryAuto !== true) {
+      // The UI only edits the maximum; a stored minimum above it would make the
+      // JVM refuse to start (-Xms > -Xmx).
+      const minMb = instance.memoryMinMb === null ? null : Math.min(instance.memoryMinMb, instance.memoryMaxMb);
+      return { minMb, maxMb: instance.memoryMaxMb, auto: false, reason: null };
+    }
+    let modCount = 0;
+    try {
+      const modsDir = path.join(this.instances.gameDirectoryOf(instance), "mods");
+      const files = await fs.promises.readdir(modsDir);
+      modCount = files.filter((name) => /\.jar$/i.test(name)).length;
+    } catch {
+      modCount = 0;
+    }
+    const recommendation = recommendMemoryFromSystem({
+      minecraftVersion: instance.minecraftVersion,
+      loader: instance.loader,
+      modCount,
+    });
+    return {
+      minMb: recommendation.minMb,
+      maxMb: recommendation.recommendedMb,
+      auto: true,
+      reason: recommendation.reason,
+    };
   }
 
   async launch(opts: LaunchOptions): Promise<LaunchResult> {
@@ -230,10 +308,31 @@ export class LaunchService {
     // ---- Resolve Java
     const requiredMajor =
       resolved.javaVersion?.majorVersion ?? this.java.fallbackMajor(resolved.id);
-    const runtime = await this.java.resolveForLaunch({
-      explicitPath: instance.javaPath,
-      requiredMajor,
-    });
+    let runtime;
+    const preferredPath = instance.javaPath
+      || (this.settings ? (await this.settings.getAll()).preferredJavaPath ?? null : null);
+    try {
+      runtime = await this.java.resolveForLaunch({
+        explicitPath: preferredPath,
+        requiredMajor,
+      });
+    } catch (err) {
+      if (instance.javaPath || !this.javaProvisioner) throw err;
+      if (preferredPath) {
+        this.logger.info({ preferredPath, requiredMajor }, "preferred Java unavailable; falling back to auto match");
+        try {
+          runtime = await this.java.resolveForLaunch({ requiredMajor });
+        } catch {
+          this.logger.info({ requiredMajor, minecraft: instance.minecraftVersion }, "no compatible Java; downloading a managed runtime");
+          await this.javaProvisioner.ensureForMinecraft(instance.minecraftVersion);
+          runtime = await this.java.resolveForLaunch({ requiredMajor });
+        }
+      } else {
+        this.logger.info({ requiredMajor, minecraft: instance.minecraftVersion }, "no compatible Java; downloading a managed runtime");
+        await this.javaProvisioner.ensureForMinecraft(instance.minecraftVersion);
+        runtime = await this.java.resolveForLaunch({ requiredMajor });
+      }
+    }
     preflight.add(
       `Java ${runtime.majorVersion}`,
       true,
@@ -249,9 +348,18 @@ export class LaunchService {
     );
 
     // memory sanity
+    const heap = await this.resolveLaunchMemory(instance);
     const totalMemMb = Math.floor(os.totalmem() / 1024 / 1024);
-    if (instance.memoryMaxMb > totalMemMb) {
-      preflight.add("Memory", false, `requested ${instance.memoryMaxMb}MB > system ${totalMemMb}MB`);
+    if (heap.maxMb > totalMemMb) {
+      preflight.add("Memory", false, `requested ${heap.maxMb}MB > system ${totalMemMb}MB`);
+    } else {
+      preflight.add(
+        "Memory",
+        true,
+        heap.auto
+          ? `auto ${heap.maxMb}MB${heap.reason ? ` · ${heap.reason}` : ""}`
+          : `${heap.maxMb}MB`,
+      );
     }
 
     // disk sanity: the volume hosting the instance's game dir needs headroom
@@ -329,7 +437,7 @@ export class LaunchService {
       playerName: mcToken.name,
       playerUuid: mcToken.uuid,
       accessToken: mcToken.token,
-      userType: account.type === "offline" ? "legacy" : "mojang",
+      userType: account.type === "offline" ? "legacy" : account.type === "microsoft" ? "msa" : "mojang",
       versionId: resolved.id,
       versionType: resolved.type,
       instanceName: instance.name,
@@ -348,28 +456,10 @@ export class LaunchService {
     }
 
     // ---- JVM args
-    const extraJvmArgs = parseArray(instance.jvmArgs);
-    // Memory is configured through the dedicated memoryMaxMb/memoryMinMb fields
-    // (rendered into -Xmx/-Xms). A user-supplied -Xmx/-Xms/-Xss would silently
-    // override or duplicate them — the JVM takes the last occurrence, making the
-    // effective value unpredictable, so reject it instead (#5).
-    const MEMORY_JVM_RE = /^-X(?:mx|ms|ss)[0-9.]+[kmgt]?$/i;
-    const memoryConflict = extraJvmArgs.find((a) => MEMORY_JVM_RE.test(a));
-    if (memoryConflict) {
-      throw new LaunchError(
-        `JVM 参数「${memoryConflict}」与「最大内存」设置冲突：请在“最大内存”滑块中设置内存，不要在额外 JVM 参数中重复填写`,
-      );
-    }
-    // User-supplied JVM args must pass the allow-list (no agent loading, no
-    // classpath/JAR override). Trusted launcher args (e.g. memory, the
-    // authlib-injector -javaagent) are appended after validation.
-    for (const userArg of extraJvmArgs) {
-      try {
-        assertSafeLaunchJvmArg(userArg);
-      } catch (err) {
-        throw new LaunchError(err instanceof Error ? err.message : "disallowed JVM argument");
-      }
-    }
+    // Trusted launcher args (e.g. memory, the authlib-injector -javaagent) are
+    // appended after the user args have been validated.
+    const globalJvmArgs = this.settings ? (await this.settings.getAll()).extraJvmArgs ?? [] : [];
+    const extraJvmArgs = collectUserJvmArgs(globalJvmArgs, parseArray(instance.jvmArgs));
     if (account.type === "yggdrasil") {
       // authlib-injector rewires the game's auth endpoints to the external
       // Yggdrasil server so the player name shows in the main menu and the
@@ -378,8 +468,8 @@ export class LaunchService {
       extraJvmArgs.unshift(`-javaagent:${authlibJar}=${this.config.env.YGG_BASE_URL}`);
     }
     let jvm = this.jvmArgs.build(resolved.arguments.jvm, vars, env, {
-      ...(instance.memoryMinMb !== null ? { minMemoryMb: instance.memoryMinMb } : {}),
-      maxMemoryMb: instance.memoryMaxMb,
+      ...(heap.minMb !== null ? { minMemoryMb: heap.minMb } : {}),
+      maxMemoryMb: heap.maxMb,
       extraJvmArgs,
     });
 
@@ -457,8 +547,8 @@ export class LaunchService {
       minecraftVersion: resolved.id,
       loaderType: instance.loader,
       loaderVersion: instance.loaderVersion,
-      memoryMinMb: instance.memoryMinMb,
-      memoryMaxMb: instance.memoryMaxMb,
+      memoryMinMb: heap.minMb,
+      memoryMaxMb: heap.maxMb,
       classpathEntryCount: cp.entries.length,
     });
 

@@ -8,7 +8,7 @@ export interface LoaderVersion {
  * Implementations must be idempotent and offline-tolerant where possible.
  */
 export interface ModLoaderAdapter {
-  readonly id: "fabric" | "forge" | "neoforge" | "quilt";
+  readonly id: "fabric" | "forge" | "neoforge" | "quilt" | "liteloader";
   readonly displayName: string;
 
   getVersions(minecraftVersion: string): Promise<LoaderVersion[]>;

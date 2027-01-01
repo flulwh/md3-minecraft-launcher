@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { motionTokens } from "../src/motion/config";
+import { scaleTokens } from "../src/motion/scale";
 import { aetherColors } from "../src/design-system/tokens/colors";
 
 describe("Aether foundation", () => {
@@ -13,6 +14,8 @@ describe("Aether foundation", () => {
       expect(spring.stiffness).toBeGreaterThan(0);
       expect(spring.damping).toBeGreaterThan(0);
     }
+    expect(scaleTokens.hover).toBeGreaterThan(1);
+    expect(scaleTokens.press).toBeLessThan(1);
   });
 });
 

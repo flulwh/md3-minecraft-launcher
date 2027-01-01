@@ -279,7 +279,7 @@ export function ProgressBar(props: {
       aria-valuenow={props.indeterminate ? undefined : clamped()}
       data-indeterminate={props.indeterminate ? "" : undefined}
     >
-      <span class="fk-progress__fill" style={{ "--progress": `${clamped()}%` }} />
+      <span class="fk-progress__fill" style={{ transform: props.indeterminate ? undefined : `scaleX(${clamped() / 100})` }} />
     </div>
   );
 }

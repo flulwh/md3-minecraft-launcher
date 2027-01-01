@@ -37,6 +37,19 @@ describe("ContentManager.applyMarketUpdates", () => {
     expect(install).toHaveBeenCalledWith("inst-1", "modrinth", "proj-1", "v3");
   });
 
+  it("updates only the requested projects", async () => {
+    const { manager } = harness();
+    const install = vi.spyOn(manager, "installMarket").mockResolvedValue({
+      type: "mod", kind: "mod", fileName: "a.jar", replaced: null,
+    } as never);
+    const skipped = await manager.applyMarketUpdates("inst-1", ["other-project"]);
+    expect(skipped.updated).toEqual([]);
+    expect(install).not.toHaveBeenCalled();
+    const result = await manager.applyMarketUpdates("inst-1", ["proj-1"]);
+    expect(result.updated).toEqual(["proj-1"]);
+    expect(install).toHaveBeenCalledWith("inst-1", "modrinth", "proj-1", "v3");
+  });
+
   it("collects per-project failures and continues with the remaining updates", async () => {
     const { manager } = harness();
     vi.spyOn(manager, "installMarket").mockRejectedValueOnce(new Error("network down"));

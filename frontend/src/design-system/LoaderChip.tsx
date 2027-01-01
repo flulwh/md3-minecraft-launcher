@@ -7,6 +7,7 @@ const LOADER_STYLE: Record<string, { icon: string; tone: BadgeTone; title: strin
   forge: { icon: "local_fire_department", tone: "warning", title: "Forge" },
   neoforge: { icon: "whatshot", tone: "warning", title: "NeoForge" },
   quilt: { icon: "grid_view", tone: "accent", title: "Quilt" },
+  liteloader: { icon: "layers", tone: "neutral", title: "LiteLoader" },
 };
 
 /** Quiet loader badge with a mark, shared by cards and detail headers. */

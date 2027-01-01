@@ -1,4 +1,4 @@
-export type LoaderId = "vanilla" | "fabric" | "forge" | "neoforge" | "quilt";
+export type LoaderId = "vanilla" | "fabric" | "forge" | "neoforge" | "quilt" | "liteloader";
 
 /** Result of GET /api/v1/app/update-check. */
 export interface UpdateCheckResult {
@@ -8,6 +8,9 @@ export interface UpdateCheckResult {
   releaseUrl: string | null;
   releaseNotes: string | null;
   publishedAt: string | null;
+  downloadUrl: string | null;
+  assetName: string | null;
+  assetSize: number | null;
   checkedAt: string;
 }
 
@@ -23,6 +26,17 @@ export interface MemoryRecommendation {
   minMb: number;
   maxMb: number;
   totalMemMb: number;
+  reason: string;
+}
+
+/** Result of GET /api/v1/system/memory. */
+export interface SystemMemorySnapshot {
+  totalMemMb: number;
+  freeMemMb: number;
+  usedMemMb: number;
+  heapCapMb: number;
+  sliderMaxMb: number;
+  recommendedMb: number;
   reason: string;
 }
 
@@ -104,15 +118,17 @@ export interface InstanceCreateInput {
   minecraftVersion: string;
   loader?: LoaderId;
   loaderVersion?: string;
-  javaPath?: string;
+  /** null clears the value (automatic Java selection). */
+  javaPath?: string | null;
   memoryMinMb?: number;
   memoryMaxMb?: number;
   jvmArgs?: string[];
   gameArgs?: Record<string, string>;
-  width?: number;
-  height?: number;
+  width?: number | null;
+  height?: number | null;
   fullscreen?: boolean;
-  serverIp?: string;
+  serverIp?: string | null;
+  autoBackup?: boolean;
   tags?: string[];
   favorite?: boolean;
   iconPath?: string | null;
@@ -161,7 +177,7 @@ export interface ExportResult {
 
 export interface ImportResult {
   instance: InstanceDto;
-  format: "md3" | "mrpack" | "curseforge";
+  format: "md3" | "mrpack" | "curseforge" | "technic" | "ftb";
   fileCount: number;
   pendingInstall: boolean;
 }
@@ -278,6 +294,7 @@ export interface JavaScanStats {
 export interface JavaRecommendation {
   versionId: string;
   requiredMajorVersion: number;
+  recommendedMajorVersion?: number;
   declaredByMetadata: boolean;
   compatible: JavaRuntime[];
 }
@@ -350,6 +367,15 @@ export interface LaunchResult {
   command: LaunchCommand;
   preflight: PreflightResult;
   pid?: number;
+  compatibility?: {
+    minecraftVersion: string;
+    requiredJava: number;
+    selectedJava: number;
+    compatible: boolean;
+    minJava: number;
+    recommendedJava: number;
+  };
+  removedJvmArgs?: Array<{ argument: string; minJava: number; reason: string }>;
 }
 
 export interface LiveSession {
@@ -392,10 +418,17 @@ export interface CrashDiagnosis {
   evidence: string[];
 }
 
-/** WebSocket payload for `minecraft.crash`. */
+/** WebSocket payload for `minecraft.exit`. */
+export interface MinecraftExitData {
+  exitCode: number | null;
+  signal?: string | null;
+  sessionId: string;
+}
+
+/** WebSocket payload for `minecraft.crash`; a failed spawn carries no exit code. */
 export interface MinecraftCrashData {
   reason: string;
-  exitCode: number | null;
+  exitCode?: number | null;
   sessionId: string;
   diagnosis?: CrashDiagnosis;
   crashReportPath?: string;
@@ -413,7 +446,8 @@ export interface CrashIncidentResponse {
 export interface HistorySession {
   id: string;
   instanceId: string;
-  accountId: string;
+  /** null once the account has been removed. */
+  accountId: string | null;
   pid: number | null;
   status: string;
   startedAt: string;
@@ -425,10 +459,29 @@ export interface HistorySession {
 export interface SettingsPayload {
   downloadConcurrency?: number;
   defaultMemoryMaxMb?: number;
+  memoryAuto?: boolean;
   preferredJavaPath?: string | null;
   extraJvmArgs?: string[];
   mirrorMode?: "auto" | "official" | "bmclapi" | "custom";
   customMirrorBase?: string | null;
+  microsoftClientId?: string | null;
+}
+
+export interface InstanceReadiness {
+  instanceId: string;
+  minecraftVersion: string;
+  requiredJava: number;
+  ready: boolean;
+  items: Array<{ id: string; ok: boolean; label: string; action: string }>;
+}
+
+export interface MicrosoftDeviceStart {
+  deviceCode: string;
+  userCode: string;
+  verificationUri: string;
+  expiresIn: number;
+  interval: number;
+  message: string;
 }
 
 export interface ManifestVersion {
@@ -501,10 +554,22 @@ export interface ProvisioningFailedData {
   error: string;
 }
 
+/** WebSocket payload for `content.changed`; worlds and data packs have no content folder. */
+export interface ContentChangedData {
+  kind: ContentKind | "datapack" | "world";
+}
+
+/** WebSocket payload for `download.state`. */
+export interface DownloadStateData {
+  taskId: string;
+  status: "paused" | "cancelled";
+}
+
 export const Events = {
   DOWNLOAD_PROGRESS: "download.progress",
   DOWNLOAD_COMPLETED: "download.completed",
   DOWNLOAD_FAILED: "download.failed",
+  DOWNLOAD_STATE: "download.state",
   REPAIR_PROGRESS: "repair.progress",
   MINECRAFT_STARTING: "minecraft.starting",
   MINECRAFT_STARTED: "minecraft.started",
@@ -597,7 +662,7 @@ export interface InstallationTask {
   name: string;
   path: string;
   size: number;
-  sha1: string | null;
+  sha1?: string | null;
   cached: boolean;
   priority: number;
 }
@@ -605,7 +670,7 @@ export interface InstallationTask {
 export interface InstallationPlan {
   instanceId: string;
   minecraft: string;
-  loader?: string | null;
+  loader?: { type: string; version: string };
   versionId: string;
   files: number;
   pendingFiles: number;
@@ -661,11 +726,11 @@ export interface MarketWorld {
 
 export interface ModpackInstallResult {
   instance: { id: string; name: string };
-  format: "md3" | "mrpack" | "curseforge";
+  format: "md3" | "mrpack" | "curseforge" | "technic" | "ftb";
   fileCount: number;
   pendingInstall: boolean;
   installStarted: boolean;
-  provider: MarketProviderId;
+  provider: MarketProviderId | "technic" | "ftb";
   projectId: string;
   versionId: string;
 }

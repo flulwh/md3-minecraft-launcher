@@ -1,14 +1,17 @@
 import { For, Show, createSignal } from "solid-js";
 import type { ContentKind } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
+import { ContentUpdatePanel } from "./ContentUpdatePanel";
 import {
   useContent,
   useContentDir,
+  useMarketUpdates,
   useMarketWorlds,
   useRemoveContent,
   useToggleContent,
   useUploadContent,
 } from "../hooks/queries";
+import { updateForFile, updatesForKind } from "../lib/contentUpdates";
 import { fmtBytes, fmtDateTime } from "../lib/format";
 import { startLaunch } from "../lib/actions";
 import { screenshotsApi, type ScreenshotEntry } from "../api/launcherApi";
@@ -46,6 +49,7 @@ export function ContentListPanel(props: ContentListPanelProps) {
   const toggle = useToggleContent(() => props.instanceId, () => props.kind);
   const remove = useRemoveContent(() => props.instanceId, () => props.kind);
   const upload = useUploadContent(() => props.instanceId, () => props.kind);
+  const updates = useMarketUpdates(() => props.instanceId);
   let fileInputRef: HTMLInputElement | undefined;
   const [pendingDelete, setPendingDelete] = createSignal<string | null>(null);
   const [dragOver, setDragOver] = createSignal(false);
@@ -80,6 +84,7 @@ export function ContentListPanel(props: ContentListPanelProps) {
       }}
       aria-label={props.title}
     >
+      <ContentUpdatePanel instanceId={props.instanceId} kind={props.kind} />
       <Show when={dragOver()}>
         <div class="content-panel__drop" aria-hidden="true">
           <AppIcon name="upload_file" size={26} />
@@ -165,6 +170,7 @@ export function ContentListPanel(props: ContentListPanelProps) {
           <For each={entries()}>
             {(entry) => {
               const displayName = () => entry.fileName.replace(/\.jar$|\.zip$|\.disabled$/gi, "");
+              const update = () => updateForFile(updatesForKind(updates.data ?? [], props.kind), entry.fileName);
               return (
                 <li class="content-row" data-enabled={entry.enabled || undefined}>
                   <span class="content-row__icon">
@@ -175,6 +181,7 @@ export function ContentListPanel(props: ContentListPanelProps) {
                     <span class="content-row__meta">
                       {entry.size > 0 ? fmtBytes(entry.size) : "文件夹"}
                       {entry.enabled ? "" : " · 已停用"}
+                      {update() ? ` · 可更新到 ${update()!.latestVersionName}` : ""}
                     </span>
                   </div>
                   <Switch
@@ -478,6 +485,9 @@ export function ScreenshotsPanel(props: { instanceId: string; gameDir: string })
   const [error, setError] = createSignal(false);
   const [pendingDelete, setPendingDelete] = createSignal<ScreenshotEntry | null>(null);
   const [deleting, setDeleting] = createSignal(false);
+  const [renameTarget, setRenameTarget] = createSignal<ScreenshotEntry | null>(null);
+  const [renameText, setRenameText] = createSignal("");
+  const [renaming, setRenaming] = createSignal(false);
   const load = (): void => {
     screenshotsApi
       .list(props.instanceId)
@@ -499,6 +509,24 @@ export function ScreenshotsPanel(props: { instanceId: string; gameDir: string })
       toast.error(err instanceof Error ? err.message : "删除截图失败");
     } finally {
       setDeleting(false);
+    }
+  };
+  const confirmRename = async (): Promise<void> => {
+    const shot = renameTarget();
+    const next = renameText().trim();
+    if (!shot) return;
+    if (!next) return toast.error("请输入新的截图名称");
+    setRenaming(true);
+    try {
+      const renamed = await screenshotsApi.rename(props.instanceId, shot.name, next);
+      setRenameTarget(null);
+      setRenameText("");
+      toast.success(`已重命名为 ${renamed.name}`);
+      load();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "重命名截图失败");
+    } finally {
+      setRenaming(false);
     }
   };
 
@@ -566,14 +594,22 @@ export function ScreenshotsPanel(props: { instanceId: string; gameDir: string })
                     loading="lazy"
                   />
                 </a>
-                <IconButton
-                  class="shot-grid__delete"
-                  size="sm"
-                  label={`删除截图 ${shot.name}`}
-                  onClick={() => setPendingDelete(shot)}
-                >
-                  <AppIcon name="delete" size={14} />
-                </IconButton>
+                <div class="shot-grid__actions">
+                  <IconButton
+                    size="sm"
+                    label={`重命名截图 ${shot.name}`}
+                    onClick={() => { setRenameTarget(shot); setRenameText(shot.name.replace(/\.png$/i, "")); }}
+                  >
+                    <AppIcon name="edit" size={14} />
+                  </IconButton>
+                  <IconButton
+                    size="sm"
+                    label={`删除截图 ${shot.name}`}
+                    onClick={() => setPendingDelete(shot)}
+                  >
+                    <AppIcon name="delete" size={14} />
+                  </IconButton>
+                </div>
               </div>
             )}
           </For>
@@ -589,6 +625,27 @@ export function ScreenshotsPanel(props: { instanceId: string; gameDir: string })
         message={pendingDelete() ? `将删除 ${pendingDelete()!.name}，此操作无法撤销。` : ""}
         onConfirm={() => void removeShot()}
       />
+      <Dialog
+        open={renameTarget() !== null}
+        onClose={() => setRenameTarget(null)}
+        title="重命名截图"
+        description={`修改「${renameTarget()?.name ?? ""}」的文件名。`}
+        actions={
+          <>
+            <Button variant="ghost" onClick={() => setRenameTarget(null)}>取消</Button>
+            <Button variant="primary" loading={renaming()} disabled={renaming()} onClick={() => void confirmRename()}>保存</Button>
+          </>
+        }
+      >
+        <TextInput
+          fullWidth
+          value={renameText()}
+          onInput={(event) => setRenameText(event.currentTarget.value)}
+          onKeyDown={(event) => { if (event.key === "Enter") void confirmRename(); }}
+          aria-label="新的截图名称"
+          placeholder="例如 日落"
+        />
+      </Dialog>
     </section>
   );
 }

@@ -5,16 +5,6 @@ import { MotionProvider } from "./motion";
 import { FluExperience } from "./interaction/FluExperience";
 import { ApiError } from "./api/http";
 import { AppShell } from "./layout/AppShell";
-import { AccountsPage } from "./pages/AccountsPage";
-import { DownloadsPage } from "./pages/DownloadsPage";
-import { HomePage } from "./pages/HomePage";
-import { InstanceDetailPage } from "./pages/InstanceDetailPage";
-import { InstancesPage } from "./pages/InstancesPage";
-import { MarketDetailPage } from "./pages/MarketDetailPage";
-import { MarketplacePage } from "./pages/MarketplacePage";
-import { MarketSearchPage } from "./pages/MarketSearchPage";
-import { SettingsPage } from "./pages/SettingsPage";
-import { StudioPage } from "./pages/StudioPage";
 import { wsClient } from "./ws/wsClient";
 import { Events, type ProvisioningFailedData } from "./api/types";
 import { toast } from "./stores/toastStore";
@@ -30,7 +20,8 @@ const queryClient = new QueryClient({
         }
         return failureCount < 2;
       },
-      refetchOnWindowFocus: true,
+      staleTime: 5 * 60_000,
+      refetchOnWindowFocus: false,
     },
   },
 });
@@ -89,16 +80,18 @@ export function App(): JSX.Element {
         <ProvisioningFailureListener />
         <FluExperience />
         <HashRouter root={AppShellRoute}>
-          <Route path="/" component={HomePage} />
-          <Route path="/instances" component={InstancesPage} />
-          <Route path="/instances/:id" component={InstanceDetailPage} />
-          <Route path="/marketplace" component={MarketplacePage} />
-          <Route path="/marketplace/search" component={MarketSearchPage} />
-          <Route path="/marketplace/item/:id" component={MarketDetailPage} />
-          <Route path="/downloads" component={DownloadsPage} />
-          <Route path="/accounts" component={AccountsPage} />
-          <Route path="/studio" component={StudioPage} />
-          <Route path="/settings" component={SettingsPage} />
+          {/* Pages are mounted by AppShell keep-alive, not by route teardown. */}
+          <Route path="/" component={() => null} />
+          <Route path="/instances" component={() => null} />
+          <Route path="/instances/:id" component={() => null} />
+          <Route path="/marketplace" component={() => null} />
+          <Route path="/marketplace/search" component={() => null} />
+          <Route path="/marketplace/item/:id" component={() => null} />
+          <Route path="/downloads" component={() => null} />
+          <Route path="/accounts" component={() => null} />
+          <Route path="/studio" component={() => null} />
+          <Route path="/settings" component={() => null} />
+          <Route path="/help" component={() => null} />
           <Route path="*" component={() => <Navigate href="/" />} />
         </HashRouter>
       </MotionProvider>

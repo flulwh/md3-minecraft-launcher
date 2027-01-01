@@ -4,6 +4,7 @@ import {
 } from "solid-js";
 import { Portal } from "solid-js/web";
 import { AppIcon } from "../design-system/AppIcon";
+import { createOverlayPresence } from "../fluid/dialogIsland";
 import { cx } from "./core";
 
 export interface FieldShellProps {
@@ -165,6 +166,7 @@ export interface SelectProps<T = string> {
  */
 export function Select<T = string>(props: SelectProps<T>): JSX.Element {
   const [open, setOpen] = createSignal(false);
+  const presence = createOverlayPresence(open);
   const [active, setActive] = createSignal(0);
   let trigger: HTMLButtonElement | undefined;
   let panel: HTMLDivElement | undefined;
@@ -272,9 +274,11 @@ export function Select<T = string>(props: SelectProps<T>): JSX.Element {
         <AppIcon name="expand_more" size={15} class="fk-select__chevron" />
       </button>
       <Portal>
-        <Show when={open() && rect()}>
+        <Show when={presence.visible() && rect()}>
           <div
-            ref={panel}
+            ref={el => { panel = el; presence.ref(el); }}
+            inert={!open()}
+            aria-hidden={!open() || undefined}
             id={`${id}-listbox`}
             class="fk-select__panel"
             role="listbox"
@@ -400,7 +404,7 @@ export function Slider(props: {
 }): JSX.Element {
   const min = () => props.min ?? 0;
   const max = () => props.max ?? 100;
-  const pct = () => ((props.value - min()) / Math.max(1, max() - min())) * 100;
+  const fraction = () => Math.max(0, Math.min(1, (props.value - min()) / (max() - min() || 1)));
   const label = () => (props.format ?? String)(props.value);
   return (
     <div class={cx("fk-slider", props.class, props.disabled && "is-disabled")}>
@@ -412,8 +416,10 @@ export function Slider(props: {
       </Show>
       <div class="fk-slider__track-wrap">
         <span class="fk-slider__track" aria-hidden="true">
-          <span class="fk-slider__fill" style={{ width: `${pct()}%` }} />
-          <span class="fk-slider__thumb" style={{ left: `${pct()}%` }} />
+          <span class="fk-slider__fill" style={{ transform: `scaleX(${fraction()})` }} />
+          <span class="fk-slider__position" style={{ transform: `translate3d(${fraction() * 100}%,0,0)` }}>
+            <span class="fk-slider__thumb" />
+          </span>
         </span>
         <input
           type="range"
@@ -430,7 +436,7 @@ export function Slider(props: {
       </div>
       <Show when={props.marks && props.marks.length > 0}>
         <div class="fk-slider__marks" aria-hidden="true">
-          <For each={props.marks}>{(mark) => <span>{String(mark)}</span>}</For>
+          <For each={props.marks}>{(mark) => <span>{mark >= 1024 && mark % 1024 === 0 ? `${mark / 1024}G` : String(mark)}</span>}</For>
         </div>
       </Show>
       <Show when={props.hint}><span class="field__hint">{props.hint}</span></Show>

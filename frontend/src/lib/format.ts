@@ -69,6 +69,7 @@ export const LOADER_LABELS: Record<string, string> = {
   forge: "Forge",
   neoforge: "NeoForge",
   quilt: "Quilt",
+  liteloader: "LiteLoader",
 };
 
 export function loaderLabel(loader: string): string {

@@ -1,5 +1,5 @@
 export const APP_NAME = "flu";
-export const APP_VERSION = "0.1.0";
+export const APP_VERSION = "1.0.0";
 
 export const SPACING = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 } as const;
 
@@ -25,4 +25,4 @@ export const SIDEBAR_WIDTH_RAIL = 72;
 export const TITLEBAR_HEIGHT = 40;
 export const STATUSBAR_HEIGHT = 28;
 
-export const MEMORY_PRESETS_MB = [1024, 2048, 4096, 8192] as const;
+export const MEMORY_PRESETS_MB = [1024, 2048, 4096, 8192, 10240, 12288, 16384] as const;

@@ -8,7 +8,7 @@ export interface HttpResult<T = unknown> {
   body: T;
 }
 
-const USER_AGENT = "NodeLauncher/0.1.0 (+https://github.com/node-launcher)";
+const DEFAULT_USER_AGENT = "flu-launcher/1.0.0";
 const MAX_REDIRECTS = 5;
 const SENSITIVE_REDIRECT_HEADERS = new Set([
   "authorization",
@@ -110,10 +110,12 @@ async function readLimitedBody(
 export class HttpClient {
   private readonly timeoutMs: number;
   private readonly maxJsonBytes: number;
+  private readonly userAgent: string;
 
   constructor(private readonly config: AppConfig, options?: { maxJsonBytes?: number }) {
     this.timeoutMs = config.env.HTTP_TIMEOUT_MS;
     this.maxJsonBytes = options?.maxJsonBytes ?? MAX_JSON_BYTES;
+    this.userAgent = `flu-launcher/${config.env.LAUNCHER_VERSION || DEFAULT_USER_AGENT.split("/")[1]}`;
   }
 
   /** GET with manual redirect following (undici v7 removed maxRedirections). */
@@ -164,7 +166,7 @@ export class HttpClient {
       let retryDelayMs: number | null = null;
       try {
         const res = await this.getWithRedirects(url, {
-          "user-agent": USER_AGENT,
+          "user-agent": this.userAgent,
           accept: "application/json",
           ...opts?.headers,
         });
@@ -212,7 +214,7 @@ export class HttpClient {
     opts?: { rangeStart?: number; signal?: AbortSignal; headers?: Record<string, string> },
   ): Promise<{ status: number; acceptsRanges: boolean; stream: Readable; contentLength: number | null; contentRange: string | null }> {
     const headers: Record<string, string> = {
-      "user-agent": USER_AGENT,
+      "user-agent": this.userAgent,
       ...opts?.headers,
     };
     if (opts?.rangeStart !== undefined && opts.rangeStart > 0) {

@@ -1,0 +1,57 @@
+{
+  "name": "flu-setup",
+  "private": true,
+  "version": "1.0.0",
+  "description": "flu Windows installer",
+  "author": "flu",
+  "main": "dist-electron/main.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "pack": "electron-builder --win portable --x64"
+  },
+  "dependencies": {
+    "solid-js": "1.9.21"
+  },
+  "devDependencies": {
+    "electron": "44.0.0",
+    "electron-builder": "26.0.12",
+    "typescript": "^5.7.3",
+    "vite": "^8.2.2",
+    "vite-plugin-electron": "^1.1.1",
+    "vite-plugin-solid": "2.11.17"
+  },
+  "build": {
+    "appId": "app.flu.setup",
+    "productName": "flu Setup",
+    "electronDist": "../frontend/node_modules/electron/dist",
+    "directories": {
+      "output": "../release"
+    },
+    "electronDist": "../frontend/node_modules/electron/dist",
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "payload",
+        "to": "payload"
+      }
+    ],
+    "afterPack": "scripts/after-pack.cjs",
+    "asar": true,
+    "compression": "maximum",
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "artifactName": "flu-${version}-setup.exe",
+      "icon": "build/icon.png"
+    },
+    "portable": {
+      "artifactName": "flu-${version}-setup.exe"
+    }
+  }
+}

@@ -1,6 +1,16 @@
 import type { ApiErrorEnvelope } from "./types";
 
+function desktopApiBase(): string | null {
+  try {
+    const base = typeof window !== "undefined" ? window.launcher?.apiBase?.() : undefined;
+    return typeof base === "string" && base.trim().length > 0 ? base.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 export const API_BASE: string =
+  desktopApiBase() ??
   (import.meta.env.VITE_API_BASE_URL as string | undefined) ??
   (import.meta.env.DEV ? "" : "http://127.0.0.1:8787");
 
@@ -82,7 +92,10 @@ async function send<T>(path: string, init?: RequestInit): Promise<Attempt<T>> {
     | null;
 
   if (!res.ok || body === null || body.success === false) {
-    if (res.status === 401) return { kind: "unauthorized" };
+    // Only the token guard answers UNAUTHORIZED. Other 401s (AUTH_FAILED, ...) are
+    // real results: retrying would repeat the login and hide the message.
+    const code = body !== null && body.success === false ? body.error.code : "UNAUTHORIZED";
+    if (res.status === 401 && code === "UNAUTHORIZED") return { kind: "unauthorized" };
     if (body !== null && body.success === false) {
       throw new ApiError(body.error.code, body.error.message, body.error.details, res.status);
     }
@@ -123,6 +136,11 @@ export const http = {
       headers: token !== null ? { [API_TOKEN_HEADER]: token } : {},
     });
     if (!res.ok) {
+      // Failures still use the JSON envelope even though success is plain text.
+      const body = (await res.json().catch(() => null)) as ApiErrorEnvelope | null;
+      if (body?.success === false) {
+        throw new ApiError(body.error.code, body.error.message, body.error.details, res.status);
+      }
       throw new ApiError("REQUEST_ERROR", `请求失败 (${res.status})`, undefined, res.status);
     }
     return res.text();

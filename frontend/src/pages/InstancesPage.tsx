@@ -1,17 +1,19 @@
 import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
-import { A, useNavigate, useSearchParams } from "@solidjs/router";
+import { A, useNavigate } from "@solidjs/router";
+import { usePageSearchParams } from "../layout/KeepAlivePages";
 import { useQueryClient } from "@tanstack/solid-query";
 import type { InstanceDto, InstancePatchInput } from "../api/types";
 import { instancesApi } from "../api/instancesApi";
 import { CreateInstanceDialog } from "../components/CreateInstanceDialog";
 import { ImportInstanceDialog } from "../components/ImportInstanceDialog";
+import { InstanceActions } from "../components/InstanceActions";
 import { InstanceCard } from "../components/InstanceCard";
 import { InstanceCover } from "../components/InstanceCover";
 import { AppIcon } from "../design-system/AppIcon";
-import { LoaderChip } from "../design-system/LoaderChip";
 import { useHistorySessions, useInstances, useUpdateInstance } from "../hooks/queries";
+import { startLaunch, stopSession } from "../lib/actions";
 import { launchStore } from "../stores/launchStore";
-import { loaderLabel } from "../lib/format";
+import { fmtRelative, loaderLabel } from "../lib/format";
 import { copyText } from "../lib/toolkit";
 import { workspaceStore } from "../stores/workspaceStore";
 import { toast } from "../stores/toastStore";
@@ -34,6 +36,7 @@ import {
 
 type SortKey = "recent" | "name" | "version" | "created";
 type ViewKey = "grid" | "list";
+type ScopeKey = "all" | "favorite" | "running";
 
 export function InstancesPage() {
   const instances = useInstances();
@@ -43,10 +46,11 @@ export function InstancesPage() {
   const [view, setView] = createSignal<ViewKey>("grid");
   const [sort, setSort] = createSignal<SortKey>("recent");
   const [loaderFilter, setLoaderFilter] = createSignal<string>("all");
+  const [scopeFilter, setScopeFilter] = createSignal<ScopeKey>("all");
   const [tagFilter, setTagFilter] = createSignal<string>("");
   const [createOpen, setCreateOpen] = createSignal(false);
   const [importOpen, setImportOpen] = createSignal(false);
-  const [searchParams, setSearchParams] = useSearchParams<{ collection?: string; new?: string; import?: string }>();
+  const [searchParams, setSearchParams] = usePageSearchParams<{ collection?: string; new?: string; import?: string }>();
   const collections = workspaceStore((state) => state.collections);
   const [selectMode, setSelectMode] = createSignal(false);
   const [selectedIds, setSelectedIds] = createSignal<string[]>([]);
@@ -78,6 +82,8 @@ export function InstancesPage() {
     }
   });
 
+  const runningPhases = launchStore((s) => s.byInstance);
+
   const lastPlayedByInstance = createMemo(() => {
     const map = new Map<string, string>();
     for (const s of history.data?.sessions ?? []) {
@@ -96,7 +102,7 @@ export function InstancesPage() {
     const present = new Set((instances.data ?? []).map((i) => i.loader));
     return [
       { value: "all", label: "全部" },
-      ...["vanilla", "fabric", "forge", "neoforge", "quilt"]
+      ...["vanilla", "fabric", "forge", "neoforge", "quilt", "liteloader"]
         .filter((loader) => present.has(loader))
         .map((loader) => ({ value: loader, label: loaderLabel(loader) })),
     ];
@@ -116,6 +122,12 @@ export function InstancesPage() {
     }
     const loader = loaderFilter();
     if (loader !== "all") list = list.filter((i) => i.loader === loader);
+    const scope = scopeFilter();
+    if (scope === "favorite") list = list.filter((i) => i.favorite);
+    if (scope === "running") {
+      const phases = runningPhases();
+      list = list.filter((i) => ["running", "launching", "stopping"].includes(phases[i.id]?.phase ?? "idle"));
+    }
     const tag = tagFilter();
     if (tag !== "") list = list.filter((i) => i.tags.includes(tag));
     const activeCollection = collections().find((collection) => collection.id === collectionId());
@@ -144,12 +156,12 @@ export function InstancesPage() {
   });
 
   const total = () => instances.data?.length ?? 0;
-  const runningPhases = launchStore((s) => s.byInstance);
   const runningCount = () => Object.values(runningPhases()).filter((s) => ["running", "launching", "stopping"].includes(s.phase)).length;
-  const isFiltering = () => query().trim() !== "" || loaderFilter() !== "all" || tagFilter() !== "" || Boolean(collectionId());
+  const isFiltering = () => query().trim() !== "" || loaderFilter() !== "all" || scopeFilter() !== "all" || tagFilter() !== "" || Boolean(collectionId());
   const resetFilters = (): void => {
     setQuery("");
     setLoaderFilter("all");
+    setScopeFilter("all");
     setTagFilter("");
     if (collectionId()) setSearchParams({}, { replace: true });
   };
@@ -256,6 +268,11 @@ export function InstancesPage() {
         />
         <div class="page-toolbar__loaders">
           <Segmented options={loaderOptions()} value={loaderFilter()} onChange={setLoaderFilter} ariaLabel="按加载器筛选" size="sm" />
+        </div>
+        <div class="page-toolbar__scope" role="group" aria-label="按状态筛选">
+          <ChipToggle active={scopeFilter() === "all"} onClick={() => setScopeFilter("all")}>全部状态</ChipToggle>
+          <ChipToggle active={scopeFilter() === "favorite"} onClick={() => setScopeFilter("favorite")}>收藏</ChipToggle>
+          <ChipToggle active={scopeFilter() === "running"} onClick={() => setScopeFilter("running")}>运行中</ChipToggle>
         </div>
         <div class="page-toolbar__spacer" />
         <Select
@@ -535,9 +552,27 @@ function InstanceRow(props: {
   selected?: boolean;
   onToggle?: () => void;
 }) {
+  const navigate = useNavigate();
   const updateInstance = useUpdateInstance(() => props.instance.id);
+  const phase = launchStore((s) => s.byInstance[props.instance.id]?.phase ?? "idle");
+  const runningLike = () => ["running", "launching"].includes(phase());
   return (
-    <div class="instance-row" data-selected={props.selected || undefined} data-selecting={props.selectMode || undefined}>
+    <div
+      class="instance-row"
+      data-selected={props.selected || undefined}
+      data-selecting={props.selectMode || undefined}
+      data-running={runningLike() || undefined}
+      onClick={(event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+        if (target.closest("button, a, input, textarea, select, [role='menu']")) return;
+        if (props.selectMode) {
+          props.onToggle?.();
+          return;
+        }
+        navigate(`/instances/${props.instance.id}`);
+      }}
+    >
       <A
         class="instance-row__link"
         href={`/instances/${props.instance.id}`}
@@ -555,10 +590,10 @@ function InstanceRow(props: {
           label={<span class="sr-only">选择 {props.instance.name}</span>}
         />
       </Show>
-      <InstanceCover name={props.instance.name} size="sm" />
+      <InstanceCover name={props.instance.name} iconPath={props.instance.iconPath} size="sm" />
       <div class="instance-row__identity">
         <span class="instance-row__name">{props.instance.name}</span>
-        <span class="instance-row__meta">Minecraft {props.instance.minecraftVersion}</span>
+        <span class="instance-row__meta">Minecraft {props.instance.minecraftVersion} · {loaderLabel(props.instance.loader)} · {fmtRelative(props.lastPlayedAt)}</span>
       </div>
       <div class="instance-row__tags">
         <For each={props.instance.tags.slice(0, 2)}>
@@ -568,7 +603,6 @@ function InstanceRow(props: {
           <span class="instance-row__tag">+{props.instance.tags.length - 2}</span>
         </Show>
       </div>
-      <LoaderChip loader={props.instance.loader} version={null} />
       <span class="instance-row__memory">{props.instance.memoryMaxMb} MB</span>
       <div class="instance-row__tools">
         <IconButton
@@ -582,7 +616,19 @@ function InstanceRow(props: {
         >
           <AppIcon name="star" size={16} filled={props.instance.favorite} />
         </IconButton>
-        <AppIcon name="chevron_right" size={16} />
+        <Show
+          when={runningLike() || phase() === "stopping"}
+          fallback={
+            <Button size="sm" variant="primary" onClick={(event) => { event.stopPropagation(); void startLaunch(props.instance.id); }}>
+              启动
+            </Button>
+          }
+        >
+          <Button size="sm" variant="danger" onClick={(event) => { event.stopPropagation(); void stopSession(props.instance.id); }}>
+            停止
+          </Button>
+        </Show>
+        <InstanceActions instance={props.instance} />
       </div>
     </div>
   );

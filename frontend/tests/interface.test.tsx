@@ -16,6 +16,9 @@ vi.mock("../src/hooks/queries", () => ({
   useAccounts: () => ({ data: [], isLoading: false, isError: false }),
   useDownloads: () => ({ data: { tasks: [] }, isError: false }),
   useHistorySessions: () => ({ data: { sessions: [] } }),
+  useJavaEnsure: () => ({ mutate: () => undefined, isPending: false }),
+  useInstanceReadiness: () => ({ data: undefined, refetch: () => undefined }),
+  useMarketUpdates: () => ({ data: [], isFetching: false, isPending: false, error: null, refetch: () => undefined }),
 }));
 vi.mock("../src/components/CreateInstanceDialog", () => ({ CreateInstanceDialog: () => null }));
 vi.mock("../src/components/AccountChip", () => ({ AccountChip: () => <span>测试账户</span> }));

@@ -7,7 +7,9 @@ import { assertPublicHttpsUrl } from "../../utils/public-url.js";
 export type PackSource =
   | { kind: "url"; url: string }
   | { kind: "modrinth"; id: string; versionId?: string }
-  | { kind: "curseforge"; id: string; versionId?: string };
+  | { kind: "curseforge"; id: string; versionId?: string }
+  | { kind: "technic"; slug: string }
+  | { kind: "ftb"; id: string; versionId?: string };
 
 const MAX_PACK_BYTES = 512 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
@@ -17,11 +19,17 @@ export function parsePackSource(input: string): PackSource {
   const raw = input.trim();
   if (!raw) throw new ValidationError("请输入整合包链接或项目 ID");
 
-  const prefixed = raw.match(/^(modrinth|curseforge|cf|mr):(.+)$/i);
+  const prefixed = raw.match(/^(modrinth|curseforge|cf|mr|technic|ftb):(.+)$/i);
   if (prefixed) {
     const provider = prefixed[1]!.toLowerCase();
     const id = prefixed[2]!.trim();
     if (!id) throw new ValidationError("项目 ID 不能为空");
+    if (provider === "technic") return { kind: "technic", slug: id };
+    if (provider === "ftb") {
+      const [packId, versionId] = id.split("/");
+      if (!packId || !/^\d+$/.test(packId)) throw new ValidationError("FTB 整合包 ID 无效");
+      return { kind: "ftb", id: packId, ...(versionId && /^\d+$/.test(versionId) ? { versionId } : {}) };
+    }
     return provider === "modrinth" || provider === "mr"
       ? { kind: "modrinth", id }
       : { kind: "curseforge", id };
@@ -49,6 +57,20 @@ export function parsePackSource(input: string): PackSource {
     }
     if (host === "cdn.modrinth.com" || host.endsWith(".modrinth.com")) {
       return { kind: "url", url: url.toString() };
+    }
+    if (host === "technicpack.net" || host === "www.technicpack.net") {
+      const packIndex = parts.indexOf("modpack");
+      const slug = packIndex >= 0 ? parts[packIndex + 1] : undefined;
+      if (slug) return { kind: "technic", slug: decodeURIComponent(slug).replace(/\.\d+$/, "") };
+    }
+    if (host === "feed-the-beast.com" || host === "www.feed-the-beast.com" || host === "modpacks.ch" || host.endsWith(".modpacks.ch")) {
+      const packIndex = parts.findIndex((part) => part === "modpacks" || part === "modpack");
+      const id = packIndex >= 0 ? parts[packIndex + 1] : undefined;
+      const versionId = packIndex >= 0 ? parts[packIndex + 2] : undefined;
+      const numeric = id?.match(/^(\d+)/)?.[1];
+      if (numeric) {
+        return { kind: "ftb", id: numeric, ...(versionId && /^\d+$/.test(versionId) ? { versionId } : {}) };
+      }
     }
     if (host === "curseforge.com" || host === "www.curseforge.com" || host === "legacy.curseforge.com") {
       const packIndex = parts.indexOf("modpacks");

@@ -232,9 +232,12 @@ export async function marketRoutes(app: FastifyInstance, c: AppContainer): Promi
     return ok(reply, await c.content.checkMarketUpdates(params.id));
   });
 
-  /** POST /api/v2/instances/:id/market-updates/apply — update every pending project. */
+  /** POST /api/v2/instances/:id/market-updates/apply — update pending projects, optionally a subset. */
   app.post("/api/v2/instances/:id/market-updates/apply", async (req, reply) => {
     const params = parseBody(z.object({ id: z.string().min(1) }), req.params);
-    return ok(reply, await c.content.applyMarketUpdates(params.id));
+    const body = parseBody(z.object({
+      projectIds: z.array(z.string().min(1).max(120)).max(200).optional(),
+    }), req.body ?? {});
+    return ok(reply, await c.content.applyMarketUpdates(params.id, body.projectIds));
   });
 }

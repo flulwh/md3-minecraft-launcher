@@ -90,7 +90,7 @@ export class VersionMetadataStore {
 
   /** Whether the version id was produced by a mod-loader adapter (contains a loader infix). */
   private isLoaderId(id: string): boolean {
-    return /-forge-|-neoforge-|^forge-|^neoforge-/.test(id);
+    return /-forge-|-neoforge-|^forge-|^neoforge-|LiteLoader/i.test(id);
   }
 
   private localVersionFile(id: string): string | null {

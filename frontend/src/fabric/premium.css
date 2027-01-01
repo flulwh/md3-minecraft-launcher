@@ -1,0 +1,554 @@
+/* ============================================================================
+   flu · premium desktop polish
+   MD3 surfaces, macOS 15 restraint, scale-based motion. No glass, glow, or blur.
+   Loaded last so shell, pages, and controls share one visual contract.
+   ========================================================================== */
+
+:root,
+[data-theme="light"] {
+  --md-primary: #2f6a34;
+  --md-on-primary: #ffffff;
+  --md-primary-container: #c8efc2;
+  --md-on-primary-container: #08210c;
+  --md-surface: #f7f4eb;
+  --md-surface-bright: #fffcf6;
+  --md-surface-container-lowest: #ffffff;
+  --md-surface-container-low: #f3efe4;
+  --md-surface-container: #ebe6d8;
+  --md-surface-container-high: #e3ddcd;
+  --md-surface-container-highest: #d9d3c2;
+  --md-on-surface: #161a14;
+  --md-on-surface-variant: #3f453b;
+  --md-outline-variant: #c8ccbf;
+  --flu-type-title: 24px;
+  --flu-type-body: 14px;
+  --flu-scale-enter: 0.96;
+  --flu-scale-page: 0.982;
+  --flu-scale-hover: 1.018;
+  --flu-scale-press: 0.972;
+  --flu-shadow-rest: 0 1px 0 rgb(22 26 20 / 0.04), 0 8px 20px rgb(22 26 20 / 0.04);
+  --flu-shadow-hover: 0 2px 4px rgb(22 26 20 / 0.06), 0 14px 28px rgb(22 26 20 / 0.08);
+  --fk-page-pad: clamp(24px, 3.2vw, 40px);
+  --flu-body: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
+  --flu-display: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
+}
+
+[data-theme="dark"] {
+  --md-primary: #b4e0a8;
+  --md-on-primary: #0c220f;
+  --md-primary-container: #2c5330;
+  --md-on-primary-container: #d4f3cc;
+  --md-surface: #10130f;
+  --md-surface-bright: #1c211b;
+  --md-surface-container-lowest: #0b0d0a;
+  --md-surface-container-low: #171b16;
+  --md-surface-container: #1c211b;
+  --md-surface-container-high: #262b24;
+  --md-surface-container-highest: #30362d;
+  --md-on-surface: #eef1e6;
+  --md-on-surface-variant: #c7cdbe;
+  --md-outline-variant: #454b40;
+  --flu-shadow-rest: 0 1px 0 rgb(0 0 0 / 0.28), 0 10px 22px rgb(0 0 0 / 0.22);
+  --flu-shadow-hover: 0 4px 10px rgb(0 0 0 / 0.32), 0 18px 36px rgb(0 0 0 / 0.28);
+  --flu-body: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
+  --flu-display: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
+}
+
+html, body, #root {
+  font-size: var(--flu-type-body);
+  font-family: var(--flu-body);
+  font-weight: 400;
+  line-height: 1.55;
+  letter-spacing: 0;
+  text-rendering: auto;
+  -webkit-font-smoothing: auto;
+  -moz-osx-font-smoothing: auto;
+  font-synthesis: none;
+}
+
+button, input, textarea, select, .fui {
+  font-family: var(--flu-body);
+  text-rendering: auto;
+  -webkit-font-smoothing: auto;
+  font-synthesis: none;
+}
+
+/* Shell ------------------------------------------------------------------ */
+.tb {
+  height: 52px;
+  background: var(--md-surface-bright);
+  border-bottom-color: color-mix(in srgb, var(--md-outline-variant) 80%, transparent);
+}
+.tb__wordmark {
+  font-size: 17px;
+  letter-spacing: -0.04em;
+}
+.tb__command {
+  height: 38px;
+  background: var(--md-surface-container-low);
+  border: 1px solid var(--md-outline-variant);
+}
+.fk-sidebar {
+  background: var(--md-surface-bright);
+}
+.fk-nav-item {
+  min-height: 46px;
+}
+.fk-nav-item[data-active] {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--md-primary) 18%, transparent);
+}
+.fk-sidebar__account {
+  background: var(--md-surface-container-low);
+  border: 1px solid var(--md-outline-variant);
+}
+.fk-statusbar {
+  height: 34px;
+  background: var(--md-surface-bright);
+}
+.fk-main,
+.fabric-main {
+  background: var(--md-surface) !important;
+}
+
+/* Type and page rhythm --------------------------------------------------- */
+.fk-page,
+.fabric-page,
+.page {
+  padding: 28px var(--fk-page-pad) 56px;
+}
+.fk-page-head,
+.fabric-page-header {
+  padding: 6px 0 20px;
+  margin-bottom: 24px;
+  border-bottom-color: color-mix(in srgb, var(--md-outline-variant) 88%, transparent);
+}
+.fk-page-title,
+.fabric-page-title {
+  font-size: var(--flu-type-title) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0 !important;
+}
+.fk-page-desc,
+.fabric-page-description {
+  max-width: 62ch;
+  font-size: 14px !important;
+}
+
+/* Home ------------------------------------------------------------------- */
+.home-hero {
+  min-height: 300px;
+  border-radius: 20px;
+  border-color: color-mix(in srgb, var(--md-outline-variant) 70%, var(--md-primary));
+  background: var(--md-surface-container-lowest);
+}
+.home-hero__title {
+  font-size: clamp(30px, 3.4vw, 40px) !important;
+  font-weight: 700 !important;
+  letter-spacing: 0 !important;
+}
+h1, h2, h3 {
+  font-weight: 700 !important;
+  letter-spacing: 0;
+}
+.home-deck,
+.home-library,
+.home-servers,
+.home-transfer,
+.home-quick,
+.home-recent {
+  border-radius: 18px;
+  background: var(--md-surface-container-lowest);
+}
+.home-quick__item {
+  min-height: 72px;
+  border-radius: 14px;
+}
+.launch-btn {
+  min-height: 40px;
+  padding-inline: 18px;
+  font-weight: 700;
+}
+
+/* Cards ------------------------------------------------------------------ */
+.instance-card,
+.market-card,
+.account-card,
+.help-card,
+.studio-card,
+.fk-card,
+.set-section,
+.detail-hero,
+.market-detail-hero {
+  border-radius: 18px;
+  background: var(--md-surface-container-lowest);
+  border: 1px solid var(--md-outline-variant);
+  box-shadow: var(--flu-shadow-rest);
+}
+.instance-card,
+.market-card,
+.account-card,
+.help-card {
+  padding: 18px 20px 16px;
+}
+.instance-card__name,
+.market-card__title,
+.market-card__title h3 {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.instance-grid {
+  gap: 18px;
+}
+.market-grid {
+  gap: 16px;
+}
+
+/* Market ----------------------------------------------------------------- */
+.page--market { max-width: 1280px; }
+.market-layout {
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 24px;
+}
+.market-rail {
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--md-surface-container-lowest);
+  border: 1px solid var(--md-outline-variant);
+}
+.market-rail__head { padding: 8px 10px 10px; }
+.market-rail__head span,
+.market-rail__head small,
+.market-rail__foot,
+.market-rail__text small,
+.market-rail__count {
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.market-rail__text strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.market-rail__item[data-active] .market-rail__text strong {
+  font-weight: 700;
+}
+.market-rail__item {
+  min-height: 52px;
+  padding: 8px 10px;
+  border-radius: 12px;
+}
+.market-rail__item[data-active] {
+  background: var(--md-primary-container);
+}
+.market-search {
+  min-height: 48px;
+  border-radius: 14px;
+  background: var(--md-surface-container-lowest);
+  border: 1px solid var(--md-outline-variant);
+}
+.market-filter-panel,
+.market-sourcebar,
+.market-overview-note,
+.market-import-banner {
+  border-radius: 14px;
+}
+.market-filter-panel {
+  gap: 6px;
+  margin: 16px 0 22px;
+  padding: 10px 16px 12px;
+}
+.market-filter-row {
+  min-height: 40px;
+  padding: 6px 0;
+}
+.market-import-banner {
+  gap: 14px;
+  margin: 0 0 20px;
+  padding: 14px 16px;
+}
+.market-import-banner__text strong { font-size: 13px; font-weight: 700; }
+.market-import-banner__text p,
+.market-overview-note,
+.market-favorites-bar {
+  font-size: 13px;
+  line-height: 1.55;
+}
+.market-filter-row__label,
+.market-filter-row__hint,
+.market-adapter__label,
+.market-adapter__hint {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.market-filter-row__label { width: 56px; }
+.market-card--loading {
+  min-height: 92px;
+}
+.market-versions__head h2 {
+  font-size: 16px;
+  letter-spacing: -0.015em;
+}
+.market-versions__head p {
+  font-size: 13px !important;
+}
+.version-list__spacer {
+  flex: 0 0 auto;
+}
+.version-row__title strong {
+  font-size: 14px !important;
+}
+
+/* Instances, downloads, studio, accounts, help, settings ----------------- */
+.page-toolbar {
+  min-height: 48px;
+  background: var(--md-surface-container-lowest);
+  border: 1px solid var(--md-outline-variant);
+}
+.instance-list {
+  background: var(--md-surface-container-lowest);
+}
+.instance-row {
+  min-height: 70px;
+}
+.dl-list .download-row,
+.download-row {
+  border-radius: 14px;
+}
+.settings-nav {
+  border-radius: 16px;
+  background: var(--md-surface-container-lowest);
+  border: 1px solid var(--md-outline-variant);
+}
+.settings-nav__item {
+  min-height: 44px;
+  border-radius: 12px;
+}
+.help-card h2 {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+/* Controls --------------------------------------------------------------- */
+.fk-btn {
+  min-height: 36px;
+  border-radius: 11px;
+  font-weight: 600;
+}
+.fk-btn--primary,
+.launch-btn {
+  box-shadow: 0 1px 0 rgb(255 255 255 / 0.18) inset;
+}
+.fk-icon-btn {
+  width: 36px;
+  height: 36px;
+}
+.fk-chip,
+.fk-segmented__option,
+.market-recent__chip {
+  min-height: 32px;
+  border-radius: 999px;
+}
+.fk-chip:hover,
+.fk-segmented__option:hover {
+  background: var(--md-surface-container);
+}
+.fk-slider__track {
+  height: 6px;
+  background: var(--md-surface-container-high);
+}
+.fk-slider__fill {
+  background: var(--md-primary);
+}
+.fk-slider__thumb {
+  width: 18px;
+  height: 18px;
+  background: var(--md-primary);
+  box-shadow: 0 1px 3px rgb(22 26 20 / 0.2);
+}
+.fk-empty,
+.fk-empty-state {
+  padding: 56px 24px;
+  border-radius: 18px;
+  background: var(--md-surface-container-lowest);
+  border: 1px dashed var(--md-outline-variant);
+}
+.fk-input,
+.fk-textarea,
+.home-servers input,
+.market-search input {
+  background: var(--md-surface-container-lowest);
+  color: var(--md-on-surface);
+  border-color: var(--md-outline-variant);
+}
+.fk-empty h3,
+.fk-empty-state h3 {
+  font-size: 16px;
+  letter-spacing: -0.015em;
+}
+.fk-empty p,
+.fk-empty-state p {
+  font-size: 14px;
+}
+
+/* Overlays --------------------------------------------------------------- */
+.fk-dialog,
+.fk-command {
+  border-radius: 20px;
+  background: var(--md-surface-bright);
+  border: 1px solid var(--md-outline-variant);
+  box-shadow: var(--md-shadow-dialog);
+}
+.fk-toast {
+  border-radius: 14px;
+  border: 1px solid var(--md-outline-variant);
+  background: var(--md-surface-bright);
+  box-shadow: var(--flu-shadow-hover);
+}
+
+/* Skeletons -------------------------------------------------------------- */
+.fk-skeleton,
+.market-card--loading .fk-skeleton,
+.page-pending .fk-skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--md-surface-container) 0%,
+    var(--md-surface-container-high) 50%,
+    var(--md-surface-container) 100%
+  );
+  background-size: 200% 100%;
+  animation: flu-skeleton-shift 1.15s var(--flu-ease-standard) infinite;
+}
+@keyframes flu-skeleton-shift {
+  from { background-position: 100% 0; opacity: 0.78; }
+  to { background-position: -100% 0; opacity: 1; }
+}
+
+/* Focus ------------------------------------------------------------------ */
+:where(a, button, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--md-primary);
+  outline-offset: 3px;
+}
+.market-search:focus-within,
+.tb__command:focus-visible {
+  outline: 2px solid var(--md-primary);
+  outline-offset: 2px;
+}
+
+/* Scale motion fallback (used when springs are off) ---------------------- */
+.instance-card,
+.market-card,
+.account-card,
+.help-card,
+.fk-btn,
+.fk-icon-btn,
+.fk-chip,
+.launch-btn,
+.home-quick__item {
+  transform-origin: 50% 50%;
+}
+html:not([data-flu-spring="on"]) .instance-card:hover,
+html:not([data-flu-spring="on"]) .market-card:hover,
+html:not([data-flu-spring="on"]) .account-card:hover,
+html:not([data-flu-spring="on"]) .help-card:hover {
+  transform: scale(var(--flu-scale-hover));
+}
+html:not([data-flu-spring="on"]) .instance-card[data-pressed],
+html:not([data-flu-spring="on"]) .market-card[data-pressed],
+html:not([data-flu-spring="on"]) .account-card[data-pressed],
+html:not([data-flu-spring="on"]) .fk-btn[data-pressed],
+html:not([data-flu-spring="on"]) .launch-btn[data-pressed] {
+  transform: scale(var(--flu-scale-press));
+}
+
+/* Nonlinear compositor entrances ---------------------------------------- */
+@keyframes flu-page-enter {
+  from { opacity: 1; transform: translate3d(0, 8px, 0) scale(var(--flu-scale-page)); }
+  to { opacity: 1; transform: none; }
+}
+[data-motion-page] {
+  animation: flu-page-enter 180ms var(--flu-ease-enter) both;
+}
+.market-grid > * {
+  animation: none;
+}
+
+html[data-motion="reduced"] *,
+html[data-motion="off"] * {
+  scroll-behavior: auto;
+}
+html[data-motion="reduced"] .fk-skeleton,
+html[data-motion="off"] .fk-skeleton,
+html[data-motion="reduced"] [data-motion-page],
+html[data-motion="off"] [data-motion-page] {
+  animation: none !important;
+}
+html[data-motion="reduced"] .instance-card:hover,
+html[data-motion="off"] .instance-card:hover,
+html[data-motion="reduced"] .market-card:hover,
+html[data-motion="off"] .market-card:hover {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fk-skeleton,
+  [data-motion-page] {
+    animation: none !important;
+  }
+}
+
+@media (max-width: 860px) {
+  .fk-page,
+  .fabric-page,
+  .page {
+    padding: 20px 16px 40px;
+  }
+}
+
+button,
+a,
+.fk-btn,
+.fk-nav-item,
+.market-card,
+.instance-card {
+  touch-action: manipulation;
+}
+
+/* Overlay links sit under card chrome; decorative children must not eat clicks. */
+.instance-card,
+.instance-row {
+  cursor: pointer;
+}
+.instance-card__link,
+.instance-row__link {
+  z-index: 1;
+}
+.instance-card__head,
+.instance-card__identity,
+.instance-card__name,
+.instance-card__sub,
+.instance-card .fk-cover,
+.instance-card__facts,
+.instance-card__foot,
+.instance-card__tags,
+.instance-row__identity,
+.instance-row__name,
+.instance-row__meta,
+.instance-row__tags,
+.instance-row__memory,
+.instance-row .fk-cover {
+  pointer-events: none;
+}
+.instance-card__tools,
+.instance-card__cta,
+.instance-card .fk-account-chip,
+.instance-card .fk-badge-button,
+.instance-row__tools {
+  position: relative;
+  z-index: 3;
+  pointer-events: auto;
+}

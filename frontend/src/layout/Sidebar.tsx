@@ -1,4 +1,6 @@
-import { createMemo, For, Show, type JSX } from "solid-js";
+import { createMemo, For, onCleanup, Show, type JSX } from "solid-js";
+import { animateSurface } from "../fluid/compositor";
+import { motionAllows } from "../fluid/prefs";
 import { A, useLocation } from "@solidjs/router";
 import { AppIcon } from "../design-system/AppIcon";
 import { Avatar, Badge, Tip } from "../fabrickit";
@@ -32,6 +34,27 @@ export function Sidebar(): JSX.Element {
   const location = useLocation();
   const expanded = uiStore((state) => state.sidebarExpanded);
   const toggle = uiStore((state) => state.toggleSidebar);
+  let sidebar!: HTMLElement;
+  let slide: Animation | undefined;
+  let resize: Animation | undefined;
+  const toggleRail = () => {
+    const main = sidebar.nextElementSibling;
+    if (!motionAllows() || !(main instanceof HTMLElement)) return toggle();
+    // Commit the new layout once, then visually bridge the old and new edges.
+    const before = sidebar.getBoundingClientRect().width;
+    slide?.cancel();
+    resize?.cancel();
+    toggle();
+    const after = sidebar.offsetWidth;
+    if (!after || after === before) return;
+    resize = animateSurface(sidebar,
+      { transformOrigin: "left center", transform: `scaleX(${before / after})` },
+      { transformOrigin: "left center", transform: "none" }, "glide", 315);
+    slide = animateSurface(main,
+      { transform: `translate3d(${before - after}px,0,0)` },
+      { transform: "none" }, "glide", 315);
+  };
+  onCleanup(() => { slide?.cancel(); resize?.cancel(); });
   const accounts = useAccounts();
   const instances = useInstances();
   const downloadOverrides = downloadStore((state) => state.overrides);
@@ -53,7 +76,7 @@ export function Sidebar(): JSX.Element {
   };
 
   return (
-    <aside class="fk-sidebar" data-expanded={expanded() ? "" : undefined} aria-label="主导航">
+    <aside ref={sidebar} class="fk-sidebar" data-expanded={expanded() ? "" : undefined} aria-label="主导航">
       <div class="fk-sidebar__section-label">
         <span>工作区</span>
         <span class="fk-sidebar__count">{readyCount()} 个实例</span>
@@ -68,6 +91,7 @@ export function Sidebar(): JSX.Element {
               <Tip label={item.label} side="right">
                 <A
                   href={item.to}
+                  aria-label={item.label}
                   class="fk-nav-item"
                   data-active={isActive() ? "" : undefined}
                   aria-current={isActive() ? "page" : undefined}
@@ -93,15 +117,22 @@ export function Sidebar(): JSX.Element {
       <div class="fk-sidebar__spacer" />
 
       <div class="fk-sidebar__tools">
+        <Tip label="帮助" side="right">
+          <A href="/help" aria-label="帮助" class="fk-nav-item fk-nav-item--compact" data-active={active(location.pathname, "/help") ? "" : undefined}>
+            <span class="fk-nav-item__mark" aria-hidden="true" />
+            <span class="fk-nav-item__icon" aria-hidden="true"><AppIcon name="help" size={18} /></span>
+            <span class="fk-nav-item__text"><span class="fk-nav-item__label">帮助</span></span>
+          </A>
+        </Tip>
         <Tip label="设置" side="right">
-          <A href="/settings" class="fk-nav-item fk-nav-item--compact" data-active={active(location.pathname, "/settings") ? "" : undefined}>
+          <A href="/settings" aria-label="设置" class="fk-nav-item fk-nav-item--compact" data-active={active(location.pathname, "/settings") ? "" : undefined}>
             <span class="fk-nav-item__mark" aria-hidden="true" />
             <span class="fk-nav-item__icon" aria-hidden="true"><AppIcon name="tune" size={18} /></span>
             <span class="fk-nav-item__text"><span class="fk-nav-item__label">设置</span></span>
           </A>
         </Tip>
         <Tip label={expanded() ? "收起侧栏" : "展开侧栏"} side="right">
-          <button type="button" class="fk-sidebar__collapse" aria-label={expanded() ? "收起侧栏" : "展开侧栏"} onClick={toggle}>
+          <button type="button" class="fk-sidebar__collapse" aria-expanded={expanded()} aria-label={expanded() ? "收起侧栏" : "展开侧栏"} onClick={toggleRail}>
             <AppIcon name="left_panel_close" size={16} class={expanded() ? undefined : "fk-sidebar__collapse-icon"} />
           </button>
         </Tip>
@@ -109,7 +140,12 @@ export function Sidebar(): JSX.Element {
 
       <Tip label={account() ? `当前账户：${account()!.username}` : "添加账户"} side="right">
         <A href="/accounts" class="fk-sidebar__account">
-          <Avatar name={account()?.username ?? "?"} size="md" tone={account() ? "skin" : "neutral"} />
+          <Avatar
+            name={account()?.profiles.find((profile) => profile.isActive)?.name ?? account()?.username ?? "?"}
+            src={account()?.profiles.find((profile) => profile.isActive)?.avatarUrl ?? account()?.profiles[0]?.avatarUrl}
+            size="md"
+            tone={account() ? "skin" : "neutral"}
+          />
           <span class="fk-sidebar__account-text">
             <span class="fk-sidebar__account-name">{account()?.username ?? "添加账户"}</span>
             <span class="fk-sidebar__account-kind">

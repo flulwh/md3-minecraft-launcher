@@ -26,6 +26,10 @@ vi.mock("../src/hooks/queries", () => ({
   useUpdateInstance: () => ({ mutate: vi.fn(), isPending: false }),
   useJavaRuntimes: () => ({ data: [] }),
   useRepairInstance: () => ({ mutate: vi.fn(), isPending: false }),
+  useVersions: () => ({ data: { versions: [], latest: { release: "1.21", snapshot: "1.21" } }, isLoading: false }),
+  useLoaders: () => ({ data: [] }),
+  useLoaderVersions: () => ({ data: { versions: [] }, isPending: false }),
+  useInstall: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock("../src/components/AccountChip", () => ({ AccountChip: () => <span>账户</span> }));
 vi.mock("../src/components/InstallStatusChip", () => ({ InstallStatusChip: () => null }));

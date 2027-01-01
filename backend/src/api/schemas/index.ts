@@ -10,6 +10,10 @@ export const offlineLoginSchema = z.object({
   username: z.string().min(1).max(16),
 });
 
+export const microsoftPollSchema = z.object({
+  deviceCode: z.string().min(8).max(2048),
+});
+
 export const accountIdParamSchema = z.object({
   id: z.string().min(1),
 });
@@ -27,22 +31,24 @@ export const listVersionsQuerySchema = z.object({
 export const createInstanceSchema = z.object({
   name: z.string().min(1).max(64),
   minecraftVersion: z.string().min(1).max(64),
-  loader: z.enum(["vanilla", "fabric", "forge", "neoforge", "quilt"]).default("vanilla"),
+  loader: z.enum(["vanilla", "fabric", "forge", "neoforge", "quilt", "liteloader"]).default("vanilla"),
   loaderVersion: z.string().max(64).optional(),
-  javaPath: z.string().max(512).optional(),
+  javaPath: z.string().max(512).nullable().optional(),
   memoryMinMb: z.number().int().min(128).max(65536).optional(),
   memoryMaxMb: z.number().int().min(256).max(65536).optional(),
   jvmArgs: z.array(z.string().max(1024)).max(256).optional(),
   gameArgs: z.record(z.string(), z.string().max(1024)).optional(),
-  width: z.number().int().min(320).max(16384).optional(),
-  height: z.number().int().min(240).max(16384).optional(),
+  width: z.number().int().min(320).max(16384).nullable().optional(),
+  height: z.number().int().min(240).max(16384).nullable().optional(),
   fullscreen: z.boolean().optional(),
-  serverIp: z.string().max(255).optional(),
+  serverIp: z.string().max(255).nullable().optional(),
+  autoBackup: z.boolean().optional(),
   tags: z.array(z.string().min(1).max(32)).max(32).optional(),
   favorite: z.boolean().optional(),
   iconPath: z.string().max(2048).nullable().optional(),
   notes: z.string().max(10000).nullable().optional(),
   customGameDir: z.string().max(1024).nullable().optional(),
+  preferredAccountId: z.string().max(64).nullable().optional(),
 });
 
 export const patchInstanceSchema = createInstanceSchema.partial();
@@ -81,6 +87,11 @@ export const launchRequestSchema = z.object({
     .optional(),
 });
 
+export const listSessionsQuerySchema = z.object({
+  live: z.string().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
 export const sessionIdParamSchema = z.object({
   sessionId: z.string().min(1),
 });
@@ -92,10 +103,12 @@ export const taskIdParamSchema = z.object({
 export const updateSettingsSchema = z.object({
   downloadConcurrency: z.number().int().min(1).max(64).optional(),
   defaultMemoryMaxMb: z.number().int().min(256).max(65536).optional(),
+  memoryAuto: z.boolean().optional(),
   preferredJavaPath: z.string().max(512).nullable().optional(),
   extraJvmArgs: z.array(z.string().max(1024)).max(128).optional(),
   mirrorMode: z.enum(["auto", "official", "bmclapi", "custom"]).optional(),
   customMirrorBase: z.string().max(512).nullable().optional(),
+  microsoftClientId: z.string().max(80).nullable().optional(),
 });
 
 export const importSourceSchema = z.object({

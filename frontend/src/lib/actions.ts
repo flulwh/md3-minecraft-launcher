@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/solid-query";
+import { ApiError } from "../api/http";
 import { launchApi } from "../api/launcherApi";
-import type { PublicAccount } from "../api/types";
+import type { PreflightCheck, PublicAccount } from "../api/types";
 import { qk } from "../hooks/queries";
 import { launchStore, markLaunchStart } from "../stores/launchStore";
 import { toastStore } from "../stores/toastStore";
@@ -42,10 +43,30 @@ export function resolveAccount(instanceId?: string): PublicAccount | null {
   const preferred = uiStore.getState().currentAccountId;
   return (
     accounts.find((a) => a.id === preferred) ??
-    accounts.find((a) => a.type === "yggdrasil") ??
+    accounts.find((a) => a.type === "microsoft" || a.type === "yggdrasil") ??
     accounts[0] ??
     null
   );
+}
+
+/** Failed checks carried by a PREFLIGHT_FAILED response (`details.checks`). */
+function failedPreflightChecks(err: unknown): PreflightCheck[] | null {
+  if (!(err instanceof ApiError) || err.code !== "PREFLIGHT_FAILED") return null;
+  const checks = err.details?.checks;
+  if (!Array.isArray(checks)) return null;
+  const failed = checks.filter(
+    (check): check is PreflightCheck => typeof (check as PreflightCheck | null)?.name === "string",
+  );
+  return failed.length > 0 ? failed : null;
+}
+
+/** Readable launch/preview error; names the failed preflight checks when present. */
+export function launchErrorMessage(err: unknown, fallback: string): string {
+  const checks = failedPreflightChecks(err);
+  if (checks) {
+    return `启动预检未通过：${checks.map((check) => (check.detail ? `${check.name}（${check.detail}）` : check.name)).join("；")}`;
+  }
+  return err instanceof Error ? err.message : fallback;
 }
 
 export async function startLaunch(
@@ -65,8 +86,11 @@ export async function startLaunch(
   markLaunchStart();
   launchStore.getState().patch(instanceId, {
     phase: "preparing",
+    sessionId: null,
+    pid: null,
     error: null,
     crashReason: null,
+    crashDiagnosis: null,
     exitCode: null,
   });
   try {
@@ -101,9 +125,12 @@ export async function startLaunch(
     }
     return true;
   } catch (err) {
-    launchStore
-      .getState()
-      .patch(instanceId, { phase: "crashed", crashReason: err instanceof Error ? err.message : "启动失败" });
+    const checks = failedPreflightChecks(err);
+    launchStore.getState().patch(instanceId, {
+      phase: "crashed",
+      crashReason: launchErrorMessage(err, "启动失败"),
+      ...(checks ? { lastPreflight: checks } : {}),
+    });
     return false;
   }
 }
@@ -111,14 +138,31 @@ export async function startLaunch(
 /** When a graceful stop was requested per instance (for the "停止中…" countdown). */
 const stopStartTimes = new Map<string, number>();
 
+/**
+ * The backend answers 200 with `stopped/killed: false` when it had nothing to
+ * stop. No exit event will follow, so read the real session state instead of
+ * leaving the button on "正在停止".
+ */
+async function reconcileRefusedStop(instanceId: string, sessionId: string): Promise<void> {
+  stopStartTimes.delete(instanceId);
+  const { sessions } = await launchApi.liveSessions();
+  launchStore.getState().hydrate(sessions);
+  const cur = launchStore.getState().get(instanceId);
+  const live = sessions.find((s) => s.sessionId === sessionId);
+  if (cur.sessionId === sessionId && cur.phase === "stopping" && live?.status !== "stopping") {
+    launchStore.getState().patch(instanceId, { phase: "running" });
+  }
+}
+
 export function stopSession(instanceId: string): Promise<void> {
   const s = launchStore.getState().get(instanceId);
-  if (!s.sessionId || !["running", "launching"].includes(s.phase)) return Promise.resolve();
+  const sessionId = s.sessionId;
+  if (!sessionId || !["running", "launching"].includes(s.phase)) return Promise.resolve();
   stopStartTimes.set(instanceId, Date.now());
   launchStore.getState().patch(instanceId, { phase: "stopping" });
   return launchApi
-    .stop(s.sessionId)
-    .then(() => undefined)
+    .stop(sessionId)
+    .then((res) => (res.stopped ? undefined : reconcileRefusedStop(instanceId, sessionId)))
     .catch(() => {
       stopStartTimes.delete(instanceId);
       const cur = launchStore.getState().get(instanceId);
@@ -138,7 +182,11 @@ export async function forceStopSession(instanceId: string): Promise<void> {
   if (!s.sessionId) return;
   stopStartTimes.delete(instanceId);
   try {
-    await launchApi.kill(s.sessionId);
+    const { killed } = await launchApi.kill(s.sessionId);
+    if (!killed) {
+      await reconcileRefusedStop(instanceId, s.sessionId);
+      return;
+    }
     const cur = launchStore.getState().get(instanceId);
     if (cur.sessionId === s.sessionId && ["running", "launching", "stopping"].includes(cur.phase)) {
       launchStore.getState().patch(instanceId, { phase: "stopping" });
@@ -162,7 +210,7 @@ export async function previewLaunch(instanceId: string): Promise<void> {
     launchStore.getState().patch(instanceId, { lastPreflight: res.preflight.checks });
   } catch (err) {
     launchStore.getState().patch(instanceId, {
-      lastPreflight: [
+      lastPreflight: failedPreflightChecks(err) ?? [
         { name: "预检", ok: false, detail: err instanceof Error ? err.message : "预检失败" },
       ],
     });

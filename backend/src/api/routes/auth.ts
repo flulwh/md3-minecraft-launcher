@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { AppContainer } from "../../container.js";
 import { ok } from "../respond.js";
-import { yggdrasilLoginSchema, offlineLoginSchema, accountIdParamSchema } from "../schemas/index.js";
+import { yggdrasilLoginSchema, offlineLoginSchema, accountIdParamSchema, microsoftPollSchema } from "../schemas/index.js";
 import { AuthError } from "../../errors/index.js";
 import { parseBody } from "./health.js";
 
@@ -22,6 +22,19 @@ export async function authRoutes(app: FastifyInstance, c: AppContainer): Promise
   app.post("/api/v1/auth/offline", async (req, reply) => {
     const body = parseBody(offlineLoginSchema, req.body);
     const account = await c.auth.createOfflineAccount(body.username);
+    return ok(reply, account, 201);
+  });
+
+  /** POST /api/v1/auth/microsoft/start — begin Microsoft device-code login */
+  app.post("/api/v1/auth/microsoft/start", async (_req, reply) => {
+    return ok(reply, await c.auth.startMicrosoftLogin());
+  });
+
+  /** POST /api/v1/auth/microsoft/poll — finish login after the user enters the device code */
+  app.post("/api/v1/auth/microsoft/poll", async (req, reply) => {
+    const body = parseBody(microsoftPollSchema, req.body);
+    const account = await c.auth.pollMicrosoftLogin(body.deviceCode);
+    if (!account) return ok(reply, { pending: true });
     return ok(reply, account, 201);
   });
 

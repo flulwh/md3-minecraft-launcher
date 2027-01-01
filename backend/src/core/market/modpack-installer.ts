@@ -10,9 +10,11 @@ import type { MarketProviderId } from "./models/market-item.js";
 import { MarketService } from "./market-service.js";
 import { downloadPublicPack, isPackArchiveName, parsePackSource } from "./pack-source.js";
 import { assertPublicHttpsUrl } from "../../utils/public-url.js";
+import { fetchFtbPack, fetchFtbVersion, fetchSolderBuild, fetchTechnicPack } from "./legacy-packs.js";
+import { resolveInside } from "../../utils/paths.js";
 
 export interface ModpackInstallResult extends ImportResult {
-  provider: MarketProviderId;
+  provider: MarketProviderId | "technic" | "ftb";
   projectId: string;
   versionId: string;
   /** True once the normal installation engine has been kicked off. */
@@ -93,6 +95,8 @@ export class ModpackInstaller {
    */
   async importSource(source: string, opts: { name?: string } = {}): Promise<ModpackInstallResult> {
     const parsed = parsePackSource(source);
+    if (parsed.kind === "technic") return this.importTechnic(parsed.slug, opts);
+    if (parsed.kind === "ftb") return this.importFtb(parsed.id, parsed.versionId, opts);
     if (parsed.kind === "url") {
       await assertPublicHttpsUrl(parsed.url);
       const staging = await fs.promises.mkdtemp(path.join(this.config.downloadsDir, ".modpack-"));
@@ -106,7 +110,7 @@ export class ModpackInstaller {
         this.installs.start(imported.instance.id);
         return {
           ...imported,
-          provider: imported.format === "curseforge" ? "curseforge" : "modrinth",
+          provider: imported.format === "curseforge" ? "curseforge" : imported.format === "technic" ? "technic" : imported.format === "ftb" ? "ftb" : "modrinth",
           projectId: "",
           versionId: "",
           installStarted: true,
@@ -133,6 +137,135 @@ export class ModpackInstaller {
       : versions.find((entry) => isPackArchiveName(entry.fileName));
     if (!chosen) throw new ValidationError("找不到可导入的整合包文件");
     return this.install(provider, project.id, chosen.id, opts);
+  }
+
+  private async importTechnic(slug: string, opts: { name?: string }): Promise<ModpackInstallResult> {
+    const pack = await fetchTechnicPack(slug);
+    if (pack.downloadUrl) {
+      const staging = await fs.promises.mkdtemp(path.join(this.config.downloadsDir, ".modpack-"));
+      try {
+        const archive = path.join(staging, "technic.zip");
+        await this.downloadTo(pack.downloadUrl, archive, "technic");
+        try {
+          const imported = await this.imports.importFrom(archive, "technic.zip", {
+            ...(opts.name ? { name: opts.name } : {}),
+            cleanupOnFailure: true,
+            provider: "technic",
+          });
+          this.installs.start(imported.instance.id);
+          return { ...imported, provider: "technic", projectId: pack.slug, versionId: pack.version, installStarted: true };
+        } catch {
+          if (!pack.minecraft) throw new ValidationError("Technic 压缩包无法按标准整合包解析，且缺少 Minecraft 版本");
+          const instance = await this.imports.createLegacyInstance(opts.name || pack.name, pack.minecraft, "vanilla", null);
+          const fileCount = await this.imports.extractArchiveIntoInstance(instance.id, archive);
+          this.installs.start(instance.id);
+          return { instance, format: "technic", fileCount, pendingInstall: true, provider: "technic", projectId: pack.slug, versionId: pack.version, installStarted: true };
+        }
+      } finally {
+        await fs.promises.rm(staging, { recursive: true, force: true }).catch(() => undefined);
+      }
+    }
+    if (!pack.solder) throw new ValidationError("这个 Technic 整合包没有可下载的客户端文件");
+    const build = await fetchSolderBuild(pack.solder, pack.slug, pack.version || undefined);
+    const instance = await this.imports.createLegacyInstance(
+      opts.name || pack.name,
+      build.minecraft,
+      build.forge ? "forge" : "vanilla",
+      build.forge,
+    );
+    const staging = await fs.promises.mkdtemp(path.join(this.config.downloadsDir, ".modpack-"));
+    let fileCount = 0;
+    try {
+      for (const [index, mod] of build.mods.entries()) {
+        const archive = path.join(staging, `${index}.zip`);
+        await this.downloadTo(mod.url, archive, "technic");
+        fileCount += await this.imports.extractArchiveIntoInstance(instance.id, archive);
+      }
+    } catch (err) {
+      await this.cleanupFailed(instance.id);
+      throw err;
+    } finally {
+      await fs.promises.rm(staging, { recursive: true, force: true }).catch(() => undefined);
+    }
+    this.installs.start(instance.id);
+    return {
+      instance,
+      format: "technic",
+      fileCount,
+      pendingInstall: true,
+      provider: "technic",
+      projectId: pack.slug,
+      versionId: pack.version,
+      installStarted: true,
+    };
+  }
+
+  private async importFtb(packId: string, versionId: string | undefined, opts: { name?: string }): Promise<ModpackInstallResult> {
+    const pack = await fetchFtbPack(packId);
+    const chosen = versionId
+      ? pack.versions.find((entry) => entry.id === versionId)
+      : [...pack.versions].sort((a, b) => Number(b.id) - Number(a.id))[0];
+    if (!chosen) throw new ValidationError("找不到可导入的 FTB 整合包版本");
+    const detail = await fetchFtbVersion(pack.id, chosen.id);
+    const instance = await this.imports.createLegacyInstance(
+      opts.name || pack.name,
+      detail.minecraft,
+      detail.loader,
+      detail.loaderVersion,
+    );
+    const gameRoot = this.imports.gameDirectory(instance.id);
+    const staging = await fs.promises.mkdtemp(path.join(this.config.downloadsDir, ".modpack-"));
+    let fileCount = 0;
+    try {
+      for (const [index, file] of detail.files.entries()) {
+        const staged = path.join(staging, `${index}-${path.basename(file.path)}`);
+        await this.downloadTo(file.url, staged, "ftb", file.sha1, file.size);
+        const dest = resolveInside(gameRoot, file.path);
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        await fs.promises.copyFile(staged, dest);
+        fileCount += 1;
+      }
+    } catch (err) {
+      await this.cleanupFailed(instance.id);
+      throw err;
+    } finally {
+      await fs.promises.rm(staging, { recursive: true, force: true }).catch(() => undefined);
+    }
+    this.installs.start(instance.id);
+    return {
+      instance,
+      format: "ftb",
+      fileCount,
+      pendingInstall: true,
+      provider: "ftb",
+      projectId: pack.id,
+      versionId: chosen.id,
+      installStarted: true,
+    };
+  }
+
+  private async downloadTo(url: string, dest: string, provider: string, sha1?: string, size?: number): Promise<void> {
+    await assertPublicHttpsUrl(url);
+    const { outcome } = this.downloads.enqueue({
+      urls: [url],
+      dest,
+      ...(sha1 ? { sha1 } : {}),
+      ...(size && size > 0 ? { size } : {}),
+      kind: "other",
+      provider,
+    });
+    const result = await outcome;
+    if (result.status !== "completed") {
+      throw new DownloadError(`下载失败：${result.snapshot.error ?? "unknown error"}`);
+    }
+  }
+
+  private async cleanupFailed(instanceId: string): Promise<void> {
+    try {
+      await this.imports.deleteInstance(instanceId);
+    } catch {
+      /* best effort */
+    }
   }
 
   private async resolveProject(provider: MarketProviderId, id: string) {

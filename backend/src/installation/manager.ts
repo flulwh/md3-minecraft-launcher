@@ -69,6 +69,8 @@ interface Session {
   pending: Map<string, number>;
   completedBytes: number;
   plan?: InstallationPlan;
+  /** failure message carried by the terminal FAILED snapshot and persisted as lastError */
+  error?: string;
   /** latest human-readable sub-stage description for the live snapshot */
   stage?: string;
   /** heartbeat used to keep the UI "alive" during phases with no byte progress */
@@ -724,11 +726,15 @@ export class InstallationManager {
 
   private fail(instanceId: string, s: Session, err: unknown): void {
     const message = err instanceof Error ? err.message : String(err);
+    s.error = message;
+    // setPhase persists lastError and then publishes one FAILED snapshot.
     this.setPhase(instanceId, s, instanceId, "FAILED");
-    void this.instances.setStatus(instanceId, "BROKEN", { lastError: message });
-    const snap = this.toSnapshot(instanceId, s);
-    snap.error = message;
-    this.publish(instanceId, s, snap);
+    if (s.phase === "FAILED") return;
+    // The session had already reached another terminal phase: still record it.
+    void this.instances.setStatus(instanceId, "BROKEN", { lastError: message }).catch((persistErr) => {
+      this.logger.error({ instanceId, err: persistErr }, "failed to persist install failure");
+    });
+    this.publish(instanceId, s);
   }
 
   // ---------------------------------------------------------------------------
@@ -824,7 +830,9 @@ export class InstallationManager {
             installedAt: new Date(),
             lastError: null,
           })
-        : this.instances.setStatus(instanceId, status);
+        : phase === "FAILED" && s.error !== undefined
+          ? this.instances.setStatus(instanceId, status, { lastError: s.error })
+          : this.instances.setStatus(instanceId, status);
     if (TERMINAL_PHASES.has(phase)) {
       // Persist the terminal status BEFORE publishing the WebSocket snapshot.
       // The UI clears its live chip and refetches /instances on READY/FAILED/
@@ -872,6 +880,7 @@ export class InstallationManager {
       etaSec,
       tasksDone,
       tasksTotal: plan?.pendingFiles ?? 0,
+      ...(s.error !== undefined ? { error: s.error } : {}),
       ...(s.stage !== undefined ? { message: s.stage } : {}),
       updatedAt: Date.now(),
     };

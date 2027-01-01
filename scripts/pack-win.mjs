@@ -1,0 +1,157 @@
+/**
+ * Windows desktop pack:
+ * 1. build backend + launcher
+ * 2. stage a production backend next to the Electron app
+ * 3. emit an unpacked launcher
+ * 4. wrap that payload in the Electron installer UI
+ *
+ * Output: release/flu-<version>-setup.exe
+ */
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const frontend = path.join(root, "frontend");
+const backend = path.join(root, "backend");
+const installer = path.join(root, "installer");
+const release = path.join(root, "release");
+const stageBackend = path.join(frontend, "pack", "backend");
+const unpacked = path.join(release, "win-unpacked");
+const payload = path.join(installer, "payload");
+const version = JSON.parse(fs.readFileSync(path.join(frontend, "package.json"), "utf8")).version;
+
+function run(command, args, cwd, env = {}) {
+  console.log(`\n> ${command} ${args.join(" ")}`);
+  const result = spawnSync(command, args, {
+    cwd,
+    stdio: "inherit",
+    shell: true,
+    env: { ...process.env, ...env },
+  });
+  if (result.status !== 0) {
+    throw new Error(`${command} ${args.join(" ")} failed (${result.status ?? "null"})`);
+  }
+}
+
+function hasModules(dir) {
+  return fs.existsSync(path.join(dir, "node_modules"));
+}
+
+function rimraf(target) {
+  fs.rmSync(target, { recursive: true, force: true });
+}
+
+/** Drop install-time tooling that the packaged API never loads. */
+function pruneBackendModules(modulesDir) {
+  const drop = [
+    ".bin",
+    ".cache",
+    "prisma",
+    "typescript",
+    "vite",
+    "vitest",
+    "esbuild",
+    "@esbuild",
+    "rollup",
+    "@rollup",
+    "@vitest",
+  ];
+  for (const name of drop) rimraf(path.join(modulesDir, name));
+  const schemaEngine = path.join(modulesDir, "@prisma", "engines", "schema-engine-windows.exe");
+  if (fs.existsSync(schemaEngine)) fs.rmSync(schemaEngine, { force: true });
+}
+
+function copyDir(from, to) {
+  fs.mkdirSync(to, { recursive: true });
+  fs.cpSync(from, to, { recursive: true });
+}
+
+function writeIcon() {
+  const iconDir = path.join(installer, "build");
+  fs.mkdirSync(iconDir, { recursive: true });
+  const png = path.join(iconDir, "icon.png");
+  if (fs.existsSync(png)) return png;
+  const script = `
+Add-Type -AssemblyName System.Drawing
+$bmp = New-Object System.Drawing.Bitmap 256, 256
+$g = [System.Drawing.Graphics]::FromImage($bmp)
+$g.SmoothingMode = 'AntiAlias'
+$g.Clear([System.Drawing.Color]::FromArgb(255, 27, 33, 28))
+$brush = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(255, 215, 240, 184))
+$g.FillRectangle($brush, 72, 56, 36, 144)
+$g.FillRectangle($brush, 72, 56, 112, 36)
+$g.FillRectangle($brush, 72, 112, 84, 32)
+$g.FillRectangle($brush, 156, 156, 36, 36)
+$bmp.Save(${JSON.stringify(png)}, [System.Drawing.Imaging.ImageFormat]::Png)
+$g.Dispose(); $bmp.Dispose()
+`;
+  const drawn = spawnSync("powershell.exe", ["-NoProfile", "-Command", script], { encoding: "utf8" });
+  if (drawn.status !== 0 || !fs.existsSync(png)) {
+    throw new Error(drawn.stderr || "无法生成安装图标");
+  }
+  fs.copyFileSync(png, path.join(frontend, "build-icon.png"));
+  return png;
+}
+
+async function main() {
+  if (process.platform !== "win32") throw new Error("只支持 Windows 打包");
+  writeIcon();
+
+  if (!hasModules(backend)) run("npm", ["install"], backend);
+  run("npx", ["prisma", "generate"], backend);
+  run("npm", ["run", "build"], backend);
+
+  run("npm", ["install"], frontend);
+  run("npm", ["run", "build"], frontend);
+
+  rimraf(stageBackend);
+  fs.mkdirSync(stageBackend, { recursive: true });
+  copyDir(path.join(backend, "dist"), path.join(stageBackend, "dist"));
+  copyDir(path.join(backend, "prisma"), path.join(stageBackend, "prisma"));
+  copyDir(path.join(backend, "config"), path.join(stageBackend, "config"));
+  fs.copyFileSync(path.join(backend, "package.json"), path.join(stageBackend, "package.json"));
+  run("npm", ["install", "--omit=dev"], stageBackend);
+  run("npm", ["install", "prisma@6.19.3", "--no-save"], stageBackend);
+  run("npx", ["prisma", "generate"], stageBackend);
+  pruneBackendModules(path.join(stageBackend, "node_modules"));
+  rimraf(path.join(stageBackend, "dist"));
+  copyDir(path.join(backend, "dist"), path.join(stageBackend, "dist"));
+  // Drop source maps and declaration leftovers from the staged runtime.
+  for (const file of fs.readdirSync(path.join(stageBackend, "dist"), { recursive: true })) {
+    const full = path.join(stageBackend, "dist", String(file));
+    if (full.endsWith(".map")) fs.rmSync(full, { force: true });
+  }
+
+  rimraf(unpacked);
+  rimraf(path.join(release, `flu-${version}-setup.exe`));
+  rimraf(path.join(release, `flu-${version}-setup.exe.blockmap`));
+  run("npx", ["electron-builder", "--win", "dir", "--x64"], frontend, {
+    CSC_IDENTITY_AUTO_DISCOVERY: "false",
+  });
+
+  if (!fs.existsSync(path.join(unpacked, "flu.exe"))) {
+    throw new Error(`未找到解包后的启动器：${path.join(unpacked, "flu.exe")}`);
+  }
+
+  rimraf(payload);
+  copyDir(unpacked, payload);
+
+  run("npm", ["install"], installer);
+  run("npm", ["run", "build"], installer);
+  run("npx", ["electron-builder", "--win", "portable", "--x64"], installer, {
+    CSC_IDENTITY_AUTO_DISCOVERY: "false",
+  });
+
+  const setup = path.join(release, `flu-${version}-setup.exe`);
+  if (!fs.existsSync(setup)) throw new Error(`安装包未生成：${setup}`);
+  const size = fs.statSync(setup).size;
+  console.log(`\nPACK_OK ${setup}`);
+  console.log(`PACK_SIZE ${size}`);
+}
+
+main().catch((err) => {
+  console.error(err instanceof Error ? err.message : err);
+  process.exit(1);
+});

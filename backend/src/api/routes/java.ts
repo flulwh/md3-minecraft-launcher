@@ -3,6 +3,7 @@ import { z } from "zod";
 import { AppContainer } from "../../container.js";
 import { ok } from "../respond.js";
 import { parseBody } from "./health.js";
+import { ValidationError } from "../../errors/index.js";
 import type { JavaRuntime } from "../../core/java/java-runtime-manager.js";
 import {
   requiredMajorForVersion,
@@ -10,6 +11,7 @@ import {
   checkJavaCompatibility,
 } from "../../core/java/java-compatibility-engine.js";
 import { parseJavaVersion } from "../../core/java/java-version-parser.js";
+import { MANAGED_JAVA_MAJORS } from "../../core/java/java-provisioner.js";
 import { Events } from "../../websocket/events.js";
 
 const javaPathSchema = z.object({
@@ -21,6 +23,38 @@ const javaScanSchema = z.object({
 });
 
 export async function javaRoutes(app: FastifyInstance, c: AppContainer): Promise<void> {
+  /** GET /api/v1/java/managed — downloadable Temurin majors */
+  app.get("/api/v1/java/managed", async (_req, reply) => {
+    return ok(reply, c.javaProvisioner.catalog());
+  });
+
+  /** DELETE /api/v1/java/managed — remove a launcher-installed Temurin runtime */
+  app.delete("/api/v1/java/managed", async (req, reply) => {
+    const body = parseBody(z.object({ major: z.number().int() }), req.body);
+    if (!MANAGED_JAVA_MAJORS.includes(body.major as (typeof MANAGED_JAVA_MAJORS)[number])) {
+      throw new ValidationError(`不支持删除 Java ${body.major}`);
+    }
+    await c.javaProvisioner.remove(body.major);
+    return ok(reply, { removed: true });
+  });
+
+  /** POST /api/v1/java/download — download and test a managed Temurin JRE */
+  app.post("/api/v1/java/download", async (req, reply) => {
+    const body = parseBody(z.object({ major: z.number().int() }), req.body);
+    if (!MANAGED_JAVA_MAJORS.includes(body.major as (typeof MANAGED_JAVA_MAJORS)[number])) {
+      throw new ValidationError(`不支持下载 Java ${body.major}`);
+    }
+    const runtime = await c.javaProvisioner.download(body.major);
+    const tested = await c.java.validatePath(runtime.path);
+    return ok(reply, { runtime: { ...tested, source: "managed" as const }, tested: true }, 201);
+  });
+
+  /** POST /api/v1/java/ensure — detect or download a compatible runtime for a Minecraft version */
+  app.post("/api/v1/java/ensure", async (req, reply) => {
+    const body = parseBody(z.object({ minecraftVersion: z.string().min(1).max(64) }), req.body);
+    return ok(reply, await c.javaProvisioner.ensureForMinecraft(body.minecraftVersion));
+  });
+
   /** GET /api/v1/java/runtimes — detected runtimes (cached scan) */
   app.get("/api/v1/java/runtimes", async (_req, reply) => {
     return ok(reply, await c.java.list());

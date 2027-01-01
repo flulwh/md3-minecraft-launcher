@@ -45,7 +45,7 @@
 
 /* ---------- Base typography ---------------------------------------------- */
 body, button, input, textarea, select {
-  font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", "PingFang SC", system-ui, sans-serif;
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
 }
 body {
   font-size: 13px;

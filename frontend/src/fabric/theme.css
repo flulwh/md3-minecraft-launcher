@@ -123,9 +123,9 @@
   font-size: 14px;
   line-height: normal;
   color: var(--fabric-text);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: auto;
+  -moz-osx-font-smoothing: auto;
+  text-rendering: auto;
 }
 .fui *, .fui *::before, .fui *::after {
   box-sizing: border-box;

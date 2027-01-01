@@ -124,4 +124,28 @@ describe("JavaService launch selection", () => {
     const service = new JavaService(manager as never, db as never, makeLogger());
     expect((await service.scan()).runtimes[0]?.source).toBe("explicit");
   });
+
+  it("coalesces concurrent list() scans into a single detection pass", async () => {
+    let release: (() => void) | undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const detectAllDetailed = vi.fn(async () => {
+      await gate;
+      return {
+        runtimes: [{ path: "/java", majorVersion: 21, architecture: "x64", source: "system" as const }],
+        stats: { candidates: 1, unique: 1, probed: 1, cached: 0, failed: 0, durationMs: 8, deep: false, sources: { env: 0, path: 1, wellKnown: 0, registry: 0, managed: 0, deep: 0 } },
+      };
+    });
+    const manager = { detectAllDetailed, probeExplicitPath: vi.fn(), selectForRequirement: vi.fn(), fallbackMajorFor: vi.fn() };
+    const db = { client: { javaRuntimeRecord: { findMany: vi.fn(async () => []), upsert: vi.fn(async () => ({})) } } };
+    const service = new JavaService(manager as never, db as never, makeLogger());
+
+    const first = service.list();
+    const second = service.list();
+    release?.();
+    const [a, b] = await Promise.all([first, second]);
+
+    expect(detectAllDetailed).toHaveBeenCalledTimes(1);
+    expect(a).toEqual(b);
+    expect(a[0]?.majorVersion).toBe(21);
+  });
 });

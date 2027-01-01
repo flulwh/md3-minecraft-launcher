@@ -5,7 +5,7 @@ import { logStore } from "../stores/logStore";
 import { gameLogsApi } from "../api/launcherApi";
 import { useInstance } from "../hooks/queries";
 import { toast } from "../stores/toastStore";
-import { Badge, Button, Select, Switch, TextInput } from "../fabrickit";
+import { Badge, Button, Confirm, Select, Switch, TextInput } from "../fabrickit";
 
 function levelClass(level: string): string {
   const key = levelKey(level);
@@ -33,6 +33,8 @@ export function LogViewer(props: { instanceId: string }) {
   const [fileLog, setFileLog] = createSignal<{ name: string; text: string } | null>(null);
   const [filter, setFilter] = createSignal("");
   const [level, setLevel] = createSignal("all");
+  const [shareOpen, setShareOpen] = createSignal(false);
+  const [sharing, setSharing] = createSignal(false);
 
   createEffect(() => {
     void lines();
@@ -49,6 +51,23 @@ export function LogViewer(props: { instanceId: string }) {
     const text = fileLog() ? fileLog()!.text : (lines() ?? []).map((line: LogLine) => line.message).join("\n");
     await window.launcher?.writeText(text);
     toast.success("日志已复制到剪贴板");
+  };
+
+  const shareLog = async (): Promise<void> => {
+    if (sharing()) return;
+    setSharing(true);
+    try {
+      const result = await gameLogsApi.share(props.instanceId);
+      await window.launcher?.writeText(result.url);
+      toast.success(`日志已上传，链接已复制：${result.url}`);
+      setShareOpen(false);
+      if (window.launcher?.openExternal) void window.launcher.openExternal(result.url);
+      else window.open(result.url, "_blank", "noopener,noreferrer");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "上传日志失败");
+    } finally {
+      setSharing(false);
+    }
   };
 
   const loadLatest = async (): Promise<void> => {
@@ -95,6 +114,7 @@ export function LogViewer(props: { instanceId: string }) {
           <Button size="sm" variant="ghost" icon={<AppIcon name="folder_open" size={14} />} onClick={() => { void window.launcher?.revealItem(`${instance.data?.gameDir ?? ""}/logs`); }}>打开日志目录</Button>
           <Button size="sm" variant="ghost" icon={<AppIcon name="report" size={14} />} onClick={() => { void window.launcher?.revealItem(`${instance.data?.gameDir ?? ""}/crash-reports`); }}>打开崩溃报告</Button>
           <Button size="sm" variant="ghost" icon={<AppIcon name="content_copy" size={14} />} disabled={(lines()?.length ?? 0) === 0} onClick={() => void copyAll()}>复制全部</Button>
+          <Button size="sm" variant="soft" icon={<AppIcon name="open_in_new" size={14} />} loading={sharing()} disabled={sharing()} onClick={() => setShareOpen(true)}>分享日志</Button>
           <Button size="sm" variant="ghost" icon={<AppIcon name="delete_sweep" size={14} />} disabled={(lines()?.length ?? 0) === 0} onClick={() => logStore.getState().clear(props.instanceId)}>清空</Button>
         </div>
       </header>
@@ -144,6 +164,15 @@ export function LogViewer(props: { instanceId: string }) {
         <Switch checked={autoScroll()} onChange={setAutoScroll} label="自动滚动到最新" />
         <span class="log-panel__hint">完整历史日志位于游戏目录下的 launcher-output.log。</span>
       </footer>
+      <Confirm
+        open={shareOpen()}
+        onClose={() => setShareOpen(false)}
+        title="把 latest.log 上传到 mclo.gs？"
+        confirmText="上传并复制链接"
+        loading={sharing()}
+        message="链接是公开的。启动器会先尽量去掉访问令牌，但仍建议上传前自己看一眼日志。服务由 mclo.gs 提供，不是本启动器保存。"
+        onConfirm={() => void shareLog()}
+      />
     </section>
   );
 }

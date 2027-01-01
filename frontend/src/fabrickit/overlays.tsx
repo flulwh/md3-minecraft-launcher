@@ -1,8 +1,10 @@
 import {
-  createEffect, createSignal, createUniqueId, For, onCleanup, Show, type JSX,
+  createEffect, createSignal, createUniqueId, For, onCleanup, onMount, Show, type JSX,
 } from "solid-js";
 import { Portal } from "solid-js/web";
 import { AppIcon } from "../design-system/AppIcon";
+import { createOverlayPresence } from "../fluid/dialogIsland";
+import { toastMotion } from "../fluid/islandToast";
 import { toastStore, type ToastItem } from "../stores/toastStore";
 import { Button, cx, IconButton } from "./core";
 
@@ -28,6 +30,7 @@ export interface DialogProps {
  */
 export function Dialog(props: DialogProps): JSX.Element {
   const id = createUniqueId();
+  const presence = createOverlayPresence(() => props.open);
   let panel: HTMLDivElement | undefined;
   let previous: HTMLElement | null = null;
 
@@ -76,8 +79,8 @@ export function Dialog(props: DialogProps): JSX.Element {
 
   return (
     <Portal>
-      <Show when={props.open}>
-        <div class="fk-modal-layer" data-size={props.size ?? "md"}>
+      <Show when={presence.visible()}>
+        <div ref={presence.ref} class="fk-modal-layer" inert={!props.open} aria-hidden={!props.open || undefined} data-size={props.size ?? "md"}>
           <div
             class="fk-modal-layer__scrim"
             aria-hidden="true"
@@ -181,6 +184,7 @@ export interface MenuProps {
 }
 
 export function Menu(props: MenuProps): JSX.Element {
+  const presence = createOverlayPresence(() => props.open);
   const [rect, setRect] = createSignal<{ top: number; left: number; width: number } | null>(null);
   let panel: HTMLDivElement | undefined;
 
@@ -223,9 +227,11 @@ export function Menu(props: MenuProps): JSX.Element {
 
   return (
     <Portal>
-      <Show when={props.open && rect()}>
+      <Show when={presence.visible() && rect()}>
         <div
-          ref={panel}
+          ref={el => { panel = el; presence.ref(el); }}
+          inert={!props.open}
+          aria-hidden={!props.open || undefined}
           class="fk-menu"
           role="menu"
           aria-label={props.label}
@@ -282,18 +288,33 @@ const TOAST_ICON = {
 } as const;
 
 function ToastCard(props: { item: ToastItem }): JSX.Element {
-  let timer: number | undefined;
-  createEffect(() => {
-    timer = window.setTimeout(() => toastStore.getState().dismiss(props.item.id), 5200);
-    onCleanup(() => window.clearTimeout(timer));
+  let node!: HTMLDivElement;
+  let animation: Animation | undefined;
+  let closing = false;
+  const dismiss = () => {
+    if (closing) return;
+    closing = true;
+    animation?.cancel();
+    animation = toastMotion(node, true);
+    const remove = () => { if (node.isConnected) toastStore.getState().dismiss(props.item.id); };
+    if (animation) animation.finished.then(remove, remove);
+    else remove();
+  };
+  onMount(() => {
+    animation = toastMotion(node);
+    const timer = window.setTimeout(dismiss, 5200);
+    onCleanup(() => {
+      window.clearTimeout(timer);
+      animation?.cancel();
+    });
   });
   return (
-    <div class="fk-toast" data-kind={props.item.severity} role={props.item.severity === "error" ? "alert" : "status"}>
+    <div ref={node} class="fk-toast" data-kind={props.item.severity} role={props.item.severity === "error" ? "alert" : "status"}>
       <span class="fk-toast__icon" aria-hidden="true">
         <AppIcon name={TOAST_ICON[props.item.severity] ?? "info"} size={18} />
       </span>
       <span class="fk-toast__text">{props.item.message}</span>
-      <button type="button" class="fk-toast__close" aria-label="关闭通知" onClick={() => toastStore.getState().dismiss(props.item.id)}>
+      <button type="button" class="fk-toast__close" aria-label="关闭通知" onClick={dismiss}>
         <AppIcon name="close" size={14} />
       </button>
     </div>

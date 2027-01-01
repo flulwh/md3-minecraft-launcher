@@ -12,6 +12,7 @@ import { z } from "zod";
 import { Events } from "../../websocket/events.js";
 import type { InstallControlResult } from "../../installation/manager.js";
 import { recommendMemoryFromSystem } from "../../core/memory/memory-recommendation.js";
+import { requiredMajorForVersion } from "../../core/java/java-compatibility-engine.js";
 
 type InstallControlAction = "pause" | "resume" | "cancel";
 
@@ -189,6 +190,29 @@ export async function instanceRoutes(app: FastifyInstance, c: AppContainer): Pro
       body.deepAssets !== undefined ? { deepAssets: body.deepAssets } : {},
     );
     return ok(reply, report);
+  });
+
+  /** GET /api/v1/instances/:id/readiness — missing account, Java, install, or repair items */
+  app.get("/api/v1/instances/:id/readiness", async (req, reply) => {
+    const params = parseBody(idParamSchema as unknown as z.ZodType<{ id: string }>, req.params);
+    const instance = await c.instances.get(params.id);
+    const accounts = await c.auth.listAccounts();
+    let runtimes: Awaited<ReturnType<typeof c.java.list>> = [];
+    try { runtimes = await c.java.list(); } catch { runtimes = []; }
+    const requiredMajor = requiredMajorForVersion(instance.minecraftVersion) ?? c.java.fallbackMajor(instance.minecraftVersion);
+    const compatible = runtimes.filter((runtime) => runtime.available !== false && runtime.majorVersion >= requiredMajor);
+    const items = [
+      { id: "account", ok: accounts.length > 0, label: accounts.length > 0 ? "已有可用账户" : "还没有启动账户", action: "account" },
+      { id: "java", ok: compatible.length > 0, label: compatible.length > 0 ? `已找到 Java ${requiredMajor}+` : `缺少 Java ${requiredMajor}`, action: "java" },
+      { id: "install", ok: instance.status === "READY", label: instance.status === "READY" ? "实例文件已就绪" : "实例尚未安装完成", action: "install" },
+    ];
+    return ok(reply, {
+      instanceId: instance.id,
+      minecraftVersion: instance.minecraftVersion,
+      requiredJava: requiredMajor,
+      ready: items.every((item) => item.ok),
+      items,
+    });
   });
 
   /** GET /api/v1/instances/:id/health — read-only health report (?deep=true audits library hashes). */

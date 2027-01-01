@@ -1,5 +1,8 @@
-import { For, Show, createMemo, createSignal } from "solid-js";
-import { A, useNavigate, useParams, useSearchParams } from "@solidjs/router";
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
+import { createVirtualizer } from "@tanstack/solid-virtual";
+import { A, useNavigate } from "@solidjs/router";
+import { usePageActive, usePageParams, usePageSearchParams } from "../layout/KeepAlivePages";
+import { useAfterPaint } from "../hooks/useAfterPaint";
 import type { MarketContentType, MarketProviderId, MarketVersion } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
 import { useInstances, useMarketApplyUpdates, useMarketInstall, useMarketInstallModpack, useMarketInstalled, useMarketItem, useMarketUpdates, useMarketVersions, useMarketWorlds } from "../hooks/queries";
@@ -66,8 +69,11 @@ function VersionRow(props: {
           <Show when={props.updating && !props.installed}><Badge size="sm" tone="outline">可更新</Badge></Show>
         </div>
         <div class="version-row__badges">
-          <For each={props.version.minecraftVersions}>{(mc) => <span class="version-chip">MC {mc}</span>}</For>
-          <For each={loaders()}>{(loader) => <span class="version-chip">{loaderLabel(loader)}</span>}</For>
+          <For each={props.version.minecraftVersions.slice(0, 4)}>{(mc) => <span class="version-chip">MC {mc}</span>}</For>
+          <Show when={props.version.minecraftVersions.length > 4}>
+            <span class="version-chip">+{props.version.minecraftVersions.length - 4}</span>
+          </Show>
+          <For each={loaders().slice(0, 3)}>{(loader) => <span class="version-chip">{loaderLabel(loader)}</span>}</For>
         </div>
         <span class="version-row__meta" title={props.version.fileName}>
           {props.version.fileName}
@@ -122,8 +128,10 @@ function VersionRow(props: {
 }
 
 export function MarketDetailPage() {
-  const params = useParams<{ id: string }>();
-  const [searchParams] = useSearchParams<{ from?: string; provider?: string }>();
+  const params = usePageParams<{ id: string }>();
+  const pageActive = usePageActive();
+  const fetchReady = useAfterPaint(pageActive);
+  const [searchParams] = usePageSearchParams<{ from?: string; provider?: string }>();
   const id = () => params.id;
   const navigate = useNavigate();
   const store = marketStore();
@@ -141,13 +149,13 @@ export function MarketDetailPage() {
       ? from
       : undefined;
   };
-  const itemQ = useMarketItem(id, provider, fromType);
-  const versionsQ = useMarketVersions(id, provider);
+  const itemQ = useMarketItem(id, provider, fromType, fetchReady);
+  const versionsQ = useMarketVersions(id, provider, fetchReady);
 
   const installMutation = useMarketInstall();
   const modpackMutation = useMarketInstallModpack();
-  const installedQ = useMarketInstalled(() => store.instanceId ?? undefined);
-  const updatesQ = useMarketUpdates(() => store.instanceId ?? undefined);
+  const installedQ = useMarketInstalled(() => store.instanceId ?? undefined, fetchReady);
+  const updatesQ = useMarketUpdates(() => store.instanceId ?? undefined, fetchReady);
   const applyUpdatesMutation = useMarketApplyUpdates();
   const adapterInstance = () => instancesQ.data?.find((i) => i.id === store.instanceId);
 
@@ -233,6 +241,25 @@ export function MarketDetailPage() {
     () => (updatesQ.data ?? []).find((entry) => entry.provider === provider() && entry.projectId === id()),
   );
   const compatibleCount = () => (versions() ?? []).length;
+  const [versionScroll, setVersionScroll] = createSignal<HTMLDivElement>();
+  const virtualizeVersions = () => compatible().length > 18;
+  const versionVirtualizer = createVirtualizer({
+    get count() {
+      return compatible().length;
+    },
+    getScrollElement: () => {
+      const el = versionScroll();
+      return el?.isConnected ? el : null;
+    },
+    estimateSize: () => 96,
+    overscan: 8,
+  });
+  createEffect(() => {
+    const el = versionScroll();
+    const count = compatible().length;
+    if (!el?.isConnected || count === 0) return;
+    versionVirtualizer.measure();
+  });
 
   const runInstall = (version: MarketVersion, instanceId: string, instanceName: string, worldName?: string): void => {
     if (!id()) return;
@@ -313,7 +340,7 @@ export function MarketDetailPage() {
         返回{returnView() === "all" ? "市场" : returnView() === "favorites" ? "收藏夹" : `${typeLabel(returnView())}分类`}
       </A>
 
-      <Show when={itemQ.isLoading}>
+      <Show when={Boolean(id()) && !item() && !itemQ.error}>
         <div class="fk-card market-detail-loading" aria-busy="true">
           <Skeleton width={80} height={80} radius={22} />
           <div><Skeleton width="30%" height={25} /><Skeleton width="52%" height={11} /><Skeleton width="40%" height={22} radius={999} /></div>
@@ -521,7 +548,7 @@ export function MarketDetailPage() {
                 </Show>
               </header>
 
-              <Show when={versionsQ.isLoading}>
+              <Show when={Boolean(id()) && !versionsQ.data && !versionsQ.error}>
                 <div class="version-list" aria-busy="true">
                   <For each={[0, 1, 2]}>
                     {() => <div class="version-row"><div class="version-row__main"><Skeleton width="26%" height={13} /><Skeleton width="42%" height={10} /></div><Skeleton width={64} height={26} radius={8} /></div>}
@@ -533,7 +560,7 @@ export function MarketDetailPage() {
                 {(error) => <ErrorState error={error()} onRetry={() => void versionsQ.refetch()} title="无法读取版本列表" />}
               </Show>
 
-              <Show when={!versionsQ.isLoading && !versionsQ.error && compatible().length === 0}>
+              <Show when={Boolean(versionsQ.data) && !versionsQ.error && compatible().length === 0}>
                 <EmptyState
                   compact
                   icon={<AppIcon name="inbox" size={24} />}
@@ -543,30 +570,72 @@ export function MarketDetailPage() {
                 />
               </Show>
 
-              <div class="version-list">
-                <For each={compatible()}>
-                  {(version) => {
-                    const instance = adapterInstance();
-                    const incompatible = Boolean(instance && item() && !supportsInstance(version, item()!.type, instance));
-                    const modpack = item()?.type === "modpack";
-                    const disabled = Boolean(item() && incompatible);
-                    return (
-                      <VersionRow
-                        version={version}
-                        installing={installMutation.isPending && pending()?.id === version.id}
-                        installed={installedFiles().has(version.fileUrl)}
-                        updating={projectInstalled() && !installedFiles().has(version.fileUrl)}
-                        disabled={disabled || Boolean(modpack && modpackMutation.isPending)}
-                        incompatible={incompatible}
-                        modpack={modpack}
-                        modpackInstalling={modpack && modpackMutation.isPending && modpackPendingId() === version.id}
-                        onInstallModpack={installModpackVersion}
-                        onInstall={onInstallClick}
-                      />
-                    );
-                  }}
-                </For>
-              </div>
+              <Show
+                when={virtualizeVersions()}
+                fallback={
+                  <div class="version-list">
+                    <For each={compatible()}>
+                      {(version) => {
+                        const instance = adapterInstance();
+                        const incompatible = Boolean(instance && item() && !supportsInstance(version, item()!.type, instance));
+                        const modpack = item()?.type === "modpack";
+                        const disabled = Boolean(item() && incompatible);
+                        return (
+                          <VersionRow
+                            version={version}
+                            installing={installMutation.isPending && pending()?.id === version.id}
+                            installed={installedFiles().has(version.fileUrl)}
+                            updating={projectInstalled() && !installedFiles().has(version.fileUrl)}
+                            disabled={disabled || Boolean(modpack && modpackMutation.isPending)}
+                            incompatible={incompatible}
+                            modpack={modpack}
+                            modpackInstalling={modpack && modpackMutation.isPending && modpackPendingId() === version.id}
+                            onInstallModpack={installModpackVersion}
+                            onInstall={onInstallClick}
+                          />
+                        );
+                      }}
+                    </For>
+                  </div>
+                }
+              >
+                <div class="version-list version-list--virtual" ref={setVersionScroll} data-ready={versionScroll() ? "" : undefined}>
+                  <div class="version-list__spacer" style={{ height: `${versionVirtualizer.getTotalSize()}px` }}>
+                    <For each={versionVirtualizer.getVirtualItems()}>
+                      {(row) => {
+                        const version = () => compatible()[row.index];
+                        const instance = adapterInstance();
+                        const current = version();
+                        if (!current) return null;
+                        const incompatible = Boolean(instance && item() && !supportsInstance(current, item()!.type, instance));
+                        const modpack = item()?.type === "modpack";
+                        const disabled = Boolean(item() && incompatible);
+                        return (
+                          <div
+                            class="version-list__item"
+                            data-index={row.index}
+                            ref={(el) => versionVirtualizer.measureElement(el)}
+                            style={{ transform: `translateY(${row.start}px)` }}
+                          >
+                            <VersionRow
+                              version={current}
+                              installing={installMutation.isPending && pending()?.id === current.id}
+                              installed={installedFiles().has(current.fileUrl)}
+                              updating={projectInstalled() && !installedFiles().has(current.fileUrl)}
+                              disabled={disabled || Boolean(modpack && modpackMutation.isPending)}
+                              incompatible={incompatible}
+                              modpack={modpack}
+                              modpackInstalling={modpack && modpackMutation.isPending && modpackPendingId() === current.id}
+                              onInstallModpack={installModpackVersion}
+                              onInstall={onInstallClick}
+                            />
+                          </div>
+                        );
+                      }}
+                    </For>
+                  </div>
+                </div>
+              </Show>
             </section>
           </>
         )}

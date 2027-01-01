@@ -46,7 +46,7 @@ describe("CurseForge loader ids", () => {
     expect(parseCurseForgeLoader("fabric-0.15.11")).toEqual({ loader: "fabric", version: "0.15.11" });
     expect(parseCurseForgeLoader("quilt-0.26.0")).toEqual({ loader: "quilt", version: "0.26.0" });
     expect(parseCurseForgeLoader("neoforge-21.1.77")).toEqual({ loader: "neoforge", version: "21.1.77" });
-    expect(parseCurseForgeLoader("liteloader-1.0")).toBeNull();
+    expect(parseCurseForgeLoader("liteloader-1.0")).toEqual({ loader: "liteloader", version: "1.0" });
   });
 });
 

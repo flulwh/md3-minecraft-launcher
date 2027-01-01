@@ -25,8 +25,21 @@ export interface SystemLogEntry {
   module?: string;
 }
 
+export interface StructuredJavaVersion {
+  major: number;
+  minor: number;
+  patch: number;
+  update: number | null;
+  build: string | null;
+  full: string;
+}
+
+export const systemApi = {
+  memory: (): Promise<import("./types").SystemMemorySnapshot> => http.get("/api/v1/system/memory"),
+};
+
 export const logsApi = {
-  list: (params: { level?: SysLogLevel; limit?: number; afterId?: number } = {}): Promise<{ logs: SystemLogEntry[] }> => {
+  list: (params: { level?: SysLogLevel; limit?: number; afterId?: number } = {}): Promise<{ logs: SystemLogEntry[]; lastId: number }> => {
     const sp = new URLSearchParams();
     if (params.level) sp.set("level", params.level);
     if (params.limit !== undefined) sp.set("limit", String(params.limit));
@@ -67,8 +80,24 @@ export const javaApi = {
     http.get(`/api/v1/java/recommendations?version=${encodeURIComponent(version)}`),
   validate: (path: string): Promise<JavaRuntime> =>
     http.post("/api/v1/java/validate", { path }),
+  test: (path: string): Promise<{ runtime: JavaRuntime; structured: StructuredJavaVersion | null }> =>
+    http.post("/api/v1/java/test", { path }),
   add: (path: string): Promise<JavaRuntime> =>
     http.post("/api/v1/java/add", { path }),
   remove: (path: string): Promise<{ removed: boolean }> =>
     http.del("/api/v1/java/remove", { path }),
+  managed: (): Promise<Array<{ major: number; label: string }>> =>
+    http.get("/api/v1/java/managed"),
+  download: (major: number): Promise<{ runtime: JavaRuntime; tested: boolean }> =>
+    http.post("/api/v1/java/download", { major }),
+  removeManaged: (major: number): Promise<{ removed: boolean }> =>
+    http.del("/api/v1/java/managed", { major }),
+  ensure: (minecraftVersion: string): Promise<{
+    minecraftVersion: string;
+    requiredMajor: number;
+    recommendedMajor: number;
+    downloaded: boolean;
+    runtime: JavaRuntime;
+    compatibility: { compatible: boolean; minJava: number; recommendedJava: number };
+  }> => http.post("/api/v1/java/ensure", { minecraftVersion }),
 };

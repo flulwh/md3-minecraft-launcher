@@ -43,8 +43,8 @@ function ToolCard(props: { icon: string; title: string; hint: string; children: 
   return (
     <section class="fk-card studio-tool" aria-label={props.title}>
       <header class="studio-tool__head">
-        <span class="studio-tool__icon"><AppIcon name={props.icon} size={17} /></span>
-        <div>
+        <span class="studio-tool__icon"><AppIcon name={props.icon} size={18} /></span>
+        <div class="studio-tool__copy">
           <h3>{props.title}</h3>
           <p>{props.hint}</p>
         </div>

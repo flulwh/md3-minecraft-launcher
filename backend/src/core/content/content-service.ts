@@ -8,6 +8,7 @@ import { Database } from "../../infrastructure/database/database.js";
 import { EventBus, Events } from "../../websocket/events.js";
 import { InstanceService } from "../../services/instance-service.js";
 import { DownloadError, ValidationError } from "../../errors/index.js";
+import { redactProcessLine } from "../process/log-redaction.js";
 import { ExtractBudget } from "../../utils/zip-safety.js";
 import { resolveInside } from "../../utils/paths.js";
 import { DownloadManager } from "../download/download-manager.js";
@@ -634,16 +635,59 @@ export class ContentManager {
     await fs.promises.unlink(file);
   }
 
+  /** Renames one screenshot. The new name must stay inside the screenshots folder. */
+  async renameScreenshot(instanceId: string, name: string, nextName: string): Promise<ScreenshotEntry> {
+    const file = await this.screenshotPath(instanceId, name);
+    const trimmed = nextName.trim();
+    const next = trimmed.toLowerCase().endsWith(".png") ? trimmed : `${trimmed}.png`;
+    if (next === name) {
+      const stat = fs.statSync(file);
+      return { name, sizeBytes: stat.size, lastModified: new Date(stat.mtimeMs).toISOString() };
+    }
+    assertScreenshotName(next);
+    const dir = path.join(this.instances.gameDirectory(instanceId), "screenshots");
+    const dest = resolveInside(dir, next);
+    if (fs.existsSync(dest)) throw new ValidationError("已有同名截图");
+    await fs.promises.rename(file, dest);
+    const stat = fs.statSync(dest);
+    return { name: next, sizeBytes: stat.size, lastModified: new Date(stat.mtimeMs).toISOString() };
+  }
+
   /** Absolute path of a screenshot after validating it stays inside the folder. */
   async screenshotPath(instanceId: string, name: string): Promise<string> {
     await this.instances.require(instanceId);
-    if (!/^[A-Za-z0-9][A-Za-z0-9 ._\-()\[\]]{0,128}\.png$/i.test(name)) {
-      throw new ValidationError("截图文件名无效");
-    }
+    assertScreenshotName(name);
     const dir = path.join(this.instances.gameDirectory(instanceId), "screenshots");
     const file = resolveInside(dir, name);
     if (!fs.existsSync(file)) throw new ValidationError("截图不存在");
     return file;
+  }
+
+  /**
+   * Uploads latest.log to mclo.gs after best-effort token redaction.
+   * The returned URL is public for as long as mclo.gs retains the paste.
+   */
+  async shareLatestLog(instanceId: string): Promise<{ id: string; url: string }> {
+    const file = await this.gameLogPath(instanceId, "latest.log");
+    const raw = await fs.promises.readFile(file, "utf8");
+    const redacted = redactLogText(raw);
+    const content = trimLogForShare(redacted);
+    if (!content.trim()) throw new ValidationError("latest.log 为空，无法分享");
+    const response = await fetch("https://api.mclo.gs/1/log", {
+      method: "POST",
+      headers: { "content-type": "application/json", "user-agent": "flu-launcher" },
+      body: JSON.stringify({
+        content,
+        source: "flu",
+        metadata: [{ key: "launcher", value: "flu", label: "Launcher", visible: true }],
+      }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    const payload = await response.json().catch(() => null) as { success?: boolean; id?: string; url?: string; error?: string } | null;
+    if (!response.ok || !payload?.success || !payload.id) {
+      throw new ValidationError(payload?.error || "日志上传失败，请稍后重试");
+    }
+    return { id: payload.id, url: payload.url || `https://mclo.gs/${payload.id}` };
   }
 
   private async installDatapack(
@@ -932,7 +976,11 @@ export class ContentManager {
     });
     const out: MarketUpdateEntry[] = [];
     for (const row of rows) {
+      // Worlds are always saved as a new copy and data packs need a target
+      // world, so neither can be replaced in place by an update.
+      if (!MARKET_TYPE_TO_KIND[row.type as MarketContentType]) continue;
       try {
+        const current = await this.db.client.marketVersion.findUnique({ where: { id: row.versionId } });
         const versions = await this.market.versions(
           row.marketItem.provider as MarketProviderId,
           row.marketItem.externalId,
@@ -940,7 +988,10 @@ export class ContentManager {
         // Providers return versions newest-first. Only versions that appear
         // before the installed one can be an upgrade; an installed version
         // that is no longer listed is left untouched instead of downgraded.
-        const installedIndex = versions.findIndex((version) => version.id === row.versionId);
+        // row.versionId is our own MarketVersion row id, so the provider release
+        // is identified by the file it was installed from.
+        const installedIndex = versions.findIndex((version) =>
+          version.id === row.versionId || (Boolean(current?.fileUrl) && version.fileUrl === current?.fileUrl));
         if (installedIndex <= 0) continue;
         const latest = versions.find((version) => {
           if (versions.indexOf(version) >= installedIndex) return false;
@@ -952,7 +1003,6 @@ export class ContentManager {
           return loaders.length === 0 || loaders.includes(instance.loader);
         });
         if (!latest) continue;
-        const current = await this.db.client.marketVersion.findUnique({ where: { id: row.versionId } });
         out.push({
           projectId: row.marketItem.externalId,
           provider: row.marketItem.provider as MarketProviderId,
@@ -979,11 +1029,12 @@ export class ContentManager {
    * time. A failure on one project is recorded and the remaining updates still
    * run, mirroring the per-project error isolation of checkMarketUpdates.
    */
-  async applyMarketUpdates(instanceId: string): Promise<{
+  async applyMarketUpdates(instanceId: string, projectIds?: string[]): Promise<{
     updated: string[];
     failed: Array<{ projectId: string; name: string; error: string }>;
   }> {
-    const updates = await this.checkMarketUpdates(instanceId);
+    const wanted = projectIds && projectIds.length > 0 ? new Set(projectIds) : null;
+    const updates = (await this.checkMarketUpdates(instanceId)).filter((update) => !wanted || wanted.has(update.projectId));
     const updated: string[] = [];
     const failed: Array<{ projectId: string; name: string; error: string }> = [];
     for (const update of updates) {
@@ -1132,20 +1183,17 @@ export class ContentManager {
         name.slice(0, -MOD_DISABLED_SUFFIX.length).endsWith(`.${ext}`);
       if (!isActive && !isDisabled) continue;
       const base = isActive ? name : name.slice(0, -MOD_DISABLED_SUFFIX.length);
-      if (isActive) {
-        let size = 0;
-        let mtimeMs = 0;
-        try {
-          const st = fs.statSync(path.join(dir, name));
-          size = st.size;
-          mtimeMs = st.mtimeMs;
-        } catch {
-          /* ignore unreadable */
-        }
-        byBase.set(base, { exists: true, size, mtimeMs });
-      } else if (!byBase.has(base)) {
-        byBase.set(base, { exists: false, size: 0, mtimeMs: 0 });
+      if (!isActive && byBase.has(base)) continue;
+      let size = 0;
+      let mtimeMs = 0;
+      try {
+        const st = fs.statSync(path.join(dir, name));
+        size = st.size;
+        mtimeMs = st.mtimeMs;
+      } catch {
+        /* ignore unreadable */
       }
+      byBase.set(base, { exists: isActive, size, mtimeMs });
     }
     return [...byBase.entries()]
       .map(([fileName, v]) => ({ fileName, size: v.size, mtimeMs: v.mtimeMs, enabled: v.exists }))
@@ -1283,6 +1331,37 @@ function uniqueWorldName(savesDir: string, base: string): string {
   let name = base;
   for (let i = 2; fs.existsSync(path.join(savesDir, name)); i += 1) name = `${base} (${i})`;
   return name;
+}
+
+function assertScreenshotName(name: string): void {
+  if (
+    !name
+    || name.length > 132
+    || !/\.png$/i.test(name)
+    || name === ".png"
+    || /[\\/]/.test(name)
+    || name.includes("..")
+    || /[\x00-\x1f]/.test(name)
+  ) {
+    throw new ValidationError("截图文件名无效");
+  }
+}
+
+function redactLogText(text: string): string {
+  return text.split(/\r?\n/).map((line) => redactProcessLine(line, [])).join("\n");
+}
+
+function trimLogForShare(text: string): string {
+  const lines = text.split(/\r?\n/);
+  const limited = lines.length > 25_000 ? lines.slice(-25_000) : lines;
+  let out = limited.join("\n");
+  const maxBytes = 8 * 1024 * 1024;
+  if (Buffer.byteLength(out, "utf8") <= maxBytes) return out;
+  const notice = "\n\n[flu: 日志过长，已保留末尾部分]\n\n";
+  while (Buffer.byteLength(out, "utf8") > maxBytes - Buffer.byteLength(notice, "utf8") && out.length > 1024) {
+    out = out.slice(Math.ceil(out.length / 8));
+  }
+  return notice + out;
 }
 
 function assertSafeWorldName(name: string): string {

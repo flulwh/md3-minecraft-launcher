@@ -1,5 +1,5 @@
 import { http } from "./http";
-import type { YggdrasilLoginInput, PublicAccount } from "./types";
+import type { YggdrasilLoginInput, PublicAccount, MicrosoftDeviceStart } from "./types";
 
 export const accountsApi = {
   list: (): Promise<PublicAccount[]> => http.get("/api/v1/accounts"),
@@ -12,4 +12,8 @@ export const accountsApi = {
     http.post("/api/v1/auth/yggdrasil", input),
   refresh: (id: string): Promise<PublicAccount> =>
     http.post(`/api/v1/accounts/${encodeURIComponent(id)}/refresh`),
+  startMicrosoft: (): Promise<MicrosoftDeviceStart> =>
+    http.post("/api/v1/auth/microsoft/start", {}),
+  pollMicrosoft: (deviceCode: string): Promise<PublicAccount | { pending: true }> =>
+    http.post("/api/v1/auth/microsoft/poll", { deviceCode }),
 };

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { heapCapMb, minecraftMinor, recommendMemory } from "../src/core/memory/memory-recommendation.js";
+import { sliderMaxMb } from "../src/core/memory/system-memory.js";
 
 describe("memory-recommendation", () => {
   it("parses minecraft minor versions", () => {
@@ -33,5 +34,23 @@ describe("memory-recommendation", () => {
     const small = recommendMemory({ totalMemMb: 4096, minecraftVersion: "1.21", loader: "forge", modCount: 300 });
     expect(small.recommendedMb).toBeLessThanOrEqual(2048);
     expect(small.minMb).toBeLessThanOrEqual(small.recommendedMb);
+  });
+
+  it("lowers the recommendation when free RAM is tight", () => {
+    const tight = recommendMemory({
+      totalMemMb: 16384,
+      freeMemMb: 3072,
+      minecraftVersion: "1.20.1",
+      loader: "fabric",
+      modCount: 120,
+    });
+    expect(tight.recommendedMb).toBeLessThanOrEqual(2048);
+    expect(tight.reason).toContain("可用内存");
+  });
+
+  it("lets the manual slider go past 8 GB on a large machine", () => {
+    expect(sliderMaxMb(8192)).toBeGreaterThanOrEqual(6144);
+    expect(sliderMaxMb(32768)).toBeGreaterThanOrEqual(10240);
+    expect(sliderMaxMb(32768)).toBeLessThanOrEqual(24576);
   });
 });

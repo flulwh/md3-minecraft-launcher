@@ -10,10 +10,12 @@ import {
   useLoaderVersions,
   useLoaders,
   useSettings,
+  useSystemMemory,
   useVersions,
 } from "../hooks/queries";
 import { toast } from "../stores/toastStore";
-import { MEMORY_PRESETS_MB } from "../theme/tokens";
+import { MemoryStatusCard } from "./MemoryStatusCard";
+import { formatMemoryMb, sliderMarks, sliderMaxMb } from "../lib/memory";
 
 /** Memory flags configured via the dedicated slider; reject them in free-text JVM args (#5). */
 const MEMORY_JVM_RE = /^-X(?:mx|ms|ss)[0-9.]+[kmgt]?$/i;
@@ -30,7 +32,10 @@ export function CreateInstanceDialog(props: CreateInstanceDialogProps) {
   const snapshots = useVersions({ type: "snapshot", limit: 300 });
   const loaders = useLoaders();
   const settings = useSettings();
+  const systemMemory = useSystemMemory();
   const java = useJavaRuntimes();
+  const memoryAuto = () => settings.data?.memoryAuto === true;
+  const memoryMax = () => sliderMaxMb(systemMemory.data?.totalMemMb, memory());
 
   const [name, setName] = createSignal("");
   const [version, setVersion] = createSignal<ManifestVersion | null>(null);
@@ -76,7 +81,11 @@ export function CreateInstanceDialog(props: CreateInstanceDialogProps) {
     setVersion(null);
     setLoader("vanilla");
     setLoaderVersion(null);
-    setMemory(settings.data?.defaultMemoryMaxMb ?? 2048);
+    setMemory(
+      settings.data?.memoryAuto
+        ? (systemMemory.data?.recommendedMb ?? settings.data?.defaultMemoryMaxMb ?? 2048)
+        : (settings.data?.defaultMemoryMaxMb ?? 2048),
+    );
     setJavaPath("");
     setWidth("854");
     setHeight("480");
@@ -348,16 +357,23 @@ export function CreateInstanceDialog(props: CreateInstanceDialogProps) {
         <section class="create-field">
           <div class="create-field__head">
             <label class="create-field__label">最大内存</label>
-            <span class="create-field__hint">最小内存将自动设为其一半</span>
+            <span class="create-field__hint">{memoryAuto() ? "已开启自动分配，启动时按本机内存计算" : "最小内存将自动设为其一半"}</span>
           </div>
+          <MemoryStatusCard
+            snapshot={systemMemory.data}
+            auto={memoryAuto()}
+            recommendedMb={systemMemory.data?.recommendedMb}
+            reason={systemMemory.data?.reason}
+          />
           <Slider
             value={memory()}
             onChange={setMemory}
             min={512}
-            max={8192}
+            max={memoryMax()}
             step={256}
-            marks={MEMORY_PRESETS_MB.filter((value) => value >= 512)}
-            format={(value) => `${value} MB · ${(value / 1024).toFixed(value % 1024 === 0 ? 0 : 1)} GB`}
+            marks={sliderMarks(memoryMax())}
+            format={formatMemoryMb}
+            disabled={memoryAuto()}
           />
         </section>
 

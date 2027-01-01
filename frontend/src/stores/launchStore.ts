@@ -114,14 +114,32 @@ export const launchStore = create<LaunchStore>((set, getState) => ({
     set((state) => {
       const next = { ...state.byInstance };
       for (const s of sessions) {
-        if (s.status === "starting" || s.status === "running") {
-          next[s.instanceId] = {
-            ...(next[s.instanceId] ?? idleState()),
-            phase: s.status === "running" ? "running" : "launching",
-            sessionId: s.sessionId,
-            pid: s.pid,
-          };
-        }
+        if (s.status !== "starting" && s.status !== "running") continue;
+        const current = next[s.instanceId];
+        // The list may be older than an event already applied for this session.
+        if (current?.sessionId === s.sessionId && ["stopping", "stopped", "crashed"].includes(current.phase)) continue;
+        next[s.instanceId] = {
+          ...(current ?? idleState()),
+          phase: s.status === "running" ? "running" : "launching",
+          sessionId: s.sessionId,
+          pid: s.pid,
+        };
+      }
+      // Exit events are not replayed after a reconnect: settle sessions the
+      // backend reports as ended or no longer knows. "launching" keeps its own
+      // timeout because the process may not be registered yet.
+      for (const [instanceId, current] of Object.entries(next)) {
+        if (!current.sessionId || !["running", "stopping"].includes(current.phase)) continue;
+        const session = sessions.find((s) => s.sessionId === current.sessionId);
+        if (session && session.status !== "stopped" && session.status !== "crashed") continue;
+        const crashed = session?.status === "crashed";
+        next[instanceId] = {
+          ...current,
+          phase: crashed ? "crashed" : "stopped",
+          exitCode: session?.exitCode ?? null,
+          crashReason: crashed ? session.crashReason ?? null : null,
+          crashDiagnosis: crashed ? session.diagnosis ?? null : null,
+        };
       }
       return { byInstance: next };
     }),

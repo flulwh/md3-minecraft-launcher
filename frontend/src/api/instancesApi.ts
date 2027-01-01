@@ -80,6 +80,8 @@ export const instancesApi = {
   // ---- Phase 8 health / deletion summary ----
   health: (id: string, deep?: boolean): Promise<HealthReport> =>
     http.get(`/api/v1/instances/${id}/health${deep ? "?deep=true" : ""}`),
+  readiness: (id: string): Promise<import("./types").InstanceReadiness> =>
+    http.get(`/api/v1/instances/${id}/readiness`),
   predelete: (id: string): Promise<DeleteSummary> =>
     http.get(`/api/v1/instances/${id}/predelete`),
   memoryRecommendation: (id: string): Promise<MemoryRecommendation> =>

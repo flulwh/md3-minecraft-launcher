@@ -17,8 +17,9 @@ body,
 body {
   background: var(--fabric-page, #fff);
   color: var(--fabric-text, #1e1e1e);
-  font-family: Inter, "Segoe UI", "Microsoft YaHei", sans-serif;
-  -webkit-font-smoothing: antialiased;
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "Segoe UI", "PingFang SC", "Noto Sans SC", sans-serif;
+  -webkit-font-smoothing: auto;
+  text-rendering: auto;
 }
 
 button,

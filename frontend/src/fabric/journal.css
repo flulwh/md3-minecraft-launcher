@@ -88,7 +88,7 @@ html,
 }
 
 body, button, input, textarea, select { font-family: var(--flu-body); }
-body { font-size: 13.5px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+body { font-size: 14px; line-height: 1.55; -webkit-font-smoothing: auto; }
 ::selection { background: var(--flu-flame); color: var(--flu-flame-ink); }
 :where(a, button, input, textarea, select, [tabindex]):focus-visible {
   outline: 2px solid var(--flu-flame);
@@ -578,7 +578,7 @@ html:not([data-flu-ready]) [data-reveal] { opacity: 1; transform: none; }
 /* All editorial motion is derived from the --flu-t-* scale.
    Interactive feedback: fast · Containers: base · Route entry: slow · Reveal: long. */
 @keyframes flu-rise { from { opacity: 0; transform: translateY(26px); } to { opacity: 1; transform: none; } }
-@keyframes flu-page { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes flu-page { from { opacity: 1; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
 .home-hero__title, .home-hero__sub, .home-hero__facts, .home-hero__actions, .home-deck {
   animation-name: flu-rise;

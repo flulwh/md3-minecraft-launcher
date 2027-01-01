@@ -6,6 +6,7 @@ import { JavaRuntimeManager } from "../java/java-runtime-manager.js";
 import { ModLoaderAdapter } from "./mod-loader-adapter.js";
 import { FabricAdapter, QuiltAdapter } from "./meta-profile-adapters.js";
 import { ForgeAdapter, NeoForgeAdapter } from "./installer-adapters.js";
+import { LiteLoaderAdapter } from "./liteloader-adapter.js";
 import type { SettingsService } from "../../services/settings-service.js";
 
 export class LoaderRegistry {
@@ -16,7 +17,8 @@ export class LoaderRegistry {
     const quilt = new QuiltAdapter(config, http, store, logger, settings);
     const forge = new ForgeAdapter(config, http, store, javaManager, logger, settings);
     const neoforge = new NeoForgeAdapter(config, http, store, javaManager, logger, settings);
-    for (const a of [fabric, forge, neoforge, quilt]) this.adapters.set(a.id, a);
+    const liteloader = new LiteLoaderAdapter(http, store, logger);
+    for (const a of [fabric, forge, neoforge, quilt, liteloader]) this.adapters.set(a.id, a);
   }
 
   get(id: string): ModLoaderAdapter | undefined {

@@ -345,7 +345,7 @@ export class JavaRuntimeManager {
 
   private async addManagedRuntimes(candidates: Set<string>): Promise<void> {
     const found = await walkForJavaExecutables([this.config.runtimesDir], {
-      maxDepth: 3,
+      maxDepth: 6,
       followSymlinks: true,
       maxDirs: 2_000,
       timeBudgetMs: 3_000,
@@ -495,13 +495,18 @@ export class JavaRuntimeManager {
     }
 
     const vendor = guessVendorFromPath(bin);
+    const managedRoot = path.resolve(this.config.runtimesDir);
+    const resolved = path.resolve(bin);
+    const managed = process.platform === "win32"
+      ? resolved.toLowerCase().startsWith(managedRoot.toLowerCase())
+      : resolved.startsWith(managedRoot);
     return {
       path: bin,
       majorVersion: parsedVersion.majorVersion,
       architecture,
       versionString: parsedVersion.versionString,
       ...(vendor !== null ? { vendor } : {}),
-      source: "system",
+      source: managed ? "managed" : "system",
     };
   }
 

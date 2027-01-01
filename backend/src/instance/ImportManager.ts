@@ -21,7 +21,7 @@ export interface ImportOptions {
 
 export interface ImportResult {
   instance: InstanceDto;
-  format: "md3" | "mrpack" | "curseforge";
+  format: "md3" | "mrpack" | "curseforge" | "technic" | "ftb";
   fileCount: number;
   /** Shared game files must be installed and verified after import. */
   pendingInstall: boolean;
@@ -132,7 +132,7 @@ export class ImportManager {
     if (curseForgeRoot !== null) {
       return this.importCurseForge(zip, entries, curseForgeRoot, opts);
     }
-    throw new ValidationError("无法识别的实例包格式（需要 MD3 包、Modrinth .mrpack 或 CurseForge zip）");
+    throw new ValidationError("无法识别的实例包格式（需要 MD3 包、Modrinth .mrpack 或 CurseForge zip）。Technic / FTB 请使用链接或项目 ID 导入。");
   }
 
   private async importMd3(
@@ -153,7 +153,7 @@ export class ImportManager {
     }
     if (!manifest || manifest.format !== "md3-instance" || manifest.version !== 1 ||
         typeof manifest.minecraftVersion !== "string" || !manifest.minecraftVersion.trim() ||
-        (manifest.loader !== undefined && !["vanilla", "fabric", "forge", "neoforge", "quilt"].includes(manifest.loader))) {
+        (manifest.loader !== undefined && !["vanilla", "fabric", "forge", "neoforge", "quilt", "liteloader"].includes(manifest.loader))) {
       throw new ValidationError("不是有效的 MD3 实例包");
     }
 
@@ -469,6 +469,42 @@ export class ImportManager {
     return data;
   }
 
+  async createLegacyInstance(
+    name: string,
+    minecraftVersion: string,
+    loader: string,
+    loaderVersion: string | null,
+  ): Promise<InstanceDto> {
+    const trimmed = name.trim().slice(0, 64) || "Imported Pack";
+    return this.createFor(trimmed, minecraftVersion, loader, loaderVersion);
+  }
+
+  gameDirectory(instanceId: string): string {
+    return this.instances.gameDirectory(instanceId);
+  }
+
+  async deleteInstance(instanceId: string): Promise<void> {
+    await this.instances.delete(instanceId);
+  }
+
+  async extractArchiveIntoInstance(instanceId: string, archivePath: string): Promise<number> {
+    const AdmZip = (await import("adm-zip")).default;
+    const zip = new AdmZip(archivePath);
+    const gameRoot = this.instances.gameDirectory(instanceId);
+    const budget = new ExtractBudget();
+    let fileCount = 0;
+    for (const entry of zip.getEntries()) {
+      const rel = entry.entryName.replace(/\\/g, "/").replace(/^(\.\/)+/, "");
+      if (!rel || rel.endsWith("/")) continue;
+      budget.reserve(entry);
+      const safe = resolveInside(gameRoot, rel);
+      fs.mkdirSync(path.dirname(safe), { recursive: true });
+      fs.writeFileSync(safe, this.readEntryData(entry, budget));
+      fileCount += 1;
+    }
+    return fileCount;
+  }
+
   private async createFor(
     name: string,
     minecraftVersion: string,
@@ -499,7 +535,7 @@ export class ImportManager {
 
 export function normalizeLoader(loader: string): string {
   if (loader === "neoforge") return "neoforge";
-  if (loader === "fabric" || loader === "forge" || loader === "quilt") return loader;
+  if (loader === "fabric" || loader === "forge" || loader === "quilt" || loader === "liteloader") return loader;
   return "vanilla";
 }
 
@@ -512,6 +548,7 @@ export function parseCurseForgeLoader(id: string): { loader: string; version: st
     ["fabric-", "fabric"],
     ["quilt-", "quilt"],
     ["forge-", "forge"],
+    ["liteloader-", "liteloader"],
   ];
   for (const [prefix, loader] of prefixes) {
     if (!lower.startsWith(prefix)) continue;

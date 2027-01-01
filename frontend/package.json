@@ -1,8 +1,9 @@
 {
   "name": "minecraft-launcher-ui",
   "private": true,
-  "version": "0.1.0",
-  "description": "Minecraft Launcher desktop UI - Electron + SolidJS + Material Design 3",
+  "version": "1.0.0",
+  "description": "flu Minecraft launcher desktop UI",
+  "author": "flu",
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "vite",
@@ -14,8 +15,12 @@
   "dependencies": {
     "@solidjs/router": "0.15.4",
     "@tanstack/solid-query": "5.108.9",
+    "@tanstack/solid-virtual": "^3.14.7",
+    "@usefluid/motion": "^0.1.2",
+    "animate.css": "^4.1.1",
     "lucide-solid": "1.94.0",
     "material-symbols": "^0.46.0",
+    "motion": "^15.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "solid-js": "1.9.21"
@@ -27,11 +32,45 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "electron": "^44.0.0",
+    "electron-builder": "^26.0.12",
     "jsdom": "^31.3.0",
     "typescript": "^7.0.2",
     "vite": "^8.2.2",
     "vite-plugin-electron": "^1.1.1",
     "vite-plugin-solid": "2.11.17",
     "vitest": "^3.2.7"
+  },
+  "build": {
+    "appId": "app.flu.launcher",
+    "productName": "flu",
+    "electronDist": "node_modules/electron/dist",
+    "directories": {
+      "output": "../release"
+    },
+    "files": [
+      "dist/**/*",
+      "dist-electron/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "pack/backend",
+        "to": "backend"
+      }
+    ],
+    "afterPack": "scripts/after-pack.cjs",
+    "asar": true,
+    "compression": "maximum",
+    "electronLanguages": [
+      "zh-CN",
+      "en-US"
+    ],
+    "win": {
+      "target": [
+        "dir"
+      ],
+      "icon": "build-icon.png",
+      "signAndEditExecutable": true
+    }
   }
 }

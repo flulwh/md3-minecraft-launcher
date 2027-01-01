@@ -1,4 +1,6 @@
 import { For, Show, createEffect, createSignal, on, onCleanup } from "solid-js";
+import { createVirtualizer } from "@tanstack/solid-virtual";
+import { usePageActive } from "../layout/KeepAlivePages";
 import { logsApi, type SystemLogEntry, type SysLogLevel } from "../api/systemApi";
 import { AppIcon } from "../design-system/AppIcon";
 import { toast } from "../stores/toastStore";
@@ -32,13 +34,27 @@ const TAIL_LIMIT = 600;
  * offers level filtering, auto-scroll, copy and clear.
  */
 export function SystemLogPanel() {
+  const pageActive = usePageActive();
   const [minLevel, setMinLevel] = createSignal<SysLogLevel | "all">("all");
   const [entries, setEntries] = createSignal<SystemLogEntry[]>([]);
   const [lastId, setLastId] = createSignal<number>(0);
   const [autoScroll, setAutoScroll] = createSignal(true);
   const [loading, setLoading] = createSignal(true);
   const [error, setError] = createSignal("");
+  const [scrollEl, setScrollEl] = createSignal<HTMLDivElement>();
   let scrollRef: HTMLDivElement | undefined;
+
+  const virtualizer = createVirtualizer({
+    get count() {
+      return entries().length;
+    },
+    getScrollElement: () => {
+      const el = scrollEl();
+      return el?.isConnected ? el : null;
+    },
+    estimateSize: () => 22,
+    overscan: 12,
+  });
 
   // Reset history when the active filter changes.
   createEffect(
@@ -55,8 +71,9 @@ export function SystemLogPanel() {
 
   createEffect(
     on(
-      () => minLevel(),
-      () => {
+      () => [minLevel(), pageActive()] as const,
+      ([, active]) => {
+        if (!active) return;
         let alive = true;
         let timer: number | undefined;
 
@@ -71,6 +88,12 @@ export function SystemLogPanel() {
             if (!alive) return;
             setError("");
             setLoading(false);
+            if (res.lastId < lastId()) {
+              // Ids restart with the backend process; the old cursor would hide new logs.
+              setEntries([]);
+              setLastId(0);
+              return;
+            }
             // backfill when cursor is gone (e.g. after clear or first open)
             if (res.logs.length > 0) {
               setEntries((prev) => {
@@ -100,8 +123,9 @@ export function SystemLogPanel() {
   );
 
   createEffect(() => {
-    void entries();
-    if (autoScroll() && scrollRef) scrollRef.scrollTop = scrollRef.scrollHeight;
+    const count = entries().length;
+    if (!autoScroll() || count === 0 || !scrollEl()?.isConnected) return;
+    virtualizer.scrollToIndex(count - 1, { align: "end" });
   });
 
   const onScroll = (): void => {
@@ -146,7 +170,17 @@ export function SystemLogPanel() {
         <Switch checked={autoScroll()} onChange={setAutoScroll} label="自动滚动" />
       </div>
 
-      <div class="log-console system-log__console" ref={scrollRef} onScroll={onScroll} role="log" aria-label="后端详细日志" tabIndex={0}>
+      <div
+        class="log-console system-log__console"
+        ref={(el) => {
+          scrollRef = el;
+          setScrollEl(el);
+        }}
+        onScroll={onScroll}
+        role="log"
+        aria-label="后端详细日志"
+        tabIndex={0}
+      >
         <Show
           when={!loading()}
           fallback={
@@ -169,16 +203,40 @@ export function SystemLogPanel() {
                 </div>
               }
             >
-              <For each={entries()}>
-                {(entry) => (
-                  <div class="log-line system-log__line" data-level={entry.level === "fatal" ? "error" : entry.level}>
-                    <span class="system-log__time">{formatTime(entry.time)}</span>
-                    <span class="system-log__level" data-level={entry.level}>{entry.level.toUpperCase()}</span>
-                    <Show when={entry.module}><span class="system-log__module">{entry.module}</span></Show>
-                    <span class="log-line__text">{entry.text}</span>
-                  </div>
-                )}
-              </For>
+              <div class="system-log__virtual" style={{ height: `${virtualizer.getTotalSize()}px` }}>
+                <For each={virtualizer.getVirtualItems()}>
+                  {(item) => {
+                    const entry = () => entries()[item.index];
+                    return (
+                      <Show when={entry()}>
+                        {(row) => (
+                          <div
+                            class="log-line system-log__line"
+                            data-level={row().level === "fatal" ? "error" : row().level}
+                            data-index={item.index}
+                            ref={(el) => {
+                              el.dataset.index = String(item.index);
+                              virtualizer.measureElement(el);
+                            }}
+                            style={{
+                              position: "absolute",
+                              top: "0",
+                              left: "0",
+                              width: "100%",
+                              transform: `translateY(${item.start}px)`,
+                            }}
+                          >
+                            <span class="system-log__time">{formatTime(row().time)}</span>
+                            <span class="system-log__level" data-level={row().level}>{row().level.toUpperCase()}</span>
+                            <Show when={row().module}><span class="system-log__module">{row().module}</span></Show>
+                            <span class="log-line__text">{row().text}</span>
+                          </div>
+                        )}
+                      </Show>
+                    );
+                  }}
+                </For>
+              </div>
             </Show>
           </Show>
         </Show>

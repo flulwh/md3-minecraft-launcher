@@ -14,6 +14,8 @@ import { AssetService } from "./core/assets/asset-service.js";
 import { YggdrasilAuthService } from "./core/authentication/yggdrasil-auth-service.js";
 import { TokenCipher } from "./core/authentication/token-cipher.js";
 import { AuthenticationService } from "./core/authentication/authentication-service.js";
+import { MicrosoftAuthService } from "./core/authentication/microsoft-auth-service.js";
+import { JavaProvisioner } from "./core/java/java-provisioner.js";
 import { JavaRuntimeManager } from "./core/java/java-runtime-manager.js";
 import { MinecraftProcessManager } from "./core/process/process-manager.js";
 import { LoaderRegistry } from "./core/loaders/loader-registry.js";
@@ -65,10 +67,12 @@ export class AppContainer {
 
   readonly yggdrasil: YggdrasilAuthService;
   readonly cipher: TokenCipher;
+  readonly microsoft: MicrosoftAuthService;
   readonly auth: AuthenticationService;
 
   readonly javaManager: JavaRuntimeManager;
   readonly java: JavaService;
+  readonly javaProvisioner: JavaProvisioner;
 
   readonly instances: InstanceService;
   readonly processes: MinecraftProcessManager;
@@ -154,17 +158,21 @@ export class AppContainer {
       config.env.YGG_BASE_URL,
       this.logger.child({ module: "yggdrasil-auth" }),
     );
+    this.microsoft = new MicrosoftAuthService();
     this.auth = new AuthenticationService(
       config,
       this.db,
       this.yggdrasil,
       this.cipher,
       this.logger.child({ module: "auth" }),
+      this.microsoft,
+      this.settings,
     );
 
     // --- java
     this.javaManager = new JavaRuntimeManager(config, this.logger.child({ module: "java-manager" }));
     this.java = new JavaService(this.javaManager, this.db, this.logger.child({ module: "java-service" }));
+    this.javaProvisioner = new JavaProvisioner(config, this.java, this.logger.child({ module: "java-provisioner" }));
 
     // --- loaders (needed by launch + repair to resolve loader version-ids)
     this.loaders = new LoaderRegistry(config, this.http, this.versionStore, this.javaManager, this.logger.child({ module: "loaders" }), this.settings);
@@ -184,6 +192,8 @@ export class AppContainer {
       this.processes,
       this.logger.child({ module: "launch" }),
       this.loaders,
+      this.javaProvisioner,
+      this.settings,
     );
 
     // --- repair

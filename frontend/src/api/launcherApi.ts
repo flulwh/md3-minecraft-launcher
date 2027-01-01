@@ -1,4 +1,4 @@
-import { http } from "./http";
+import { API_BASE, http } from "./http";
 import type {
   CrashIncidentResponse,
   DownloadsResponse,
@@ -39,9 +39,10 @@ export const launchApi = {
     http.get("/api/v1/launch/sessions?live=1"),
   historySessions: (limit = 20): Promise<{ live: false; sessions: HistorySession[] }> =>
     http.get(`/api/v1/launch/sessions?limit=${limit}`),
-  stop: (sessionId: string): Promise<unknown> =>
+  /** `stopped: false` means there was no live process to stop. */
+  stop: (sessionId: string): Promise<{ stopped: boolean }> =>
     http.post(`/api/v1/launch/sessions/${sessionId}/stop`),
-  kill: (sessionId: string): Promise<unknown> =>
+  kill: (sessionId: string): Promise<{ killed: boolean }> =>
     http.post(`/api/v1/launch/sessions/${sessionId}/kill`),
   incident: (sessionId: string): Promise<CrashIncidentResponse> =>
     http.get(`/api/v1/launch/sessions/${sessionId}/incident`),
@@ -57,9 +58,11 @@ export const screenshotsApi = {
   list: (instanceId: string): Promise<ScreenshotEntry[]> =>
     http.get(`/api/v1/instances/${encodeURIComponent(instanceId)}/screenshots`),
   url: (instanceId: string, name: string): string =>
-    `/api/v1/instances/${encodeURIComponent(instanceId)}/screenshots/${encodeURIComponent(name)}`,
+    `${API_BASE}/api/v1/instances/${encodeURIComponent(instanceId)}/screenshots/${encodeURIComponent(name)}`,
   remove: (instanceId: string, name: string): Promise<{ deleted: string }> =>
     http.del(`/api/v1/instances/${encodeURIComponent(instanceId)}/screenshots/${encodeURIComponent(name)}`),
+  rename: (instanceId: string, name: string, nextName: string): Promise<ScreenshotEntry> =>
+    http.patch(`/api/v1/instances/${encodeURIComponent(instanceId)}/screenshots/${encodeURIComponent(name)}`, { name: nextName }),
 };
 
 export const gameLogsApi = {
@@ -67,6 +70,8 @@ export const gameLogsApi = {
     http.get(`/api/v1/instances/${encodeURIComponent(instanceId)}/gamelogs`),
   latestText: (instanceId: string): Promise<string> =>
     http.rawText(`/api/v1/instances/${encodeURIComponent(instanceId)}/gamelogs/latest.log`),
+  share: (instanceId: string): Promise<{ id: string; url: string }> =>
+    http.post(`/api/v1/instances/${encodeURIComponent(instanceId)}/gamelogs/share`),
 };
 
 export interface GameOptionEntry { key: string; value: string }

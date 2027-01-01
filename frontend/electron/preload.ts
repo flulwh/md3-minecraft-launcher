@@ -15,6 +15,7 @@ const api = {
   revealItem: (p: string): Promise<void> => ipcRenderer.invoke("shell:revealItem", p),
   pickImage: (): Promise<string | null> => ipcRenderer.invoke("dialog:pickImage"),
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke("dialog:pickFolder"),
+  pickJava: (): Promise<string | null> => ipcRenderer.invoke("dialog:pickJava"),
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke("shell:openExternal", url),
   writeText: (text: string): Promise<void> => ipcRenderer.invoke("clipboard:writeText", text),
   /**
@@ -23,6 +24,16 @@ const api = {
    * token yet (the Vite dev proxy injects the token itself in dev mode).
    */
   getApiToken: (): Promise<string | null> => ipcRenderer.invoke("launcher:apiToken"),
+  apiBase: (): string => ipcRenderer.sendSync("launcher:apiBase") as string,
+  checkUpdate: (): Promise<import("./app-update").DesktopUpdateInfo> => ipcRenderer.invoke("update:check"),
+  downloadUpdate: (url: string, assetName: string | null): Promise<string> =>
+    ipcRenderer.invoke("update:download", url, assetName),
+  installUpdate: (filePath: string): Promise<void> => ipcRenderer.invoke("update:install", filePath),
+  onUpdateProgress: (cb: (progress: { received: number; total: number | null; filePath: string | null }) => void): (() => void) => {
+    const listener = (_e: unknown, progress: { received: number; total: number | null; filePath: string | null }): void => cb(progress);
+    ipcRenderer.on("update:progress", listener);
+    return () => ipcRenderer.removeListener("update:progress", listener);
+  },
 };
 
 contextBridge.exposeInMainWorld("launcher", api);

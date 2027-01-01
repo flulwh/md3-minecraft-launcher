@@ -14,6 +14,8 @@ export interface JavaScanResult {
  */
 export class JavaService {
   private cache: JavaScanResult | null = null;
+  private scanInflight: Promise<JavaScanResult> | null = null;
+  private scanInflightDeep = false;
 
   constructor(
     private readonly manager: import("../core/java/java-runtime-manager.js").JavaRuntimeManager,
@@ -22,6 +24,22 @@ export class JavaService {
   ) {}
 
   async scan(options: JavaScanOptions = {}): Promise<JavaScanResult> {
+    const deep = options.deep === true;
+    if (this.scanInflight && (!deep || this.scanInflightDeep)) {
+      return this.scanInflight;
+    }
+    const run = this.scanInternal(options).finally(() => {
+      if (this.scanInflight === run) {
+        this.scanInflight = null;
+        this.scanInflightDeep = false;
+      }
+    });
+    this.scanInflight = run;
+    this.scanInflightDeep = deep;
+    return run;
+  }
+
+  private async scanInternal(options: JavaScanOptions = {}): Promise<JavaScanResult> {
     const detection = await this.manager.detectAllDetailed(options);
     const detected = detection.runtimes;
 
@@ -101,6 +119,7 @@ export class JavaService {
     if (this.cache && Date.now() - this.cache.scannedAt < 5 * 60_000) {
       return this.cache.runtimes;
     }
+    // Concurrent GET /java/runtimes calls share one in-flight scan.
     return (await this.scan()).runtimes;
   }
 

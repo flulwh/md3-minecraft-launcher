@@ -6,6 +6,11 @@ node_modules/
 dist/
 dist-electron/
 *.tsbuildinfo
+release/
+frontend/pack/
+installer/payload/
+installer/build/
+frontend/build-icon.png
 
 # Environment
 .env

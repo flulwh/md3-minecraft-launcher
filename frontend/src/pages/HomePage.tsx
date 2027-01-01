@@ -2,27 +2,21 @@ import { createMemo, createSignal, For, Show, type JSX } from "solid-js";
 import { A, useNavigate } from "@solidjs/router";
 import { AppIcon } from "../design-system/AppIcon";
 import {
-  Avatar, Badge, Button, Card, EmptyState, ErrorState, FieldValue, ProgressBar,
-  SectionTitle, Select, Skeleton, Tip, cx,
+  Avatar, Badge, Button, EmptyState, ErrorState, FieldValue, ProgressBar,
+  Select, Skeleton, Tip,
 } from "../fabrickit";
 import { AccountChip } from "../components/AccountChip";
 import { CreateInstanceDialog } from "../components/CreateInstanceDialog";
 import { InstanceCover } from "../components/InstanceCover";
 import { LaunchButton } from "../components/LaunchButton";
 import { ServerStatusCard } from "../components/ServerStatusCard";
-import { useAccounts, useDownloads, useHistorySessions, useInstances } from "../hooks/queries";
+import { useAccounts, useDownloads, useHistorySessions, useInstanceReadiness, useInstances, useJavaEnsure, useMarketUpdates } from "../hooks/queries";
+import { updatesForKind } from "../lib/contentUpdates";
 import { fmtBytes, fmtRelative, fmtSpeed, loaderLabel } from "../lib/format";
+import { toast } from "../stores/toastStore";
 import { downloadStore } from "../stores/downloadStore";
 import { launchStore } from "../stores/launchStore";
 import { uiStore } from "../stores/uiStore";
-
-const LOADER_TONE: Record<string, "accent" | "warning" | "success" | "neutral"> = {
-  fabric: "accent",
-  forge: "warning",
-  neoforge: "warning",
-  quilt: "accent",
-  vanilla: "neutral",
-};
 
 export function HomePage(): JSX.Element {
   const navigate = useNavigate();
@@ -30,6 +24,7 @@ export function HomePage(): JSX.Element {
   const accounts = useAccounts();
   const downloads = useDownloads();
   const history = useHistorySessions(50);
+  const ensureJava = useJavaEnsure();
   const [createOpen, setCreateOpen] = createSignal(false);
   const [selectedId, setSelectedId] = createSignal<string | null>(null);
   const launchStates = launchStore((state) => state.byInstance);
@@ -55,6 +50,9 @@ export function HomePage(): JSX.Element {
       ?? list[0]
       ?? null;
   });
+  const currentId = createMemo(() => current()?.id);
+  const readiness = useInstanceReadiness(currentId);
+  const contentUpdates = useMarketUpdates(currentId);
 
   const recent = createMemo(() => {
     const lastPlayed = lastPlayedByInstance();
@@ -69,10 +67,11 @@ export function HomePage(): JSX.Element {
     const list = accounts.data ?? [];
     return list.find((item) => item.id === preferredId)
       ?? list.find((item) => item.id === currentAccountId())
-      ?? list.find((item) => item.type === "yggdrasil")
+      ?? list.find((item) => item.type === "microsoft" || item.type === "yggdrasil")
       ?? list[0]
       ?? null;
   };
+  const launchAccount = createMemo(() => accountFor(current()?.preferredAccountId ?? null));
 
   const activeTasks = createMemo(() =>
     Object.values(overrides()).filter((task) => task.status === "downloading" || task.status === "pending"),
@@ -103,16 +102,13 @@ export function HomePage(): JSX.Element {
           style={{ "background-image": `url("${import.meta.env.BASE_URL}images/flu-world.jpg")` }}
         />
         <div class="home-hero__veil" aria-hidden="true" />
-        <div class="flu-hero__margin" aria-hidden="true">
-          <span>ISSUE {new Date().getFullYear()} — FLU FIELD NOTES</span>
-          <strong>{String(instanceCount()).padStart(2, "0")}</strong>
-        </div>
         <div class="home-hero__grid">
           <div class="home-hero__lead">
-            <div class="fk-eyebrow">FLU · MINECRAFT JAVA EDITION</div>
+            <div class="fk-eyebrow">Minecraft Java Edition</div>
             <h1 id="home-hero-title" class="home-hero__title">开始游戏</h1>
             <p class="home-hero__sub">
-              你的世界、账户与游戏文件都在这里。选一个实例，按下启动。
+              选一个实例，确认账户与内存后即可启动。<br />
+              世界、模组与下载都从这里继续。
             </p>
             <div class="home-hero__facts">
               <span><strong>{instanceCount()}</strong> 个实例</span>
@@ -123,8 +119,7 @@ export function HomePage(): JSX.Element {
             </div>
             <div class="home-hero__actions">
               <Button
-                variant="ghost"
-                data-magnetic
+                variant="soft"
                 icon={<AppIcon name="add" size={15} />}
                 onClick={() => setCreateOpen(true)}
               >
@@ -132,8 +127,7 @@ export function HomePage(): JSX.Element {
               </Button>
               <Button
                 href="/marketplace"
-                variant="link"
-                data-magnetic
+                variant="ghost"
                 trailing={<AppIcon name="arrow_forward" size={14} />}
               >
                 浏览内容市场
@@ -141,7 +135,7 @@ export function HomePage(): JSX.Element {
             </div>
           </div>
 
-          <div class="home-deck" data-tilt data-reveal>
+          <div class="home-deck">
             <Show
               when={!instances.isLoading}
               fallback={
@@ -201,10 +195,11 @@ export function HomePage(): JSX.Element {
                           />
                           <div class="home-deck__meta-line">
                             <span>Minecraft {instance().minecraftVersion}</span>
-                            <Badge size="sm" tone={LOADER_TONE[instance().loader] ?? "neutral"}>
+                            <span class="home-hero__dot" aria-hidden="true" />
+                            <span>
                               {loaderLabel(instance().loader)}
                               {instance().loaderVersion ? ` ${instance().loaderVersion}` : ""}
-                            </Badge>
+                            </span>
                           </div>
                         </div>
                       </div>
@@ -215,10 +210,15 @@ export function HomePage(): JSX.Element {
                         <FieldValue
                           label="启动账户"
                           value={
-                            accountFor(instance().preferredAccountId) ? (
+                            launchAccount() ? (
                               <span class="home-deck__account">
-                                <Avatar name={accountFor(instance().preferredAccountId)!.username} size="sm" tone="skin" />
-                                {accountFor(instance().preferredAccountId)!.username}
+                                <Avatar
+                                  name={launchAccount()!.profiles.find((profile) => profile.isActive)?.name ?? launchAccount()!.username}
+                                  src={launchAccount()!.profiles.find((profile) => profile.isActive)?.avatarUrl ?? launchAccount()!.profiles[0]?.avatarUrl}
+                                  size="sm"
+                                  tone="skin"
+                                />
+                                {launchAccount()!.username}
                               </span>
                             ) : (
                               <span class="home-deck__muted">未选择</span>
@@ -241,6 +241,50 @@ export function HomePage(): JSX.Element {
                           该实例尚未安装完成，启动前会自动补齐文件。
                         </div>
                       </Show>
+                      <Show when={updatesForKind(contentUpdates.data ?? []).length > 0}>
+                        <div class="home-deck__notice">
+                          <AppIcon name="sync" size={14} />
+                          有 {updatesForKind(contentUpdates.data ?? []).length} 个市场内容可更新。
+                          <A href={`/instances/${instance().id}`}>去更新</A>
+                        </div>
+                      </Show>
+                      <Show when={readiness.data}>
+                        {(report) => (
+                          <div class="home-ready" aria-label="启动就绪检查">
+                            <For each={report().items}>
+                              {(item) => (
+                                <div class="home-ready__item">
+                                  <span>{item.ok ? "已就绪" : "待补齐"} · {item.label}</span>
+                                  <Show when={!item.ok && item.action === "java"}>
+                                    <Button
+                                      size="sm"
+                                      variant="soft"
+                                      loading={ensureJava.isPending}
+                                      onClick={() => {
+                                        ensureJava.mutate(instance().minecraftVersion, {
+                                          onSuccess: (result) => {
+                                            toast.success(result.downloaded ? `已下载并检测 Java ${result.runtime.majorVersion}` : `已找到 Java ${result.runtime.majorVersion}`);
+                                            void readiness.refetch();
+                                          },
+                                          onError: (err) => toast.error(err instanceof Error ? err.message : "Java 准备失败"),
+                                        });
+                                      }}
+                                    >
+                                      下载 Java
+                                    </Button>
+                                  </Show>
+                                  <Show when={!item.ok && item.action === "account"}>
+                                    <Button size="sm" variant="ghost" onClick={() => navigate("/accounts")}>添加账户</Button>
+                                  </Show>
+                                  <Show when={!item.ok && item.action === "install"}>
+                                    <Button size="sm" variant="ghost" onClick={() => navigate(`/instances/${instance().id}?tab=settings`)}>去修复</Button>
+                                  </Show>
+                                </div>
+                              )}
+                            </For>
+                          </div>
+                        )}
+                      </Show>
                     </>
                   )}
                 </Show>
@@ -253,7 +297,7 @@ export function HomePage(): JSX.Element {
       <ServerStatusCard instanceId={current()?.id} />
 
       <div class="home-grid">
-        <section class="fk-card home-recent" aria-labelledby="home-recent-title" data-reveal>
+        <section class="fk-card home-recent home-library" aria-labelledby="home-recent-title">
           <header class="home-recent__head">
             <div>
               <h2 id="home-recent-title">最近使用</h2>
@@ -290,10 +334,14 @@ export function HomePage(): JSX.Element {
             >
               <div class="home-recent__list">
                 <For each={recent()}>
-                  {(instance) => {
+                  {(instance, index) => {
                     const phase = () => launchStates()[instance.id]?.phase ?? "idle";
                     return (
-                      <A class="home-row" href={`/instances/${instance.id}`}>
+                      <A
+                        class="home-row"
+                        href={`/instances/${instance.id}`}
+                        style={{ "--flu-enter-index": String(Math.min(index(), 3)) }}
+                      >
                         <InstanceCover size="sm" name={instance.name} loader={instance.loader} />
                         <div class="home-row__body">
                           <span class="home-row__name">{instance.name}</span>
@@ -315,7 +363,7 @@ export function HomePage(): JSX.Element {
           </Show>
         </section>
 
-        <aside class="home-side" data-reveal>
+        <aside class="home-side">
           <section class="fk-card home-transfer" aria-labelledby="home-transfer-title">
             <header class="home-card-head">
               <div class="home-card-head__icon"><AppIcon name="downloading" size={17} /></div>
@@ -342,7 +390,7 @@ export function HomePage(): JSX.Element {
                   </div>
                   <ProgressBar value={task().progressPct} tone="accent" size="sm" />
                   <div class="home-transfer__foot">
-                    <span>{fmtBytes(task().receivedBytes)} / {fmtBytes(task().totalBytes ?? 0)}</span>
+                    <span>{fmtBytes(task().receivedBytes)} / {fmtBytes(task().totalBytes)}</span>
                     <Show when={totalSpeed() > 0}><strong>{fmtSpeed(totalSpeed())}</strong></Show>
                   </div>
                 </div>

@@ -60,7 +60,11 @@ export function AccountChip(props: { instanceId: string }) {
           <Show when={account()} fallback={<AppIcon name="account_circle" size={14} />}>
             {(a) => (
               <>
-                <Avatar name={a().username} size="sm" />
+                <Avatar
+                  name={a().profiles.find((profile) => profile.isActive)?.name ?? a().username}
+                  src={a().profiles.find((profile) => profile.isActive)?.avatarUrl ?? a().profiles[0]?.avatarUrl}
+                  size="sm"
+                />
                 <span class="fk-account-chip__name">{a().username}</span>
               </>
             )}

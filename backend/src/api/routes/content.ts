@@ -77,6 +77,16 @@ export async function contentRoutes(app: FastifyInstance, c: AppContainer): Prom
     return ok(reply, { deleted: file });
   });
 
+  /** PATCH /instances/:id/screenshots/:file — rename one screenshot */
+  app.patch("/api/v1/instances/:id/screenshots/:file", async (req, reply) => {
+    const { id, file } = parseBody(
+      contentParamsSchema.omit({ kind: true }).extend({ file: z.string().min(1) }),
+      req.params,
+    );
+    const { name } = parseBody(z.object({ name: z.string().min(1).max(132) }), req.body);
+    return ok(reply, await c.content.renameScreenshot(id, file, name));
+  });
+
   /** GET /instances/:id/screenshots/:file — serve one screenshot PNG */
   app.get("/api/v1/instances/:id/screenshots/:file", async (req, reply) => {
     const { id, file } = parseBody(
@@ -94,6 +104,12 @@ export async function contentRoutes(app: FastifyInstance, c: AppContainer): Prom
   app.get("/api/v1/instances/:id/gamelogs", async (req, reply) => {
     const { id } = parseBody(contentParamsSchema.omit({ kind: true }), req.params);
     return ok(reply, await c.content.listGameLogs(id));
+  });
+
+  /** POST /instances/:id/gamelogs/share — upload latest.log to mclo.gs after redaction */
+  app.post("/api/v1/instances/:id/gamelogs/share", async (req, reply) => {
+    const { id } = parseBody(contentParamsSchema.omit({ kind: true }), req.params);
+    return ok(reply, await c.content.shareLatestLog(id));
   });
 
   /** GET /instances/:id/gamelogs/:file — serve one game log as plain text */

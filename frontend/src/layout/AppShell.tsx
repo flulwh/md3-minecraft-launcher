@@ -2,8 +2,8 @@ import { Toaster } from "../fabrickit";
 import { ShortcutDialog } from "../components/ShortcutDialog";
 import { useLocation, useNavigate } from "@solidjs/router";
 import { createEffect, createSignal, For, on, onCleanup, onMount, Show, type JSX } from "solid-js";
-import { MotionPage } from "../motion";
-import type { ContentKind, DownloadProgressData, EventEnvelope } from "../api/types";
+import { KeepAliveOutlet, prefetchKeepAlivePages } from "./KeepAlivePages";
+import type { DownloadProgressData, EventEnvelope } from "../api/types";
 import { CommandPalette } from "./CommandPalette";
 import { Sidebar } from "./Sidebar";
 import { StatusBar } from "./StatusBar";
@@ -18,12 +18,15 @@ import { uiStore } from "../stores/uiStore";
 import { wsStore } from "../stores/wsStore";
 import { wsClient } from "../ws/wsClient";
 import { instancesApi } from "../api/instancesApi";
+import { marketApi } from "../api/marketApi";
 import { useQueryClient } from "@tanstack/solid-query";
 import { qk, useDownloads, useLiveSessions } from "../hooks/queries";
+import { marketStore } from "../stores/marketStore";
 import { bindActions, startLaunch } from "../lib/actions";
 import { APP_NAME } from "../theme/tokens";
+import { UpdatePrompt } from "../components/UpdatePrompt";
 
-function dispatchWsEvent(env: EventEnvelope, qc: ReturnType<typeof useQueryClient>): void {
+export function dispatchWsEvent(env: EventEnvelope, qc: ReturnType<typeof useQueryClient>): void {
   switch (env.type) {
     case "download.progress": {
       // Progress frames arrive batched ({ tasks: [...] }) to keep the renderer
@@ -51,7 +54,7 @@ function dispatchWsEvent(env: EventEnvelope, qc: ReturnType<typeof useQueryClien
       break;
     }
     case "download.state": {
-      const { taskId } = env.data as { taskId: string; status: "paused" | "cancelled" };
+      const { taskId } = env.data as import("../api/types").DownloadStateData;
       downloadStore.getState().onCompleted(taskId);
       void qc.invalidateQueries({ queryKey: qk.downloads });
       break;
@@ -86,21 +89,24 @@ function dispatchWsEvent(env: EventEnvelope, qc: ReturnType<typeof useQueryClien
     case "minecraft.starting": {
       const d = env.data as { pid: number | null; sessionId: string };
       launchStore.getState().onStarting(env.instanceId ?? "", d.sessionId, d.pid);
+      void qc.invalidateQueries({ queryKey: qk.liveSessions });
       break;
     }
     case "minecraft.started": {
       const d = env.data as { pid: number | null; sessionId: string };
       launchStore.getState().onStarted(env.instanceId ?? "", d.sessionId, d.pid);
+      void qc.invalidateQueries({ queryKey: qk.liveSessions });
       break;
     }
     case "minecraft.log":
       if (env.instanceId) logStore.getState().append(env.instanceId, env.data as import("../api/types").MinecraftLogData);
       break;
     case "minecraft.exit": {
-      const d = env.data as { exitCode: number | null; signal?: string | null; sessionId: string };
+      const d = env.data as import("../api/types").MinecraftExitData;
       launchStore.getState().onExit(env.instanceId ?? "", d.sessionId, d.exitCode);
       void qc.invalidateQueries({ queryKey: qk.liveSessions });
       void qc.invalidateQueries({ queryKey: qk.historySessions });
+      void qc.invalidateQueries({ queryKey: qk.playtime });
       break;
     }
     case "minecraft.crash": {
@@ -114,6 +120,8 @@ function dispatchWsEvent(env: EventEnvelope, qc: ReturnType<typeof useQueryClien
       );
       toastStore.getState().push(`Minecraft 异常退出：${d.reason}`, "error");
       void qc.invalidateQueries({ queryKey: qk.liveSessions });
+      void qc.invalidateQueries({ queryKey: qk.historySessions });
+      void qc.invalidateQueries({ queryKey: qk.playtime });
       break;
     }
     case "instance.updated": {
@@ -126,9 +134,13 @@ function dispatchWsEvent(env: EventEnvelope, qc: ReturnType<typeof useQueryClien
       void qc.invalidateQueries({ queryKey: qk.java });
       break;
     case "content.changed": {
-      const kind = (env.data as { kind: ContentKind }).kind;
+      const { kind } = env.data as import("../api/types").ContentChangedData;
       if (env.instanceId && kind) {
-        void qc.invalidateQueries({ queryKey: qk.content(env.instanceId, kind) });
+        if (kind === "datapack" || kind === "world") {
+          void qc.invalidateQueries({ queryKey: ["market", "worlds", env.instanceId] });
+        } else {
+          void qc.invalidateQueries({ queryKey: qk.content(env.instanceId, kind) });
+        }
         void qc.invalidateQueries({ queryKey: ["market", "installed", env.instanceId] });
       }
       break;
@@ -146,10 +158,11 @@ function pageTitle(path: string): string {
   if (path.startsWith("/downloads")) return "下载";
   if (path.startsWith("/studio")) return "工作室";
   if (path.startsWith("/accounts")) return "账户";
+  if (path.startsWith("/help")) return "帮助";
   return "设置";
 }
 
-export function AppShell(props: { children?: JSX.Element }): JSX.Element {
+export function AppShell(_props: { children?: JSX.Element }): JSX.Element {
   const qc = useQueryClient();
   const [shortcutsOpen, setShortcutsOpen] = createSignal(false);
   const navigate = useNavigate();
@@ -180,7 +193,9 @@ export function AppShell(props: { children?: JSX.Element }): JSX.Element {
         const isPop = popPending;
         popPending = false;
         if (previousPathname !== undefined) scrollPositions.set(previousPathname, main.scrollTop);
-        main.scrollTop = isPop ? (scrollPositions.get(pathname) ?? 0) : 0;
+        // Keep-alive revisits restore the previous scroll instead of jumping to the top.
+        const cached = scrollPositions.get(pathname);
+        main.scrollTop = cached !== undefined && (isPop || cached > 0) ? cached : 0;
         document.title = `${pageTitle(pathname)} · ${APP_NAME}`;
         onCleanup(() => {
           if (mainEl) scrollPositions.set(pathname, mainEl.scrollTop);
@@ -199,6 +214,20 @@ export function AppShell(props: { children?: JSX.Element }): JSX.Element {
     wsClient.connect();
     const off = wsClient.on((env) => dispatchWsEvent(env, qc));
     onCleanup(off);
+    prefetchKeepAlivePages();
+    const idle = window.requestIdleCallback ?? ((cb: IdleRequestCallback) => window.setTimeout(() => cb({ didTimeout: false, timeRemaining: () => 0 } as IdleDeadline), 600));
+    const idleId = idle(() => {
+      const provider = marketStore().provider;
+      void qc.prefetchQuery({
+        queryKey: ["market", "home", { provider }],
+        queryFn: () => marketApi.home({ provider }),
+        staleTime: 5 * 60_000,
+      });
+    });
+    onCleanup(() => {
+      if (typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(idleId as number);
+      else window.clearTimeout(idleId as number);
+    });
   });
 
   createEffect(() => {
@@ -303,14 +332,13 @@ export function AppShell(props: { children?: JSX.Element }): JSX.Element {
           ref={(el: HTMLElement) => { mainEl = el; }}
           tabIndex={-1}
         >
-          <MotionPage>
-            {props.children}
-          </MotionPage>
+          <KeepAliveOutlet />
         </main>
       </div>
       <StatusBar />
       <CommandPalette />
       <ShortcutDialog open={shortcutsOpen()} onClose={() => setShortcutsOpen(false)} />
+      <UpdatePrompt />
       <Toaster />
     </div>
   );

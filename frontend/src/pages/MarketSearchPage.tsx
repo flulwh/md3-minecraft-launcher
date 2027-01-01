@@ -1,5 +1,6 @@
 import { For, Show, createEffect, createSignal } from "solid-js";
-import { useNavigate, useSearchParams } from "@solidjs/router";
+import { useNavigate } from "@solidjs/router";
+import { usePageActive, usePageSearchParams } from "../layout/KeepAlivePages";
 import type { MarketContentType, MarketProviderId } from "../api/types";
 import { MarketItemCard, MarketItemSkeleton } from "../components/MarketItemCard";
 import {
@@ -14,6 +15,7 @@ import {
   categoriesForType,
 } from "../components/MarketFilters";
 import { AppIcon } from "../design-system/AppIcon";
+import { useAfterPaint } from "../hooks/useAfterPaint";
 import { useInstances, useMarketProviders, useMarketSearch } from "../hooks/queries";
 import { marketStore } from "../stores/marketStore";
 import { Badge, Button, EmptyState, ErrorState, Kbd, PageHeader, Segmented } from "../fabrickit";
@@ -34,7 +36,9 @@ const TYPE_FILTERS: { value: MarketContentType | "all"; label: string }[] = [
 
 export function MarketSearchPage() {
   const navigate = useNavigate();
-  const [sp, setSp] = useSearchParams<{ q?: string; type?: string; provider?: string }>();
+  const pageActive = usePageActive();
+  const fetchReady = useAfterPaint(pageActive);
+  const [sp, setSp] = usePageSearchParams<{ q?: string; type?: string; provider?: string }>();
   const q = () => (typeof sp.q === "string" ? sp.q : "") ?? "";
   const type = (): MarketContentType | undefined => {
     const t = typeof sp.type === "string" ? sp.type : undefined;
@@ -47,7 +51,7 @@ export function MarketSearchPage() {
   const PAGE_SIZE = 24;
   createEffect(() => setInput(q()));
   const st = marketStore();
-  const providersQ = useMarketProviders();
+  const providersQ = useMarketProviders(fetchReady);
   const providers = () => providersQ.data ?? ["modrinth"];
   // Modrinth has no "world" project type; saves are sourced from CurseForge.
   const typeProviders = (): MarketProviderId[] =>
@@ -88,7 +92,7 @@ export function MarketSearchPage() {
     index: filters.sort,
     offset: (page() - 1) * PAGE_SIZE,
     limit: PAGE_SIZE,
-  }), () => typeProviders().includes(activeProvider()));
+  }), () => typeProviders().includes(activeProvider()) && fetchReady());
 
   // A facet chosen on one type page must not silently survive on a type that
   // does not define it, or the results become unexplainably empty.
@@ -231,7 +235,7 @@ export function MarketSearchPage() {
         </div>
       </div>
 
-      <Show when={search.isLoading}>
+      <Show when={(q().trim().length > 0 || Boolean(type())) && typeProviders().includes(activeProvider()) && !search.data && !search.error}>
         <div class="market-grid market-grid--results" aria-busy="true">
           <For each={[0, 1, 2, 3, 4, 5]}>{() => <MarketItemSkeleton />}</For>
         </div>
@@ -250,7 +254,7 @@ export function MarketSearchPage() {
         />
       </Show>
 
-      <Show when={!(activeType() === "world" && typeProviders().length === 0) && !search.isLoading && !search.error && (search.data?.total ?? 0) === 0}>
+      <Show when={!(activeType() === "world" && typeProviders().length === 0) && !search.error && (search.data?.total ?? 0) === 0 && (Boolean(search.data) || !(q().trim().length > 0 || Boolean(type())))}>
         <EmptyState
           icon={<AppIcon name="search_off" size={26} />}
           title="没有找到相关项目"

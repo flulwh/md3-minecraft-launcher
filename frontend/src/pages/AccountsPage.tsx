@@ -3,6 +3,7 @@ import type { PublicAccount } from "../api/types";
 import { AccountCard } from "../components/AccountCard";
 import { LittleSkinDialog } from "../components/LittleSkinDialog";
 import { OfflineAccountDialog } from "../components/OfflineAccountDialog";
+import { MicrosoftAccountDialog } from "../components/MicrosoftAccountDialog";
 import { AppIcon } from "../design-system/AppIcon";
 import { useAccounts, useDeleteAccount, useRefreshAccount } from "../hooks/queries";
 import { toast } from "../stores/toastStore";
@@ -16,6 +17,7 @@ export function AccountsPage() {
   const refreshAccount = useRefreshAccount();
   const [littleSkinOpen, setLittleSkinOpen] = createSignal(false);
   const [offlineOpen, setOfflineOpen] = createSignal(false);
+  const [microsoftOpen, setMicrosoftOpen] = createSignal(false);
   const [removing, setRemoving] = createSignal<PublicAccount | null>(null);
   const [refreshingId, setRefreshingId] = createSignal<string | null>(null);
   const currentAccountId = uiStore((s) => s.currentAccountId);
@@ -27,7 +29,7 @@ export function AccountsPage() {
     return resolveAccount();
   });
   const currentName = () => current()?.username;
-  const onlineCount = () => accounts.data?.filter((a) => a.type === "yggdrasil").length ?? 0;
+  const onlineCount = () => accounts.data?.filter((a) => a.type === "yggdrasil" || a.type === "microsoft").length ?? 0;
   const offlineCount = () => (accounts.data?.length ?? 0) - onlineCount();
   const refreshProfile = (account: PublicAccount) => {
     if (refreshingId() !== null) return;
@@ -63,6 +65,9 @@ export function AccountsPage() {
             <Button variant="ghost" icon={<AppIcon name="person_add" size={16} />} onClick={() => setOfflineOpen(true)}>
               添加离线账户
             </Button>
+            <Button variant="soft" icon={<AppIcon name="login" size={16} />} onClick={() => setMicrosoftOpen(true)}>
+              登录微软正版
+            </Button>
             <Button variant="primary" icon={<AppIcon name="login" size={16} />} onClick={() => setLittleSkinOpen(true)}>
               登录 LittleSkin
             </Button>
@@ -72,7 +77,7 @@ export function AccountsPage() {
 
       <div class="accounts-note">
         <span class="accounts-note__icon"><AppIcon name="verified_user" size={16} /></span>
-        <p>在线账户通过 LittleSkin 校验皮肤与身份；离线账户仅在本机使用，适合单人或本地联机。</p>
+        <p>微软正版与 LittleSkin 都可校验皮肤与身份；离线账户仅在本机使用，适合单人或本地联机。</p>
       </div>
 
       <Show when={accounts.isLoading}>
@@ -103,10 +108,11 @@ export function AccountsPage() {
         <EmptyState
           icon={<AppIcon name="person_off" size={26} />}
           title="还没有账户"
-          description="登录 LittleSkin 账户以使用在线皮肤与鉴权，或创建离线账户快速进入游戏。"
+          description="登录微软正版或 LittleSkin 以使用在线皮肤与鉴权，或创建离线账户快速进入游戏。"
           action={
             <div class="empty-actions">
-              <Button variant="primary" icon={<AppIcon name="login" size={16} />} onClick={() => setLittleSkinOpen(true)}>登录 LittleSkin</Button>
+              <Button variant="primary" icon={<AppIcon name="login" size={16} />} onClick={() => setMicrosoftOpen(true)}>登录微软正版</Button>
+              <Button variant="soft" icon={<AppIcon name="login" size={16} />} onClick={() => setLittleSkinOpen(true)}>登录 LittleSkin</Button>
               <Button variant="ghost" icon={<AppIcon name="person_add" size={16} />} onClick={() => setOfflineOpen(true)}>离线账户</Button>
             </div>
           }
@@ -130,6 +136,7 @@ export function AccountsPage() {
       </Show>
 
       <LittleSkinDialog open={littleSkinOpen()} onClose={() => setLittleSkinOpen(false)} />
+      <MicrosoftAccountDialog open={microsoftOpen()} onClose={() => setMicrosoftOpen(false)} />
       <OfflineAccountDialog open={offlineOpen()} onClose={() => setOfflineOpen(false)} />
 
       <Confirm
@@ -140,9 +147,9 @@ export function AccountsPage() {
         confirmText="移除"
         loading={deleteAccount.isPending}
         message={
-          removing()?.type === "yggdrasil"
-            ? "将清除本机保存的外部登录凭据；下次使用需要重新登录。"
-            : "将从启动器中删除该离线账户。已创建的实例不会被删除。"
+          removing()?.type === "offline"
+            ? "将从启动器中删除该离线账户。已创建的实例不会被删除。"
+            : "将清除本机保存的登录凭据；下次使用需要重新登录。"
         }
         onConfirm={() => {
           const target = removing();
@@ -152,6 +159,7 @@ export function AccountsPage() {
               if (currentAccountId() === target.id) setCurrentAccount(null);
               setRemoving(null);
             },
+            onError: (error) => toast.error(error instanceof Error ? error.message : "移除账户失败"),
           });
         }}
       />

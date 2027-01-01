@@ -231,6 +231,20 @@ describe("ContentManager", () => {
     expect(await h.manager.listScreenshots("inst-1")).toEqual([]);
   });
 
+  it("renames a screenshot and rejects a colliding or unsafe name", async () => {
+    const h = newHarness();
+    const shots = path.join(h.gameDir, "screenshots");
+    fs.mkdirSync(shots, { recursive: true });
+    fs.writeFileSync(path.join(shots, "shot.png"), "png");
+    fs.writeFileSync(path.join(shots, "keep.png"), "keep");
+    const renamed = await h.manager.renameScreenshot("inst-1", "shot.png", "日落");
+    expect(renamed.name).toBe("日落.png");
+    expect(fs.existsSync(path.join(shots, "日落.png"))).toBe(true);
+    expect(fs.existsSync(path.join(shots, "shot.png"))).toBe(false);
+    await expect(h.manager.renameScreenshot("inst-1", "日落.png", "keep.png")).rejects.toThrow(/同名/);
+    await expect(h.manager.renameScreenshot("inst-1", "日落.png", "../keep")).rejects.toThrow(/无效/);
+  });
+
   it("resolves a screenshot inside the folder and rejects traversal", async () => {
     const h = newHarness();
     const shots = path.join(h.gameDir, "screenshots");

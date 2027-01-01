@@ -1,10 +1,15 @@
 import type { FastifyInstance } from "fastify";
 import { AppContainer } from "../../container.js";
+import { readSystemMemory } from "../../core/memory/system-memory.js";
 import { ok } from "../respond.js";
 import { listLogsQuerySchema } from "../schemas/index.js";
 import { parseQuery } from "./health.js";
 
 export async function logsRoutes(app: FastifyInstance, c: AppContainer): Promise<void> {
+  app.get("/api/v1/system/memory", async (_req, reply) => {
+    return ok(reply, readSystemMemory());
+  });
+
   app.get("/api/v1/system/logs", async (req, reply) => {
     const q = parseQuery(listLogsQuerySchema, req.query);
     const logs = c.logs.list({
@@ -12,7 +17,7 @@ export async function logsRoutes(app: FastifyInstance, c: AppContainer): Promise
       ...(q.limit !== undefined ? { limit: q.limit } : {}),
       ...(q.afterId !== undefined ? { afterId: q.afterId } : {}),
     });
-    return ok(reply, { logs });
+    return ok(reply, { logs, lastId: c.logs.lastId });
   });
 
   app.delete("/api/v1/system/logs", async (_req, reply) => {

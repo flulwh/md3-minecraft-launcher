@@ -1,6 +1,8 @@
-import { createMemo, Show, type JSX } from "solid-js";
-import { A } from "@solidjs/router";
+import { createMemo, createSignal, Show, type JSX } from "solid-js";
+import { A, useNavigate } from "@solidjs/router";
 import { AppIcon } from "../design-system/AppIcon";
+import { AccountProfilePanel } from "../components/AccountProfilePanel";
+import { Avatar } from "../fabrickit";
 import { useAccounts, useHealth } from "../hooks/queries";
 import { downloadStore } from "../stores/downloadStore";
 import { launchStore } from "../stores/launchStore";
@@ -9,12 +11,15 @@ import { wsStore } from "../stores/wsStore";
 import { fmtSpeed } from "../lib/format";
 
 export function StatusBar(): JSX.Element {
+  const navigate = useNavigate();
   const health = useHealth();
   const accounts = useAccounts();
   const connected = wsStore((state) => state.connected);
   const overrides = downloadStore((state) => state.overrides);
   const launchStates = launchStore((state) => state.byInstance);
   const currentAccountId = uiStore((state) => state.currentAccountId);
+  const setCurrentAccount = uiStore((state) => state.setCurrentAccount);
+  const [anchor, setAnchor] = createSignal<HTMLButtonElement | null>(null);
 
   const active = createMemo(() => Object.values(overrides()).filter((task) => task.status === "downloading"));
   const speed = createMemo(() => active().reduce((sum, task) => sum + task.speedBps, 0));
@@ -26,12 +31,17 @@ export function StatusBar(): JSX.Element {
     ?? accounts.data?.[0]
     ?? null,
   );
+  const profile = createMemo(() => {
+    const current = account();
+    return current?.profiles.find((item) => item.isActive) ?? current?.profiles[0];
+  });
   const status = createMemo(() => {
     if (connected() && health.isSuccess) return { tone: "ok", label: "服务已连接" };
     if (health.isError) return { tone: "error", label: "后端未连接" };
     if (connected()) return { tone: "warn", label: "正在同步" };
     return { tone: "idle", label: "等待服务" };
   });
+  const open = () => anchor() !== null;
 
   return (
     <footer class="fk-statusbar">
@@ -61,10 +71,38 @@ export function StatusBar(): JSX.Element {
 
       <div class="fk-statusbar__spacer" />
 
-      <A href="/accounts" class="fk-statusbar__item">
-        <AppIcon name="person" size={13} />
+      <button
+        type="button"
+        class="fk-statusbar__account"
+        aria-haspopup="dialog"
+        aria-expanded={open()}
+        aria-label={account() ? `当前账户 ${account()!.username}` : "选择账户"}
+        onClick={(event) => setAnchor(open() ? null : event.currentTarget)}
+      >
+        <Avatar
+          name={profile()?.name ?? account()?.username ?? "?"}
+          src={profile()?.avatarUrl}
+          size="sm"
+          tone={account()?.type === "yggdrasil" ? "skin" : "neutral"}
+        />
         <span>{account()?.username ?? "未选择账户"}</span>
-      </A>
+      </button>
+
+      <AccountProfilePanel
+        open={open()}
+        anchor={anchor()}
+        account={account()}
+        accounts={accounts.data ?? []}
+        onClose={() => setAnchor(null)}
+        onSelect={(id) => {
+          setCurrentAccount(id);
+          setAnchor(null);
+        }}
+        onManage={() => {
+          setAnchor(null);
+          navigate("/accounts");
+        }}
+      />
     </footer>
   );
 }

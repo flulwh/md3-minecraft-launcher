@@ -1,0 +1,532 @@
+/* ============================================================================
+   flu · 20 visual iterations
+   Last cascade layer. MD3 paper/moss surfaces, 8dp rhythm, no glass or glow.
+   ========================================================================== */
+
+/* 1. Type floor: captions stay readable at 12px, body stays 14px. */
+.fk-tip__bubble {
+  font-size: 12px !important;
+}
+
+.fk-kbd,
+.tb__preview,
+.tb__mode-note,
+.fk-tip__bubble,
+.fk-nav-item__hint,
+.fk-sidebar__account-kind,
+.fk-sidebar__count,
+.fk-page-meta,
+.fk-section-title__hint,
+.home-deck__label,
+.home-deck__stats dt,
+.home-deck__stats .fk-field__label,
+.home-recent__head p,
+.home-row__meta,
+.home-row__time,
+.home-quick__item small,
+.home-transfer__idle p,
+.home-servers__error,
+.page-toolbar .fk-segmented__option,
+.instance-row__tag,
+.confirm-muted,
+.confirm-stats dt,
+.confirm-warn,
+.install-live__name small,
+.dl-filters .fk-segmented__option,
+.accounts-note p,
+.account-card__foot .fk-btn,
+.account-detail dd,
+.account-detail code,
+.account-profile__uuid,
+.account-detail__link,
+.account-texture__url,
+.account-details__note,
+.settings-nav__text small,
+.settings-nav__foot,
+.fk-statusbar,
+.market-card__meta,
+.market-card__desc,
+.studio-card small,
+.help-card p {
+  font-size: 12px !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  font-family: var(--flu-body);
+}
+
+.tb__notify-dot {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 10px !important;
+  line-height: 16px;
+}
+
+/* 2. Title bar: quieter brand, roomier command field. */
+.tb {
+  height: 56px;
+  padding-inline: 14px 12px;
+  gap: 16px;
+}
+.tb__wordmark {
+  font-size: 18px;
+  font-weight: 700;
+}
+.tb__crumb {
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--md-on-surface-variant);
+}
+.tb__command {
+  height: 40px;
+  min-width: min(420px, 42vw);
+  padding-inline: 14px;
+  border-radius: 999px;
+  font-size: 13px;
+}
+.tb__ghost,
+.tb-window-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+}
+.tb__preview {
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--md-surface-container);
+  color: var(--md-on-surface-variant);
+}
+
+/* 3. Sidebar: fuller rail, clearer selected pill. */
+.fk-sidebar {
+  width: 248px;
+  padding: 16px 12px 12px;
+}
+.fk-sidebar__section-label {
+  padding: 4px 12px 10px;
+  font-size: 12px;
+  color: var(--md-on-surface-variant);
+}
+.fk-nav-item {
+  min-height: 48px;
+  margin-bottom: 4px;
+  padding: 0 14px;
+  border-radius: 16px;
+  transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+}
+.fk-nav-item__label {
+  font-size: 14px;
+  font-weight: 600;
+}
+.fk-nav-item__hint {
+  margin-top: 1px;
+  color: var(--md-on-surface-variant);
+}
+.fk-nav-item[data-active] {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  box-shadow: none;
+}
+.fk-nav-item[data-active] .fk-nav-item__hint {
+  color: color-mix(in srgb, var(--md-on-primary-container) 78%, transparent);
+}
+.fk-sidebar__account {
+  min-height: 56px;
+  padding: 8px 10px;
+  border-radius: 16px;
+}
+
+/* 4. Status bar: 12px copy and a calmer divider. */
+.fk-statusbar {
+  height: 36px;
+  padding-inline: 16px;
+  font-size: 12px;
+  color: var(--md-on-surface-variant);
+  border-top: 1px solid color-mix(in srgb, var(--md-outline-variant) 86%, transparent);
+}
+
+/* 5. Page heads: one title rhythm across routes. */
+.fk-page,
+.fabric-page,
+.page {
+  padding: 28px var(--fk-page-pad) 48px;
+}
+.fk-page-eyebrow,
+.fabric-page-kicker {
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  color: var(--md-primary);
+}
+.fk-page-title,
+.fabric-page-title {
+  font-size: 28px !important;
+  line-height: 1.2;
+}
+.fk-page-desc,
+.fabric-page-description {
+  margin-top: 8px;
+  font-size: 14px !important;
+  line-height: 1.6;
+  color: var(--md-on-surface-variant);
+}
+.fk-page-head,
+.fabric-page-header {
+  margin-bottom: 20px;
+  padding-bottom: 16px;
+}
+
+/* 6. Home hero: tighter lead, less empty vertical space. */
+.home {
+  display: grid;
+  gap: 16px;
+}
+.home-hero {
+  min-height: 0;
+  border-radius: 24px;
+  overflow: hidden;
+}
+.home-hero__grid {
+  min-height: 332px;
+  gap: 24px;
+  padding: 28px;
+  align-items: stretch;
+}
+.home-hero__title {
+  font-size: clamp(32px, 3.6vw, 44px) !important;
+  line-height: 1.12;
+}
+.home-hero__sub {
+  max-width: 38ch;
+  font-size: 15px;
+  line-height: 1.65;
+}
+.home-hero__facts {
+  font-size: 13px;
+}
+.home-hero__actions {
+  margin-top: 18px;
+}
+
+/* 7. Launch deck: keep actions inside the card. */
+.home-deck {
+  min-width: 0;
+  overflow: visible;
+  padding: 20px 20px 18px;
+  border-radius: 20px;
+}
+.home-deck__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.home-deck__actions .launch-cluster,
+.home-deck__actions .launch-btn {
+  flex: 1 1 180px;
+  min-width: 0;
+}
+.home-deck .fk-tip {
+  flex: 0 0 auto;
+}
+.home-deck__select .fk-select__trigger {
+  font-size: 20px;
+}
+
+/* 8. Home secondary surfaces: equal card padding and quieter lists. */
+.home-grid {
+  gap: 16px;
+  margin-top: 0;
+}
+.home-recent,
+.home-transfer,
+.home-quick,
+.home-library {
+  padding: 18px 18px 16px;
+  border-radius: 20px;
+}
+.home-recent__head h2,
+.home-card-head h2,
+.home-quick__title {
+  font-size: 16px;
+}
+.home-row {
+  min-height: 64px;
+  padding: 10px 8px;
+  border-radius: 14px;
+}
+.home-quick__item {
+  min-height: 68px;
+  padding: 10px 12px;
+  gap: 12px;
+}
+.home-quick__list {
+  min-width: 0;
+}
+
+/* 9. Server card: compact query block, less page push. */
+.home-servers {
+  padding: 18px 20px 16px;
+  border-radius: 20px;
+}
+.home-servers .home-recent__head {
+  margin-bottom: 12px;
+}
+.home-servers__form,
+.home-servers .fk-field {
+  gap: 8px;
+}
+.home-servers input,
+.home-servers .fk-input {
+  min-height: 40px;
+}
+
+/* 10. Instance library: toolbar and cards share one density. */
+.page-toolbar {
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 16px;
+}
+.page-toolbar .fk-segmented__option {
+  min-height: 32px;
+  padding-inline: 12px;
+}
+.instance-grid {
+  gap: 16px;
+}
+.instance-card {
+  min-height: 188px;
+  padding: 18px;
+}
+.instance-card__sub,
+.instance-card__facts,
+.instance-row__meta {
+  font-size: 12px;
+  color: var(--md-on-surface-variant);
+}
+
+/* 11. Instance detail: hero and tabs breathe. */
+.detail-hero,
+.instance-hero {
+  padding: 20px 22px;
+  border-radius: 20px;
+}
+.detail-tabs,
+.instance-tabs,
+.fk-tabs {
+  gap: 6px;
+}
+.detail-tabs button,
+.instance-tabs button,
+.fk-tab {
+  min-height: 36px;
+  border-radius: 12px;
+}
+
+/* 12. Market: rail, search, and cards stay aligned. */
+.market-layout {
+  gap: 20px;
+}
+.market-rail {
+  padding: 12px;
+}
+.market-rail__item {
+  min-height: 56px;
+}
+.market-search {
+  min-height: 48px;
+  padding-inline: 14px;
+}
+.market-card {
+  min-height: 108px;
+  padding: 16px;
+}
+.market-card__title,
+.market-card__title h3 {
+  font-size: 15px;
+  line-height: 1.35;
+}
+.market-filter-panel {
+  padding: 12px 16px;
+}
+
+/* 13. Downloads: rows and filters match instance density. */
+.dl-summary,
+.downloads-hero {
+  gap: 12px;
+}
+.dl-filters {
+  gap: 8px;
+}
+.download-row,
+.dl-list .download-row {
+  min-height: 68px;
+  padding: 12px 14px;
+}
+
+/* 14. Studio: overview metrics and tool cards. */
+.studio-overview,
+.studio-metrics {
+  gap: 12px;
+}
+.studio-card,
+.studio-metric {
+  padding: 16px 18px;
+  border-radius: 18px;
+}
+.studio-tabs,
+.studio-nav {
+  gap: 6px;
+}
+
+/* 15. Accounts: identity card hierarchy. */
+.account-card {
+  padding: 18px 20px 16px;
+  border-radius: 20px;
+}
+.account-card h2,
+.account-card__name {
+  font-size: 18px;
+}
+.account-detail {
+  gap: 8px 16px;
+}
+.accounts-note {
+  padding: 12px 14px;
+  border-radius: 14px;
+}
+
+/* 16. Settings: nav and sections as one surface pair. */
+.settings-layout {
+  gap: 16px;
+}
+.settings-nav {
+  padding: 8px;
+}
+.settings-nav__item {
+  min-height: 48px;
+  padding: 8px 12px;
+}
+.set-section,
+.settings-panel {
+  padding: 18px 20px;
+  border-radius: 18px;
+}
+.theme-option {
+  min-height: 44px;
+  border-radius: 12px;
+}
+
+/* 17. Help: search and task cards. */
+.help-search,
+.help-page .fk-input {
+  min-height: 44px;
+  border-radius: 14px;
+}
+.help-card {
+  padding: 18px 20px 16px;
+}
+.help-card h2 {
+  font-size: 16px;
+  margin-bottom: 8px;
+}
+.help-card p {
+  line-height: 1.65;
+  color: var(--md-on-surface-variant);
+}
+
+/* 18. Dialogs and overlays: consistent inset and title. */
+.fk-dialog,
+.fk-modal,
+[role="dialog"] .fk-card {
+  border-radius: 20px;
+}
+.fk-dialog__title,
+.fk-modal__title {
+  font-size: 18px;
+  font-weight: 700;
+}
+.fk-dialog__body,
+.fk-modal__body {
+  font-size: 14px;
+  line-height: 1.6;
+}
+.fk-menu,
+.fk-popover {
+  border-radius: 14px;
+  padding: 6px;
+}
+
+/* 19. Controls: 36–40px targets and shared radii. */
+.fk-btn {
+  min-height: 36px;
+  padding-inline: 14px;
+  border-radius: 12px;
+}
+.fk-btn--lg,
+.launch-btn {
+  min-height: 44px;
+  border-radius: 14px;
+}
+.fk-input,
+.fk-select__trigger,
+.fk-search {
+  min-height: 40px;
+  border-radius: 12px;
+}
+.fk-chip,
+.fk-segmented__option,
+.market-recent__chip {
+  min-height: 32px;
+  padding-inline: 12px;
+}
+.fk-icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+}
+
+/* 20. Contrast, focus, and compact widths. */
+:focus-visible {
+  outline: 2px solid var(--md-primary);
+  outline-offset: 2px;
+}
+.fk-card,
+.instance-card,
+.market-card,
+.account-card,
+.help-card,
+.studio-card {
+  border-color: color-mix(in srgb, var(--md-outline-variant) 92%, var(--md-on-surface));
+}
+[data-theme="dark"] .fk-page-desc,
+[data-theme="dark"] .fabric-page-description,
+[data-theme="dark"] .home-hero__sub,
+[data-theme="dark"] .fk-nav-item__hint {
+  color: color-mix(in srgb, var(--md-on-surface-variant) 92%, white);
+}
+@media (max-width: 1100px) {
+  .home-hero__grid {
+    grid-template-columns: 1fr;
+    min-height: 0;
+    padding: 22px;
+  }
+  .home-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 860px) {
+  .fk-sidebar {
+    width: 80px;
+  }
+  .tb__command {
+    min-width: 0;
+  }
+  .fk-page,
+  .fabric-page,
+  .page {
+    padding: 20px 16px 40px;
+  }
+}

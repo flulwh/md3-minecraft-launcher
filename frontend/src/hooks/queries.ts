@@ -5,6 +5,7 @@ import { contentApi } from "../api/contentApi";
 import { instancesApi, type InstallControlResponse } from "../api/instancesApi";
 import { ApiError } from "../api/http";
 import { installStore } from "../stores/installStore";
+import { repairStore } from "../stores/repairStore";
 import { toast } from "../stores/toastStore";
 import {
   marketApi,
@@ -12,7 +13,7 @@ import {
   type MarketSearchParams,
 } from "../api/marketApi";
 import { downloadsApi, healthApi, launchApi, playtimeApi, settingsApi } from "../api/launcherApi";
-import { javaApi, loadersApi, versionsApi, type VersionsFilter } from "../api/systemApi";
+import { javaApi, loadersApi, systemApi, versionsApi, type VersionsFilter } from "../api/systemApi";
 import type {
   ContentKind,
   InstanceCreateInput,
@@ -42,6 +43,7 @@ export const qk = {
   historySessions: ["sessions", "history"] as const,
   playtime: ["playtime"] as const,
   settings: ["settings"] as const,
+  systemMemory: ["system", "memory"] as const,
   content: (id: string, kind: ContentKind) => ["instances", id, "content", kind] as const,
   contentDir: (id: string, kind: ContentKind) => ["instances", id, "content", kind, "dir"] as const,
   backups: (id: string) => ["instances", id, "backups"] as const,
@@ -109,6 +111,8 @@ export function useRepairInstance(id: MaybeAccessor<string>) {
   const instanceId = () => read(id);
   return useMutation(() => ({
     mutationFn: () => instancesApi.repair(instanceId()),
+    // Drop the previous run's last frame so a new repair starts from zero.
+    onMutate: () => repairStore.getState().finish(instanceId()),
     onSuccess: () => void qc.invalidateQueries({ queryKey: qk.instance(instanceId()) }),
   }));
 }
@@ -256,6 +260,16 @@ export function useImportInstanceSource() {
 
 // ---- Phase 8 health / deletion summary ----
 
+export function useInstanceReadiness(instanceId: MaybeAccessor<string | undefined>) {
+  const id = () => read(instanceId);
+  return useQuery(() => ({
+    queryKey: [...qk.instance(id() ?? ""), "readiness"] as const,
+    queryFn: () => instancesApi.readiness(id() as string),
+    enabled: Boolean(id()),
+    staleTime: 15_000,
+  }));
+}
+
 export function useInstanceHealth(instanceId: MaybeAccessor<string | undefined>) {
   const [deep, setDeep] = createSignal(false);
   const id = () => read(instanceId);
@@ -340,6 +354,34 @@ export function useJavaRemove() {
   }));
 }
 
+export function useJavaManaged() {
+  return useQuery(() => ({ queryKey: [...qk.java, "managed"] as const, queryFn: () => javaApi.managed(), staleTime: 60_000 }));
+}
+
+export function useJavaDownload() {
+  const qc = useQueryClient();
+  return useMutation(() => ({
+    mutationFn: (major: number) => javaApi.download(major),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.java }),
+  }));
+}
+
+export function useJavaRemoveManaged() {
+  const qc = useQueryClient();
+  return useMutation(() => ({
+    mutationFn: (major: number) => javaApi.removeManaged(major),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.java }),
+  }));
+}
+
+export function useJavaEnsure() {
+  const qc = useQueryClient();
+  return useMutation(() => ({
+    mutationFn: (minecraftVersion: string) => javaApi.ensure(minecraftVersion),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.java }),
+  }));
+}
+
 export function useVersions(filter: MaybeAccessor<VersionsFilter>) {
   const f = () => read(filter);
   return useQuery(() => ({
@@ -403,6 +445,15 @@ export function useMemoryRecommendation(instanceId: MaybeAccessor<string | undef
 
 export function useSettings() {
   return useQuery(() => ({ queryKey: qk.settings, queryFn: () => settingsApi.get() }));
+}
+
+export function useSystemMemory() {
+  return useQuery(() => ({
+    queryKey: qk.systemMemory,
+    queryFn: () => systemApi.memory(),
+    staleTime: 15_000,
+    refetchInterval: 30_000,
+  }));
 }
 
 export function useSaveSettings() {
@@ -507,6 +558,7 @@ export function useMarketItem(
   id: MaybeAccessor<string | undefined>,
   provider: MaybeAccessor<MarketProviderId> = () => "modrinth",
   type: MaybeAccessor<MarketContentType | undefined> = () => undefined,
+  enabled: MaybeAccessor<boolean> = () => true,
 ) {
   const itemId = () => read(id);
   const source = () => read(provider);
@@ -514,7 +566,7 @@ export function useMarketItem(
   return useQuery(() => ({
     queryKey: [...qk.marketItem(itemId() ?? ""), source(), expectedType() ?? ""] as const,
     queryFn: () => marketApi.item(itemId() as string, source(), expectedType()),
-    enabled: Boolean(itemId()),
+    enabled: Boolean(itemId()) && read(enabled),
     staleTime: 30 * 60_000,
   }));
 }
@@ -522,21 +574,23 @@ export function useMarketItem(
 export function useMarketVersions(
   id: MaybeAccessor<string | undefined>,
   provider: MaybeAccessor<MarketProviderId> = () => "modrinth",
+  enabled: MaybeAccessor<boolean> = () => true,
 ) {
   const itemId = () => read(id);
   const source = () => read(provider);
   return useQuery(() => ({
     queryKey: [...qk.marketVersions(itemId() ?? ""), source()] as const,
     queryFn: () => marketApi.versions(itemId() as string, source()),
-    enabled: Boolean(itemId()),
+    enabled: Boolean(itemId()) && read(enabled),
     staleTime: 60 * 60_000,
   }));
 }
 
-export function useMarketProviders() {
+export function useMarketProviders(enabled: MaybeAccessor<boolean> = () => true) {
   return useQuery(() => ({
     queryKey: ["market", "providers"] as const,
     queryFn: () => marketApi.providers(),
+    enabled: read(enabled),
     staleTime: 60 * 60_000,
   }));
 }
@@ -551,32 +605,44 @@ export function useMarketWorlds(instanceId: MaybeAccessor<string | undefined>) {
   }));
 }
 
-export function useMarketInstalled(instanceId: MaybeAccessor<string | undefined>) {
+export function useMarketInstalled(
+  instanceId: MaybeAccessor<string | undefined>,
+  enabled: MaybeAccessor<boolean> = () => true,
+) {
   const id = () => read(instanceId);
   return useQuery(() => ({
     queryKey: ["market", "installed", id() ?? ""],
     queryFn: () => marketApi.installed(id() as string),
-    enabled: Boolean(id()),
+    enabled: Boolean(id()) && read(enabled),
   }));
 }
 
-export function useMarketUpdates(instanceId: MaybeAccessor<string | undefined>) {
+export function useMarketUpdates(
+  instanceId: MaybeAccessor<string | undefined>,
+  enabled: MaybeAccessor<boolean> = () => true,
+) {
   const id = () => read(instanceId);
   return useQuery(() => ({
     queryKey: ["market", "updates", id() ?? ""],
     queryFn: () => marketApi.updates(id() as string),
-    enabled: Boolean(id()),
+    enabled: Boolean(id()) && read(enabled),
+    refetchOnMount: "always",
   }));
 }
 
 export function useMarketApplyUpdates() {
   const qc = useQueryClient();
   return useMutation(() => ({
-    mutationFn: (instanceId: string) => marketApi.applyUpdates(instanceId),
-    onSettled: (_data, _err, instanceId) => {
+    mutationFn: (input: string | { instanceId: string; projectIds?: string[] }) => {
+      const instanceId = typeof input === "string" ? input : input.instanceId;
+      const projectIds = typeof input === "string" ? undefined : input.projectIds;
+      return marketApi.applyUpdates(instanceId, projectIds);
+    },
+    onSettled: (_data, _err, input) => {
+      const instanceId = typeof input === "string" ? input : input.instanceId;
       void qc.invalidateQueries({ queryKey: ["market", "updates", instanceId] });
       void qc.invalidateQueries({ queryKey: ["market", "installed", instanceId] });
-      void qc.invalidateQueries({ queryKey: ["content", instanceId] });
+      void qc.invalidateQueries({ queryKey: ["instances", instanceId, "content"] });
     },
   }));
 }
@@ -590,6 +656,7 @@ export function useMarketInstall() {
       void qc.invalidateQueries({ queryKey: ["market", "installed", vars.instanceId] });
       void qc.invalidateQueries({ queryKey: ["market", "worlds", vars.instanceId] });
       void qc.invalidateQueries({ queryKey: ["market", "updates", vars.instanceId] });
+      void qc.invalidateQueries({ queryKey: ["instances", vars.instanceId, "content"] });
     },
   }));
 }

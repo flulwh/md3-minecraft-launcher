@@ -180,7 +180,11 @@ describe("frontend market content types", () => {
     }
     fireEvent.click(screen.getByRole("button", { name: /光影/ }));
     await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.getByRole("heading", { name: "光影" })).toBeTruthy();
     expect(history.get()).toContain("type=shader");
+    expect(screen.getByLabelText("正在载入市场内容")).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(screen.queryByText(/光影 · 全部项目|这个筛选下没有内容/)).toBeTruthy();
   });
 
   it("shows world saves and their data-pack count in an instance", () => {

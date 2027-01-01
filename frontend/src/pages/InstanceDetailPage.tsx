@@ -1,18 +1,21 @@
-import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
-import { A, useNavigate, useParams, useSearchParams } from "@solidjs/router";
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
+import { A, useNavigate } from "@solidjs/router";
+import { usePageParams, usePageSearchParams } from "../layout/KeepAlivePages";
 import type { CrashDiagnosis, CrashIncidentResponse, CrashSeverity, InstanceDto } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
-import { LoaderChip } from "../design-system/LoaderChip";
 import { LogViewer } from "../components/LogViewer";
 import { LaunchButton } from "../components/LaunchButton";
 import { AccountChip } from "../components/AccountChip";
 import { ContentListPanel, ScreenshotsPanel, WorldsPanel } from "../components/ContentListPanel";
+import { ContentUpdatePanel } from "../components/ContentUpdatePanel";
 import { InstallProgressPanel } from "../components/InstallProgressPanel";
 import { BackupPanel } from "../components/BackupPanel";
 import { HealthCard } from "../components/HealthCard";
 import { DiskUsagePanel } from "../components/DiskUsagePanel";
+import { MemoryStatusCard } from "../components/MemoryStatusCard";
+import { formatMemoryMb, sliderMarks, sliderMaxMb } from "../lib/memory";
 import { InstanceCover } from "../components/InstanceCover";
-import { wsClient } from "../ws/wsClient";
+import { SwitchVersionDialog } from "../components/SwitchVersionDialog";
 import {
   useDeleteInstance,
   useHistorySessions,
@@ -20,10 +23,12 @@ import {
   useJavaRuntimes,
   useMemoryRecommendation,
   usePlaytime,
+  useSettings,
+  useSystemMemory,
   useRepairInstance,
   useUpdateInstance,
 } from "../hooks/queries";
-import { previewLaunch, resolveAccount, stopSession } from "../lib/actions";
+import { launchErrorMessage, previewLaunch, resolveAccount, stopSession } from "../lib/actions";
 import { gameOptionsApi, launchApi } from "../api/launcherApi";
 import { fmtBytes, fmtDateTime, fmtRelative, loaderLabel } from "../lib/format";
 import { copyText, fmtDuration, playtimeStats, sessionDuration } from "../lib/toolkit";
@@ -54,10 +59,10 @@ import {
   type TabItem,
 } from "../fabrickit";
 
-type DetailTab = "overview" | "mods" | "resourcepacks" | "worlds" | "screenshots" | "log" | "settings";
+type DetailTab = "overview" | "mods" | "resourcepacks" | "shaderpacks" | "worlds" | "screenshots" | "log" | "settings";
 
 function parseDetailTab(value: string | undefined): DetailTab {
-  return value === "settings" || value === "log" || value === "mods" || value === "resourcepacks" || value === "worlds" || value === "screenshots"
+  return value === "settings" || value === "log" || value === "mods" || value === "resourcepacks" || value === "shaderpacks" || value === "worlds" || value === "screenshots"
     ? value
     : "overview";
 }
@@ -66,6 +71,7 @@ const TABS: TabItem<DetailTab>[] = [
   { value: "overview", label: "概览", icon: <AppIcon name="info" size={15} /> },
   { value: "mods", label: "Mods", icon: <AppIcon name="extension" size={15} /> },
   { value: "resourcepacks", label: "资源包", icon: <AppIcon name="grid_view" size={15} /> },
+  { value: "shaderpacks", label: "光影", icon: <AppIcon name="sparkles" size={15} /> },
   { value: "worlds", label: "世界", icon: <AppIcon name="public" size={15} /> },
   { value: "screenshots", label: "截图", icon: <AppIcon name="image" size={15} /> },
   { value: "log", label: "日志", icon: <AppIcon name="terminal" size={15} /> },
@@ -73,9 +79,9 @@ const TABS: TabItem<DetailTab>[] = [
 ];
 
 export function InstanceDetailPage() {
-  const params = useParams();
+  const params = usePageParams();
   const id = () => params.id;
-  const [searchParams, setSearchParams] = useSearchParams<{ tab?: string }>();
+  const [searchParams, setSearchParams] = usePageSearchParams<{ tab?: string }>();
   const navigate = useNavigate();
   const instance = useInstance(id);
   const [tab, setTab] = createSignal<DetailTab>(parseDetailTab(searchParams.tab));
@@ -107,17 +113,9 @@ export function InstanceDetailPage() {
       if (ok) toast.success("启动命令已复制");
       else toast.error("复制失败");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "无法生成启动命令");
+      toast.error(launchErrorMessage(error, "无法生成启动命令"));
     }
   };
-
-  // Filter the WS event stream to this instance while the detail page is open.
-  createEffect(() => {
-    const instanceId = id();
-    if (!instanceId) return;
-    wsClient.subscribe(instanceId);
-    onCleanup(() => wsClient.unsubscribe());
-  });
 
   // Scroll to a deep link like `#backup` once its panel has rendered.
   createEffect(() => {
@@ -165,13 +163,16 @@ export function InstanceDetailPage() {
             <header class="fk-card detail-hero">
               <InstanceCover name={inst().name} iconPath={inst().iconPath} size="hero" />
               <div class="detail-hero__identity">
-                <span class="detail-hero__eyebrow">实例</span>
                 <h1>{inst().name}</h1>
+                <p class="detail-hero__meta">
+                  Minecraft {inst().minecraftVersion}
+                  <span class="home-hero__dot" />
+                  {loaderLabel(inst().loader)}{inst().loaderVersion ? ` ${inst().loaderVersion}` : ""}
+                  <span class="home-hero__dot" />
+                  {fmtBytes(inst().memoryMaxMb * 1024 * 1024)}
+                </p>
                 <div class="detail-hero__badges">
-                  <Badge size="sm" tone="outline">Minecraft {inst().minecraftVersion}</Badge>
-                  <LoaderChip loader={inst().loader} version={inst().loaderVersion} />
                   <AccountChip instanceId={inst().id} />
-                  <Badge size="sm" tone="outline"><AppIcon name="memory" size={11} />{fmtBytes(inst().memoryMaxMb * 1024 * 1024)}</Badge>
                   <Show when={runningLike() || phase() === "stopping"}>
                     <Badge size="sm" tone={phase() === "running" ? "success" : "accent"} busy={phase() !== "running"}>
                       <AppIcon name="sports_esports" size={11} filled={phase() === "running"} />
@@ -271,6 +272,16 @@ export function InstanceDetailPage() {
                 emptyHint="该实例尚未安装任何资源包"
               />
             </Show>
+            <Show when={tab() === "shaderpacks"}>
+              <ContentListPanel
+                instanceId={inst().id}
+                kind="shaderpack"
+                icon="sparkles"
+                title="光影包"
+                subtitle="Iris 或 OptiFine 使用的光影包，可启用、停用或从本机导入"
+                emptyHint="该实例尚未安装任何光影包，可从市场安装或导入 zip"
+              />
+            </Show>
             <Show when={tab() === "worlds"}>
               <WorldsPanel instanceId={inst().id} gameDir={inst().gameDir} />
             </Show>
@@ -356,7 +367,7 @@ function CrashDiagnosisPanel(props: {
     if (props.diagnosis.headline.category !== "oom") return;
     setFixing(true);
     try {
-      const bumped = Math.min(Math.max(inst.memoryMaxMb * 2, 2048), 16384);
+      const bumped = Math.min(Math.max(inst.memoryMaxMb * 2, 2048), sliderMaxMb(undefined, inst.memoryMaxMb));
       await updateInstance.mutateAsync({ memoryMaxMb: bumped });
       toast.success(`已将实例内存上调至 ${bumped} MB`);
     } catch {
@@ -443,6 +454,7 @@ function OverviewTab(props: { instanceId: string }) {
         <div class="detail-overview">
           <InstallProgressPanel instanceId={props.instanceId} />
           <HealthCard instanceId={props.instanceId} scrollKey="health" />
+          <ContentUpdatePanel instanceId={props.instanceId} compact />
 
           <div class="detail-columns">
             <div class="detail-stack">
@@ -535,7 +547,7 @@ function InstanceNotes(props: { instanceId: string }) {
         onInput={(event) => { setDraft(event.currentTarget.value); setDirty(true); }}
         placeholder="记录服务器地址、Mod 调整、版本升级计划或联机约定…"
         rows={4}
-        maxlength={2000}
+        maxlength={10000}
         aria-label="实例备注"
       />
       <div class="detail-notes__foot">
@@ -727,6 +739,10 @@ function SettingsForm(props: SettingsFormProps) {
   const update = useUpdateInstance(() => props.inst.id);
   const java = useJavaRuntimes();
   const memoryRecommendation = useMemoryRecommendation(() => props.inst.id);
+  const settings = useSettings();
+  const systemMemory = useSystemMemory();
+  const memoryAuto = () => settings.data?.memoryAuto === true;
+  const memoryMax = () => sliderMaxMb(systemMemory.data?.totalMemMb, memory());
   const repair = useRepairInstance(() => props.inst.id);
   const repairProgress = repairStore((s) => s.active[props.inst.id]);
   const deleteInstance = useDeleteInstance();
@@ -745,6 +761,7 @@ function SettingsForm(props: SettingsFormProps) {
   const [customGameDir, setCustomGameDir] = createSignal(props.inst.customGameDir ?? "");
   const [confirmDelete, setConfirmDelete] = createSignal(false);
   const [repairOpen, setRepairOpen] = createSignal(false);
+  const [versionOpen, setVersionOpen] = createSignal(false);
 
   const dirty = createMemo(
     () =>
@@ -772,12 +789,13 @@ function SettingsForm(props: SettingsFormProps) {
   const buildPatch = () => ({
     ...(name().trim() !== props.inst.name ? { name: name().trim() } : {}),
     memoryMaxMb: memory(),
-    javaPath: javaPath(),
-    serverIp: serverIp().trim() || undefined,
+    // null clears a stored value; omitting the key would silently keep it.
+    javaPath: javaPath() || null,
+    serverIp: serverIp().trim() || null,
     fullscreen: fullscreen(),
     autoBackup: autoBackup(),
-    ...(width() !== "" && Number(width()) >= 320 ? { width: Number(width()) } : {}),
-    ...(height() !== "" && Number(height()) >= 240 ? { height: Number(height()) } : {}),
+    width: width() === "" ? null : Number(width()),
+    height: height() === "" ? null : Number(height()),
     jvmArgs: jvmArgsText().split("\n").map((s) => s.trim()).filter(Boolean),
     tags: tags().map((t) => t.trim()).filter(Boolean),
     ...(customGameDir() !== (props.inst.customGameDir ?? "")
@@ -854,9 +872,10 @@ function SettingsForm(props: SettingsFormProps) {
             </div>
           </div>
           <div class="set-row">
-            <div class="set-row__text"><h3>版本与加载器</h3><p>如需更换，建议新建实例以避免文件冲突。</p></div>
+            <div class="set-row__text"><h3>版本与加载器</h3><p>切换后会重新安装游戏文件，存档会保留。</p></div>
             <div class="set-row__control">
               <Badge size="md" tone="outline">Minecraft {props.inst.minecraftVersion} · {loaderLabel(props.inst.loader)}</Badge>
+              <Button size="sm" variant="soft" onClick={() => setVersionOpen(true)}>切换版本</Button>
             </div>
           </div>
         </div>
@@ -868,17 +887,26 @@ function SettingsForm(props: SettingsFormProps) {
           <div><h2>运行配置</h2><p>内存、Java、窗口与启动参数</p></div>
         </header>
         <div class="set-section__body">
-          <div class="set-row">
-            <div class="set-row__text"><h3>最大内存</h3><p>大型整合包建议 6–8 GB；过高会占用系统内存。</p></div>
+          <div class="set-row" data-wide>
+            <div class="set-row__text"><h3>最大内存</h3><p>可按本机内存手动分配，也可在设置中开启自动分配。大型整合包常见 6–10 GB。</p></div>
             <div class="set-row__control">
+              <MemoryStatusCard
+                snapshot={systemMemory.data}
+                auto={memoryAuto()}
+                recommendedMb={memoryRecommendation.data?.recommendedMb ?? systemMemory.data?.recommendedMb}
+                reason={memoryRecommendation.data?.reason ?? systemMemory.data?.reason}
+              />
+              <Show when={memoryAuto()}>
+                <p class="detail-memory-hint">已开启自动分配，启动时会按当前可用内存重新计算，不再使用下方保存值。</p>
+              </Show>
               <div class="set-slider detail-slider">
-                <Slider value={memory()} onChange={setMemory} min={512} max={8192} step={256} marks={[1024, 4096, 8192]} format={(value) => `${value} MB`} />
+                <Slider value={memory()} onChange={setMemory} min={512} max={memoryMax()} step={256} marks={sliderMarks(memoryMax())} format={formatMemoryMb} disabled={memoryAuto()} />
               </div>
               <Show when={memoryRecommendation.data}>
                 {(rec) => (
                   <div class="detail-memory-hint">
-                    <span>推荐 {rec().recommendedMb} MB（{rec().reason}）</span>
-                    <Button size="sm" variant="ghost" onClick={() => setMemory(Math.min(8192, rec().recommendedMb))}>
+                    <span>推荐 {formatMemoryMb(rec().recommendedMb)}（{rec().reason}）</span>
+                    <Button size="sm" variant="ghost" disabled={memoryAuto()} onClick={() => setMemory(rec().recommendedMb)}>
                       采用推荐
                     </Button>
                   </div>
@@ -991,6 +1019,10 @@ function SettingsForm(props: SettingsFormProps) {
             保存更改
           </Button>
         </div>
+      </Show>
+
+      <Show when={versionOpen()}>
+        <SwitchVersionDialog instance={props.inst} open={versionOpen()} onClose={() => setVersionOpen(false)} />
       </Show>
 
       <Dialog
