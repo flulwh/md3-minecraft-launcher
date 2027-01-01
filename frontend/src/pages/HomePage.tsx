@@ -99,7 +99,7 @@ export function HomePage(): JSX.Element {
         <div
           class="home-hero__art"
           aria-hidden="true"
-          style={{ "background-image": `url("${import.meta.env.BASE_URL}images/flu-world.jpg")` }}
+          style={{ "background-image": `url("${import.meta.env.BASE_URL}images/flu-world.webp")` }}
         />
         <div class="home-hero__veil" aria-hidden="true" />
         <div class="home-hero__grid">

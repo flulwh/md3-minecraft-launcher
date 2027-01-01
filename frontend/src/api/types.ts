@@ -588,6 +588,11 @@ export interface MinecraftLogData {
   message: string;
 }
 
+/** Batched log payload published on the same `minecraft.log` event. */
+export interface MinecraftLogBatchData {
+  lines: MinecraftLogData[];
+}
+
 export interface DownloadProgressData {
   taskId: string;
   kind: string;

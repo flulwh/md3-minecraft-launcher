@@ -23,11 +23,30 @@ function newHarness() {
 
   // In-memory stand-in for the ContentOverride table (override-based kinds only).
   const overrides: Array<{ id: string; instanceId: string; kind: string; fileName: string; worldName: string; enabled: boolean }> = [];
+  // In-memory stand-in for market-installed content rows.
+  const installedRows: Array<{ instanceId: string; type: string; fileName: string; enabled: boolean }> = [];
   const db = {
     client: {
-      installedContent: { updateMany: async () => ({}), deleteMany: async () => ({}) },
+      installedContent: {
+        updateMany: async () => ({}),
+        deleteMany: async () => ({}),
+        findMany: async (args: unknown) => {
+          const a = (args as { where: { instanceId: string; type: { in: string[] } } }).where;
+          return installedRows.filter((r) => r.instanceId === a.instanceId && a.type.in.includes(r.type));
+        },
+      },
       contentOverride: {
         findMany: async () => overrides,
+        deleteMany: async (args: unknown) => {
+          const a = (args as { where: { instanceId: string; kind: string; fileName: string; worldName: string } }).where;
+          for (let i = overrides.length - 1; i >= 0; i--) {
+            const o = overrides[i]!;
+            if (o.instanceId === a.instanceId && o.kind === a.kind && o.fileName === a.fileName && o.worldName === a.worldName) {
+              overrides.splice(i, 1);
+            }
+          }
+          return {};
+        },
         findFirst: async (args: unknown) => {
           const a = (args as { where: { instanceId: string; kind: string; fileName: string; worldName: string } }).where;
           return (
@@ -71,7 +90,7 @@ function newHarness() {
   } as unknown as import("../src/core/download/download-manager.js").DownloadManager;
   const market = {} as unknown as import("../src/core/market/market-service.js").MarketService;
   const manager = new ContentManager(makeConfig({ instancesDir: root }), db, instances, bus, makeLogger(), downloads, market);
-  return { manager, modsDir, packsDir, overrides, gameDir };
+  return { manager, modsDir, packsDir, overrides, installedRows, gameDir };
 }
 
 afterEach(() => {
@@ -279,6 +298,91 @@ describe("ContentManager", () => {
     await expect(h.manager.gameLogPath("inst-1", "..\\mods\\a.jar")).rejects.toThrow(/无效/);
     await expect(h.manager.gameLogPath("inst-1", "latest.log.txt")).rejects.toThrow(/无效/);
     await expect(h.manager.gameLogPath("inst-1", "missing.log")).rejects.toThrow(/不存在/);
+  });
+
+  it("resource pack toggles update options.txt without touching other lines", async () => {
+    const h = newHarness();
+    fs.writeFileSync(path.join(h.packsDir, "packs.zip"), "x");
+    const options = path.join(h.gameDir, "options.txt");
+    fs.writeFileSync(options, 'version:3465\nresourcePacks:["vanilla"]\nfov:0.5\n');
+
+    await h.manager.setEnabled("inst-1", "resourcepack", "packs.zip", true);
+    let raw = fs.readFileSync(options, "utf8");
+    expect(raw).toContain('resourcePacks:["vanilla","file/packs.zip"]');
+    expect(raw).toContain("fov:0.5");
+
+    await h.manager.setEnabled("inst-1", "resourcepack", "packs.zip", false);
+    raw = fs.readFileSync(options, "utf8");
+    expect(raw).toContain('resourcePacks:["vanilla"]');
+    expect(raw).not.toContain("file/packs.zip");
+  });
+
+  it("resource pack sync drops dangling entries and creates a missing options.txt", async () => {
+    const h = newHarness();
+    fs.writeFileSync(path.join(h.packsDir, "packs.zip"), "x");
+    const options = path.join(h.gameDir, "options.txt");
+    fs.writeFileSync(options, 'resourcePacks:["vanilla","file/gone.zip"]\n');
+    await h.manager.setEnabled("inst-1", "resourcepack", "packs.zip", true);
+    expect(fs.readFileSync(options, "utf8")).toContain('resourcePacks:["vanilla","file/packs.zip"]');
+
+    const fresh = newHarness();
+    fs.writeFileSync(path.join(fresh.packsDir, "p.zip"), "x");
+    await fresh.manager.setEnabled("inst-1", "resourcepack", "p.zip", true);
+    expect(fs.readFileSync(path.join(fresh.gameDir, "options.txt"), "utf8")).toContain('resourcePacks:["file/p.zip"]');
+  });
+
+  it("shader toggles write iris.properties only when a shader mod is installed", async () => {
+    const h = newHarness();
+    const shaderDir = path.join(h.gameDir, "shaderpacks");
+    fs.mkdirSync(shaderDir, { recursive: true });
+    fs.writeFileSync(path.join(shaderDir, "glow.zip"), "x");
+    const iris = path.join(h.gameDir, "config", "iris.properties");
+
+    await h.manager.setEnabled("inst-1", "shaderpack", "glow.zip", true);
+    expect(fs.existsSync(iris)).toBe(false);
+
+    fs.writeFileSync(path.join(h.modsDir, "iris-1.7.jar"), "x");
+    await h.manager.setEnabled("inst-1", "shaderpack", "glow.zip", true);
+    let props = fs.readFileSync(iris, "utf8");
+    expect(props).toContain("shaderPack=glow.zip");
+    expect(props).toContain("enableShaders=true");
+
+    await h.manager.setEnabled("inst-1", "shaderpack", "glow.zip", false);
+    props = fs.readFileSync(iris, "utf8");
+    expect(props).toContain("enableShaders=false");
+    expect(props).toContain("shaderPack=glow.zip");
+  });
+
+  it("applyPackSelections merges market installs with overrides at launch", async () => {
+    const h = newHarness();
+    fs.writeFileSync(path.join(h.packsDir, "market.zip"), "x");
+    fs.writeFileSync(path.join(h.packsDir, "manual.zip"), "x");
+    h.installedRows.push({ instanceId: "inst-1", type: "resourcepack", fileName: "market.zip", enabled: true });
+    await h.manager.setEnabled("inst-1", "resourcepack", "manual.zip", false);
+    // Simulate the game rewriting options.txt on exit with both packs active.
+    const options = path.join(h.gameDir, "options.txt");
+    fs.writeFileSync(options, 'resourcePacks:["vanilla","file/manual.zip","file/market.zip"]\n');
+
+    await h.manager.applyPackSelections("inst-1");
+    const raw = fs.readFileSync(options, "utf8");
+    expect(raw).toContain('resourcePacks:["vanilla","file/market.zip"]');
+    expect(raw).not.toContain("file/manual.zip");
+  });
+
+  it("applyPackSelections restores a shader selection the game lost on exit", async () => {
+    const h = newHarness();
+    const shaderDir = path.join(h.gameDir, "shaderpacks");
+    fs.mkdirSync(shaderDir, { recursive: true });
+    fs.writeFileSync(path.join(shaderDir, "glow.zip"), "x");
+    fs.writeFileSync(path.join(h.modsDir, "iris-1.7.jar"), "x");
+    await h.manager.setEnabled("inst-1", "shaderpack", "glow.zip", true);
+    const iris = path.join(h.gameDir, "config", "iris.properties");
+    fs.writeFileSync(iris, "#Iris\nshaderPack=\nenableShaders=false\n");
+
+    await h.manager.applyPackSelections("inst-1");
+    const props = fs.readFileSync(iris, "utf8");
+    expect(props).toContain("shaderPack=glow.zip");
+    expect(props).toContain("enableShaders=true");
   });
 
 });

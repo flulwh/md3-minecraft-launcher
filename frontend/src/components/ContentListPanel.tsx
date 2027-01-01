@@ -110,7 +110,11 @@ export function ContentListPanel(props: ContentListPanelProps) {
           <h2>{props.title}</h2>
           <p>{props.subtitle}</p>
           <Show when={props.kind !== "mod"}>
-            <p class="content-panel__note">开关仅记录启动器中的偏好，不会更改游戏内资源包或光影的启用状态。</p>
+            <p class="content-panel__note">
+              {props.kind === "shaderpack"
+                ? "开关会同步到 Iris/OptiFine 的游戏内配置（需已安装对应模组），并在每次启动前自动重新应用。"
+                : "开关会同步到游戏的 options.txt，并在每次启动前自动重新应用。"}
+            </p>
           </Show>
         </div>
         <Badge size="sm" tone="outline">{entries().length} 项</Badge>

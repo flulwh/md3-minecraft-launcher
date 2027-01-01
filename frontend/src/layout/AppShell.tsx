@@ -98,9 +98,16 @@ export function dispatchWsEvent(env: EventEnvelope, qc: ReturnType<typeof useQue
       void qc.invalidateQueries({ queryKey: qk.liveSessions });
       break;
     }
-    case "minecraft.log":
-      if (env.instanceId) logStore.getState().append(env.instanceId, env.data as import("../api/types").MinecraftLogData);
+    case "minecraft.log": {
+      if (!env.instanceId) break;
+      // Backend batches log lines ({ lines: [...] }); accept the legacy
+      // single-line shape too so mixed-version sessions keep working.
+      const d = env.data as import("../api/types").MinecraftLogData & { lines?: import("../api/types").MinecraftLogData[] };
+      const store = logStore.getState();
+      if (Array.isArray(d.lines)) store.appendMany(env.instanceId, d.lines);
+      else if (typeof d.message === "string") store.append(env.instanceId, d);
       break;
+    }
     case "minecraft.exit": {
       const d = env.data as import("../api/types").MinecraftExitData;
       launchStore.getState().onExit(env.instanceId ?? "", d.sessionId, d.exitCode);

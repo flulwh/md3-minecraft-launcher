@@ -45,6 +45,11 @@ interface StartOptions {
 /** How many recent log lines are kept per session for crash analysis. */
 const LOG_TAIL_LIMIT = 400;
 
+/** Log lines are buffered and published in batches: startup can emit thousands
+ *  of lines per second, and one bus/WebSocket fan-out per line is wasteful. */
+const LOG_BATCH_MAX_LINES = 200;
+const LOG_BATCH_INTERVAL_MS = 50;
+
 const LOG_LINE_RE = /^\[(\d{2}:\d{2}:\d{2})\]\s*\[[^/\]]+\/([A-Za-z]+)\](?:\s*\[[^\]]+\])?:?\s?(.*)$/;
 
 /**
@@ -78,6 +83,18 @@ export class MinecraftProcessManager {
       this.logger.warn({ err, sessionId: opts.sessionId }, "minecraft log file write failed");
     });
     this.tails.set(opts.sessionId, []);
+
+    // Per-session log batch buffer. stdout and stderr share it so interleaved
+    // ordering is preserved; flush before any terminal event so consumers see
+    // the full tail before minecraft.exit / minecraft.crash.
+    const pendingLogs: MinecraftLogData[] = [];
+    let logFlushTimer: NodeJS.Timeout | null = null;
+    const flushLogs = (): void => {
+      if (logFlushTimer) { clearTimeout(logFlushTimer); logFlushTimer = null; }
+      if (pendingLogs.length === 0) return;
+      const lines = pendingLogs.splice(0, pendingLogs.length);
+      this.bus.publish(Events.MINECRAFT_LOG, { lines }, opts.instanceId);
+    };
 
     this.logger.info(
       { instanceId: opts.instanceId, sessionId: opts.sessionId },
@@ -123,20 +140,22 @@ export class MinecraftProcessManager {
       rl.on("line", (rawLine) => {
         const line = redactProcessLine(rawLine, secrets);
         const parsed = classifyLine(line, fallbackLevel);
-        this.bus.publish<MinecraftLogData>(
-          Events.MINECRAFT_LOG,
-          { level: parsed.level, message: line },
-          opts.instanceId,
-        );
+        pendingLogs.push({ level: parsed.level, message: line });
+        if (pendingLogs.length >= LOG_BATCH_MAX_LINES) {
+          flushLogs();
+        } else if (!logFlushTimer) {
+          logFlushTimer = setTimeout(flushLogs, LOG_BATCH_INTERVAL_MS);
+          logFlushTimer.unref?.();
+        }
         const tail = this.tails.get(opts.sessionId);
         if (tail) {
           tail.push(line);
           if (tail.length > LOG_TAIL_LIMIT) tail.splice(0, tail.length - LOG_TAIL_LIMIT);
         }
         outStream.write(`${line}\n`);
-        void parsed;
       });
       rl.on("close", () => {
+        flushLogs();
         openPipes -= 1;
         if (openPipes === 0) outStream.end();
       });
@@ -147,6 +166,7 @@ export class MinecraftProcessManager {
     if (openPipes === 0) outStream.end();
 
     child.on("error", (err) => {
+      flushLogs();
       this.logger.error({ err, sessionId: opts.sessionId }, "minecraft spawn error");
       proc.status = "crashed";
       proc.crashReason = err.message;
@@ -159,6 +179,7 @@ export class MinecraftProcessManager {
     });
 
     child.on("close", (code, signal) => {
+      flushLogs();
       proc.exitCode = code;
       proc.endedAtMs = Date.now();
       if (proc.status === "stopping") {

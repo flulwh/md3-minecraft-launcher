@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import crypto from "node:crypto";
 import { AppConfig } from "../../config/env.js";
 import { Logger } from "../../config/logger.js";
 import { HttpClient } from "../../infrastructure/http/http-client.js";
@@ -216,6 +215,7 @@ export class AssetService {
     assertInside(this.config.assetsDir, virtualDir);
     fs.mkdirSync(virtualDir, { recursive: true });
 
+    let linked = 0;
     let copied = 0;
     let skipped = 0;
     for (const [key, obj] of Object.entries(index.objects)) {
@@ -225,47 +225,73 @@ export class AssetService {
       try {
         const st = fs.statSync(target);
         if (st.isFile() && st.size === obj.size) {
-          skipped += 1;
-          continue;
+          // A hard link to the verified object store is guaranteed current.
+          try {
+            const src = fs.statSync(source);
+            if (src.dev === st.dev && src.ino === st.ino) {
+              skipped += 1;
+              continue;
+            }
+          } catch {
+            /* source missing: re-materialize below */
+          }
+          // Stale copy or stale link (e.g. object re-downloaded after repair):
+          // replace it so the virtual layout always mirrors the object store.
+          fs.rmSync(target, { force: true });
+        } else if (st.isFile()) {
+          fs.rmSync(target, { force: true });
         }
       } catch {
-        /* need copy */
+        /* target missing: materialize below */
       }
       fs.mkdirSync(path.dirname(target), { recursive: true });
       try {
-        fs.copyFileSync(source, target);
-        copied += 1;
+        try {
+          // Hard links share the object's disk blocks: legacy layouts cost no
+          // extra space and materialize instantly.
+          fs.linkSync(source, target);
+          linked += 1;
+        } catch {
+          // Cross-device or a filesystem without hard links: fall back to copy.
+          fs.copyFileSync(source, target);
+          copied += 1;
+        }
       } catch (err) {
-        this.logger.warn({ err, key }, "virtual asset copy failed");
+        this.logger.warn({ err, key }, "virtual asset materialization failed");
       }
     }
-    this.logger.info({ indexId, copied, skipped }, "materialized legacy asset layout");
+    this.logger.info({ indexId, linked, copied, skipped }, "materialized legacy asset layout");
   }
 
   /** Full SHA1 audit of every object; deletes corrupt entries so they redownload. */
   async deepVerifyAndPrune(index: AssetIndexContent): Promise<number> {
+    // Deduplicate by hash (several keys can share one object) and verify with
+    // bounded concurrency: hashing is I/O-bound, so a small pool overlaps reads
+    // without flooding the disk or the libuv thread pool.
+    const byHash = new Map<string, AssetObject>();
+    for (const obj of Object.values(index.objects)) byHash.set(obj.hash, obj);
+    const objects = [...byHash.values()];
     let removed = 0;
-    for (const obj of Object.values(index.objects)) {
-      const file = this.objectPath(obj.hash);
-      try {
-        const st = fs.statSync(file);
-        if (st.size !== obj.size || (await sha1File(file)) !== obj.hash.toLowerCase()) {
-          fs.rmSync(file, { force: true });
-          removed += 1;
+    let cursor = 0;
+    const worker = async (): Promise<void> => {
+      while (cursor < objects.length) {
+        const obj = objects[cursor++];
+        if (!obj) break;
+        const file = this.objectPath(obj.hash);
+        try {
+          const st = fs.statSync(file);
+          if (st.size !== obj.size || (await sha1File(file)) !== obj.hash.toLowerCase()) {
+            fs.rmSync(file, { force: true });
+            removed += 1;
+          }
+        } catch {
+          /* missing -> will be downloaded later */
         }
-      } catch {
-        /* missing -> will be downloaded later */
       }
-    }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(8, objects.length) }, () => worker()),
+    );
     return removed;
-  }
-
-  /** Quick checksum helper used by repair for sampled verification. */
-  static quickHash(filePath: string): string | null {
-    try {
-      return crypto.createHash("sha1").update(fs.readFileSync(filePath)).digest("hex");
-    } catch {
-      return null;
-    }
   }
 }

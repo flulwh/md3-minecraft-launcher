@@ -192,6 +192,7 @@ export class LaunchService {
     private readonly loaders: LoaderRegistry,
     private readonly javaProvisioner?: import("../core/java/java-provisioner.js").JavaProvisioner,
     private readonly settings?: import("./settings-service.js").SettingsService,
+    private readonly content?: import("../core/content/content-service.js").ContentManager,
   ) {
     this.gameArgs = new GameArgumentResolver(logger);
     this.jvmArgs = new JvmArgumentResolver(logger);
@@ -580,6 +581,21 @@ export class LaunchService {
         this.logger.warn(
           { instanceId: instance.id, err: err instanceof Error ? err.message : String(err) },
           "pre-launch backup failed; continuing launch",
+        );
+      }
+    }
+
+    // ---- Re-apply resource/shader pack selections to the game's own config
+    // (options.txt / iris.properties). The game rewrites those files on exit,
+    // so toggles made while it was running would otherwise be lost. Best-effort:
+    // a sync failure must never block the launch itself.
+    if (this.content) {
+      try {
+        await this.content.applyPackSelections(instance.id);
+      } catch (err) {
+        this.logger.warn(
+          { instanceId: instance.id, err: err instanceof Error ? err.message : String(err) },
+          "pack selection sync failed; continuing launch",
         );
       }
     }

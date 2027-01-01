@@ -179,6 +179,23 @@ export class AppContainer {
 
     // --- instances + launch
     this.instances = new InstanceService(config, this.db, this.bus, this.logger.child({ module: "instances" }));
+
+    // --- market (search / detail / versions, cached against upstream rate limits)
+    this.market = new MarketService(this.http, config, this.logger.child({ module: "market" }));
+
+    // --- instance content (mods / resource packs / shader packs) + market install
+    // Built before launch so the launch flow can re-apply pack selections to
+    // the game's own config (options.txt / iris.properties).
+    this.content = new ContentManager(
+      config,
+      this.db,
+      this.instances,
+      this.bus,
+      this.logger.child({ module: "content" }),
+      this.downloadManager,
+      this.market,
+    );
+
     this.processes = new MinecraftProcessManager(this.bus, this.logger.child({ module: "processes" }));
     this.launch = new LaunchService(
       config,
@@ -194,6 +211,7 @@ export class AppContainer {
       this.loaders,
       this.javaProvisioner,
       this.settings,
+      this.content,
     );
 
     // --- repair
@@ -207,9 +225,6 @@ export class AppContainer {
       this.logger.child({ module: "repair" }),
       this.loaders,
     );
-
-    // --- market (search / detail / versions, cached against upstream rate limits)
-    this.market = new MarketService(this.http, config, this.logger.child({ module: "market" }));
 
     // --- instance backup / restore (needs instances for idle guards)
     this.backups = new BackupManager(
@@ -269,17 +284,6 @@ export class AppContainer {
       this.downloads,
       this.loaders,
       this.logger.child({ module: "health" }),
-    );
-
-    // --- instance content (mods / resource packs / shader packs) + market install
-    this.content = new ContentManager(
-      config,
-      this.db,
-      this.instances,
-      this.bus,
-      this.logger.child({ module: "content" }),
-      this.downloadManager,
-      this.market,
     );
 
     // --- auto-dependency installer (Fabric API, QSL, etc.)

@@ -33,7 +33,8 @@ const ENABLE_SOURCE: Record<ContentKind, EnableSource> = {
   // Mods disable by renaming to "<name>.jar.disabled"; Minecraft only loads `.jar`.
   mod: "filename",
   // Resource/shader packs have no universal rename convention, so we persist an
-  // explicit user override (in-game options.txt/iris wiring is a later phase).
+  // explicit user override and mirror it into the game's own config
+  // (options.txt resourcePacks / iris.properties) so toggles take effect in-game.
   resourcepack: "override",
   shaderpack: "override",
 };
@@ -176,6 +177,7 @@ export class ContentManager {
       this.toggleRename(kind, this.contentDir(instanceId, kind), safe, enabled);
     } else {
       await this.upsertOverride(instanceId, kind, safe, enabled);
+      await this.syncInGameSelection(instanceId, kind, safe, enabled);
     }
     const marketType = Object.entries(MARKET_TYPE_TO_KIND).find(([, value]) => value === kind)?.[0];
     if (marketType) await this.db.client.installedContent.updateMany({
@@ -200,6 +202,7 @@ export class ContentManager {
       await this.db.client.contentOverride.deleteMany({
         where: { instanceId, kind, fileName: safe, worldName: "" },
       });
+      await this.syncInGameSelection(instanceId, kind, safe, false);
     }
     const marketType = Object.entries(MARKET_TYPE_TO_KIND).find(([, value]) => value === kind)?.[0];
     if (marketType) await this.db.client.installedContent.deleteMany({
@@ -429,6 +432,9 @@ export class ContentManager {
         } });
       });
       committed = true;
+      if (ENABLE_SOURCE[kind] === "override") {
+        await this.syncInGameSelection(instanceId, kind, fileName, true);
+      }
       this.publishChanged(instanceId, kind);
       return { instanceId, projectId, projectName: project.name, type: project.type, kind,
         fileName, versionName: version.versionName, installed: [fileName, ...installed] };
@@ -526,6 +532,230 @@ export class ContentManager {
     await fs.promises.writeFile(tmp, body, "utf8");
     await fs.promises.rename(tmp, file);
     return { count: clean.length };
+  }
+
+  /**
+   * Re-applies the launcher's resource/shader pack selections to the game's own
+   * configuration (options.txt / iris.properties). Called before every launch:
+   * the game rewrites those files on exit, which would otherwise drop toggles
+   * made while it was running.
+   */
+  async applyPackSelections(instanceId: string): Promise<void> {
+    await this.instances.require(instanceId);
+    const [overrides, installed] = await Promise.all([
+      this.db.client.contentOverride.findMany({ where: { instanceId, worldName: "" } }),
+      this.db.client.installedContent.findMany({
+        where: { instanceId, type: { in: ["resourcepack", "shader"] } },
+      }),
+    ]);
+    // Market installs track their state in installedContent; manual toggles in
+    // contentOverride. Merge both (override wins) into per-kind selections.
+    const resource = new Map<string, boolean>();
+    const shader = new Map<string, boolean>();
+    for (const row of installed) {
+      if (row.type === "resourcepack") resource.set(row.fileName, row.enabled);
+      else if (row.type === "shader") shader.set(row.fileName, row.enabled);
+    }
+    for (const row of overrides) {
+      if (row.kind === "resourcepack") resource.set(row.fileName, row.enabled);
+      else if (row.kind === "shaderpack") shader.set(row.fileName, row.enabled);
+    }
+    if (resource.size > 0) {
+      await this.syncResourcePackOptions(
+        instanceId,
+        [...resource].map(([fileName, enabled]) => ({ fileName, enabled })),
+      );
+    }
+    await this.syncShaderSelectionAtLaunch(
+      instanceId,
+      [...shader].map(([fileName, enabled]) => ({ fileName, enabled })),
+    );
+  }
+
+  /** Best-effort mirror of a single toggle into the game's configuration. */
+  private async syncInGameSelection(
+    instanceId: string,
+    kind: ContentKind,
+    fileName: string,
+    enabled: boolean,
+  ): Promise<void> {
+    try {
+      if (kind === "resourcepack") {
+        await this.syncResourcePackOptions(instanceId, [{ fileName, enabled }]);
+      } else if (kind === "shaderpack") {
+        await this.syncShaderPackConfig(instanceId, fileName, enabled);
+      }
+    } catch (err) {
+      this.logger.warn({ err, instanceId, kind, fileName }, "in-game pack selection sync failed");
+    }
+  }
+
+  /**
+   * Reconciles the `resourcePacks` list in options.txt with the requested
+   * changes, preserving every other line and any packs the user enabled
+   * in-game that the launcher does not know about. Dangling entries whose
+   * files no longer exist are dropped.
+   */
+  private async syncResourcePackOptions(
+    instanceId: string,
+    changes: Array<{ fileName: string; enabled: boolean }>,
+  ): Promise<void> {
+    const gameDir = this.instances.gameDirectory(instanceId);
+    const file = path.join(gameDir, "options.txt");
+    let raw: string | null = null;
+    try { raw = await fs.promises.readFile(file, "utf8"); } catch { /* fresh instance */ }
+    if (raw === null && !changes.some((c) => c.enabled)) return;
+
+    const lines = (raw ?? "").split(/\r?\n/);
+    let packs: string[] = [];
+    let lineIdx = -1;
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i] ?? "";
+      if (!line.startsWith("resourcePacks:")) continue;
+      lineIdx = i;
+      try {
+        const parsed: unknown = JSON.parse(line.slice("resourcePacks:".length));
+        if (Array.isArray(parsed)) packs = parsed.filter((p): p is string => typeof p === "string");
+      } catch { /* malformed list: rebuild it */ }
+      break;
+    }
+    const before = JSON.stringify(packs);
+    const packDir = this.contentDir(instanceId, "resourcepack");
+    packs = packs.filter((p) => !p.startsWith("file/") || fs.existsSync(path.join(packDir, p.slice(5))));
+    for (const change of changes) {
+      const entry = `file/${change.fileName}`;
+      packs = packs.filter((p) => p !== entry);
+      if (change.enabled) packs.push(entry);
+    }
+    if (lineIdx >= 0 && JSON.stringify(packs) === before) return;
+    const value = `resourcePacks:${JSON.stringify(packs)}`;
+    if (lineIdx >= 0) lines[lineIdx] = value;
+    else if (lines.length > 0 && lines[lines.length - 1] === "") lines.splice(lines.length - 1, 0, value);
+    else lines.push(value);
+    await this.atomicWriteText(file, lines.join("\n"));
+  }
+
+  /** True when an Iris/OptiFine mod is installed (shaders need one of them). */
+  private hasShaderMod(instanceId: string): boolean {
+    try {
+      const entries = fs.readdirSync(this.contentDir(instanceId, "mod"));
+      return entries.some((name) => /\.jar$/i.test(name) && /iris|optifine/i.test(name));
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Mirrors a shader pack toggle into config/iris.properties. Enabling selects
+   * the pack and turns shaders on; disabling only turns shaders off when the
+   * disabled pack is the current selection (the selection itself is kept so
+   * re-enabling restores it).
+   */
+  private async syncShaderPackConfig(
+    instanceId: string,
+    fileName: string,
+    enabled: boolean,
+  ): Promise<void> {
+    if (!this.hasShaderMod(instanceId)) return;
+    const file = path.join(this.instances.gameDirectory(instanceId), "config", "iris.properties");
+    const props = await this.readPropertiesFile(file);
+    const updates = new Map<string, string>();
+    if (enabled) {
+      updates.set("shaderPack", fileName);
+      updates.set("enableShaders", "true");
+    } else if ((props.get("shaderPack") ?? "") === fileName) {
+      updates.set("enableShaders", "false");
+    } else {
+      return;
+    }
+    await this.writePropertiesUpdates(file, updates);
+  }
+
+  /**
+   * Launch-time shader reconciliation: turn shaders off when the selected pack
+   * was disabled or deleted, and restore a launcher-enabled selection when the
+   * game lost it (e.g. it overwrote iris.properties on exit).
+   */
+  private async syncShaderSelectionAtLaunch(
+    instanceId: string,
+    selections: Array<{ fileName: string; enabled: boolean }>,
+  ): Promise<void> {
+    if (!this.hasShaderMod(instanceId)) return;
+    const file = path.join(this.instances.gameDirectory(instanceId), "config", "iris.properties");
+    const exists = fs.existsSync(file);
+    const props = await this.readPropertiesFile(file);
+    const current = props.get("shaderPack") ?? "";
+    const packDir = this.contentDir(instanceId, "shaderpack");
+    const disabled = new Set(selections.filter((s) => !s.enabled).map((s) => s.fileName));
+    const currentValid = current !== "" && !disabled.has(current) && fs.existsSync(path.join(packDir, current));
+    const updates = new Map<string, string>();
+    if (current !== "" && !currentValid) updates.set("enableShaders", "false");
+    if (!currentValid) {
+      const pick = selections.find((s) => s.enabled && fs.existsSync(path.join(packDir, s.fileName)));
+      if (pick) {
+        updates.set("shaderPack", pick.fileName);
+        updates.set("enableShaders", "true");
+      }
+    }
+    if (updates.size === 0) return;
+    // Without an existing config there is nothing to turn off.
+    if (!exists && !updates.has("shaderPack")) return;
+    await this.writePropertiesUpdates(file, updates);
+  }
+
+  /** Parses a Java-style .properties file (key=value, #/! comments). */
+  private async readPropertiesFile(file: string): Promise<Map<string, string>> {
+    let raw = "";
+    try { raw = await fs.promises.readFile(file, "utf8"); } catch { /* missing file */ }
+    const map = new Map<string, string>();
+    for (const line of raw.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (!trimmed || trimmed.startsWith("#") || trimmed.startsWith("!")) continue;
+      const eq = trimmed.indexOf("=");
+      if (eq <= 0) continue;
+      map.set(trimmed.slice(0, eq).trim(), trimmed.slice(eq + 1).trim());
+    }
+    return map;
+  }
+
+  /** Updates keys in place (preserving comments/order) and appends new ones. */
+  private async writePropertiesUpdates(file: string, updates: Map<string, string>): Promise<void> {
+    let raw = "";
+    try { raw = await fs.promises.readFile(file, "utf8"); } catch { /* new file */ }
+    const lines = raw.split(/\r?\n/);
+    const seen = new Set<string>();
+    let changed = false;
+    for (let i = 0; i < lines.length; i++) {
+      const trimmed = (lines[i] ?? "").trim();
+      if (!trimmed || trimmed.startsWith("#") || trimmed.startsWith("!")) continue;
+      const eq = trimmed.indexOf("=");
+      if (eq <= 0) continue;
+      const key = trimmed.slice(0, eq).trim();
+      const want = updates.get(key);
+      if (want === undefined) continue;
+      seen.add(key);
+      if (trimmed.slice(eq + 1).trim() !== want) {
+        lines[i] = `${key}=${want}`;
+        changed = true;
+      }
+    }
+    for (const [key, value] of updates) {
+      if (seen.has(key)) continue;
+      const entry = `${key}=${value}`;
+      if (lines.length > 0 && lines[lines.length - 1] === "") lines.splice(lines.length - 1, 0, entry);
+      else lines.push(entry);
+      changed = true;
+    }
+    if (changed) await this.atomicWriteText(file, lines.join("\n"));
+  }
+
+  /** Writes via a temp file + rename so readers never see a partial file. */
+  private async atomicWriteText(file: string, body: string): Promise<void> {
+    const dir = path.dirname(file);
+    fs.mkdirSync(dir, { recursive: true });
+    const tmp = path.join(dir, `.${path.basename(file)}.${process.pid}.${Date.now()}.tmp`);
+    await fs.promises.writeFile(tmp, body, "utf8");
+    await fs.promises.rename(tmp, file);
   }
 
   /** World saves in an instance that can receive a data pack. */

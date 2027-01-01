@@ -6,12 +6,12 @@ import { FabricSurface, sxToStyle } from "../src/ui/fabric-sx";
 describe("Fabric sx engine", () => {
   it("keeps literal CSS values that contain dots", () => {
     const style = sxToStyle({
-      backgroundImage: 'linear-gradient(90deg, rgba(0,0,0,.5), transparent), url("./images/flu-world.jpg")',
+      backgroundImage: 'linear-gradient(90deg, rgba(0,0,0,.5), transparent), url("./images/flu-world.webp")',
       boxShadow: "0 1px 2px rgb(0 0 0 / .08)",
       letterSpacing: "-.04em",
       color: "text.secondary",
     });
-    expect(style["background-image"]).toContain("flu-world.jpg");
+    expect(style["background-image"]).toContain("flu-world.webp");
     expect(style["background-image"]).toContain("rgba(0,0,0,.5)");
     expect(style["box-shadow"]).toBe("0 1px 2px rgb(0 0 0 / .08)");
     expect(style["letter-spacing"]).toBe("-.04em");

@@ -17,7 +17,11 @@ describe.skipIf(process.platform === "win32")("supervised process output", () =>
     const messages: string[] = [];
     const crash = new Promise<{ crashReportPath: string }>((resolve) => {
       bus.subscribe((e) => {
-        if (e.type === Events.MINECRAFT_LOG) messages.push((e.data as { message: string }).message);
+        if (e.type === Events.MINECRAFT_LOG) {
+          const data = e.data as { message?: string; lines?: Array<{ message: string }> };
+          if (Array.isArray(data.lines)) for (const line of data.lines) messages.push(line.message);
+          else if (typeof data.message === "string") messages.push(data.message);
+        }
         if (e.type === Events.MINECRAFT_CRASH) resolve(e.data as { crashReportPath: string });
       });
     });
