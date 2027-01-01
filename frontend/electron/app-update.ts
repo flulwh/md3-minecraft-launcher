@@ -127,8 +127,8 @@ export async function checkDesktopUpdate(currentVersion = app.getVersion()): Pro
     const latestVersion = release.tag_name?.replace(/^v/i, "") ?? null;
     const assets = release.assets ?? [];
     const installer =
-      assets.find((asset) => /setup|install/i.test(asset.name ?? "") && asset.name?.toLowerCase().endsWith(".zip")) ??
       assets.find((asset) => /setup|install/i.test(asset.name ?? "") && asset.name?.toLowerCase().endsWith(".exe")) ??
+      assets.find((asset) => /setup|install/i.test(asset.name ?? "") && asset.name?.toLowerCase().endsWith(".zip")) ??
       assets.find((asset) => asset.name?.toLowerCase().endsWith(".exe"));
     return {
       ...empty,

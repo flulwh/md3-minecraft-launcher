@@ -46,7 +46,7 @@ describe("update-check-service", () => {
     expect(pickWindowsInstaller([
       { name: "flu-1.0.1-setup.exe", browser_download_url: "https://example.invalid/flu-setup.exe", size: 10 },
       { name: "flu-1.0.1-setup.zip", browser_download_url: "https://example.invalid/flu-setup.zip", size: 20 },
-    ])?.name).toBe("flu-1.0.1-setup.zip");
+    ])?.name).toBe("flu-1.0.1-setup.exe");
   });
 
   it("reports no update when current is latest, caching the result", async () => {

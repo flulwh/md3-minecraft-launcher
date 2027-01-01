@@ -118,8 +118,8 @@ async function checkUpdate(): Promise<UpdateInfo> {
     const latestVersion = release.tag_name?.replace(/^v/i, "") ?? null;
     const assets = release.assets ?? [];
     const asset =
-      assets.find((item) => /setup/i.test(item.name ?? "") && item.name?.toLowerCase().endsWith(".zip")) ??
-      assets.find((item) => /setup/i.test(item.name ?? "") && item.name?.toLowerCase().endsWith(".exe"));
+      assets.find((item) => /setup/i.test(item.name ?? "") && item.name?.toLowerCase().endsWith(".exe")) ??
+      assets.find((item) => /setup/i.test(item.name ?? "") && item.name?.toLowerCase().endsWith(".zip"));
     return {
       ...empty,
       latestVersion,

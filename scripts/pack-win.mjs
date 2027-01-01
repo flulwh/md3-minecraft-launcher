@@ -3,10 +3,10 @@
  * 1. build backend + launcher
  * 2. stage a production backend next to the Electron app
  * 3. emit an unpacked launcher
- * 4. wrap that payload in the Electron installer UI
+ * 4. emit one NSIS installer exe
  *
- * Output: release/flu-<version>-setup.zip
- * The zip contains the Electron installer (flu Setup.exe). No NSIS wrapper.
+ * Output: release/flu-<version>-setup.exe
+ * Opening the exe starts installation. No zip step.
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -58,16 +58,51 @@ function pruneBackendModules(modulesDir) {
     "rollup",
     "@rollup",
     "@vitest",
+    "effect",
+    "fast-check",
+    "@types",
+    "jiti",
+    "tsx",
+    "chai",
+    "pino-pretty",
   ];
   for (const name of drop) rimraf(path.join(modulesDir, name));
-  const enginesDir = path.join(modulesDir, "@prisma", "engines");
-  if (fs.existsSync(enginesDir)) {
-    for (const name of fs.readdirSync(enginesDir)) {
-      if (/schema-engine|prisma-fmt|introspection/i.test(name)) {
-        fs.rmSync(path.join(enginesDir, name), { force: true });
+  const prismaScope = path.join(modulesDir, "@prisma");
+  if (fs.existsSync(prismaScope)) {
+    for (const name of fs.readdirSync(prismaScope)) {
+      if (name !== "client") rimraf(path.join(prismaScope, name));
+    }
+  }
+  const runtimeDir = path.join(modulesDir, "@prisma", "client", "runtime");
+  if (fs.existsSync(runtimeDir)) {
+    for (const name of fs.readdirSync(runtimeDir)) {
+      if (/cockroachdb|mysql|postgresql|sqlserver|react-native|edge/i.test(name)) {
+        fs.rmSync(path.join(runtimeDir, name), { force: true });
       }
     }
   }
+  const generated = path.join(modulesDir, ".prisma", "client");
+  if (fs.existsSync(generated)) {
+    for (const name of ["query_engine_bg.js", "query_engine_bg.wasm", "wasm.js", "wasm.d.ts", "index-browser.js", "edge.js", "edge.d.ts"]) {
+      fs.rmSync(path.join(generated, name), { force: true });
+    }
+  }
+  for (const file of walkFiles(modulesDir)) {
+    if (/\.(map|md|markdown)$/i.test(file) || /(?:^|[\\/])(?:README|CHANGELOG|LICENSE)(?:\.|$)/i.test(file)) {
+      fs.rmSync(file, { force: true });
+    }
+  }
+}
+
+function walkFiles(dir) {
+  const out = [];
+  if (!fs.existsSync(dir)) return out;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) out.push(...walkFiles(full));
+    else out.push(full);
+  }
+  return out;
 }
 
 function copyDir(from, to) {
@@ -135,29 +170,14 @@ async function main() {
   rimraf(path.join(release, `flu-${version}-setup.exe`));
   rimraf(path.join(release, `flu-${version}-setup.exe.blockmap`));
   rimraf(path.join(release, `flu-${version}-setup.zip`));
-  run("npx", ["electron-builder", "--win", "dir", "--x64"], frontend, {
+  run("npx", ["electron-builder", "--win", "nsis", "--x64"], frontend, {
     CSC_IDENTITY_AUTO_DISCOVERY: "false",
   });
 
-  if (!fs.existsSync(path.join(unpacked, "flu.exe"))) {
-    throw new Error(`未找到解包后的启动器：${path.join(unpacked, "flu.exe")}`);
-  }
-
-  rimraf(payload);
-  copyDir(unpacked, payload);
-
-  run("npm", ["install"], installer);
-  run("npm", ["run", "build"], installer);
-  run("npx", ["electron-builder", "--win", "dir", "--x64"], installer, {
-    CSC_IDENTITY_AUTO_DISCOVERY: "false",
-  });
-
-  const setupExe = path.join(unpacked, "flu Setup.exe");
-  if (!fs.existsSync(setupExe)) throw new Error(`未找到 Electron 安装器：${setupExe}`);
-  const setup = path.join(release, `flu-${version}-setup.zip`);
-  zipForWindowsExplorer(unpacked, setup);
-  assertWindowsExplorerSeesSetup(setup);
+  const setup = path.join(release, `flu-${version}-setup.exe`);
+  if (!fs.existsSync(setup)) throw new Error(`安装包未生成：${setup}`);
   const size = fs.statSync(setup).size;
+  if (size >= 100 * 1024 * 1024) throw new Error(`安装包仍有 ${size} 字节，超过 100MB`);
   console.log(`\nPACK_OK ${setup}`);
   console.log(`PACK_SIZE ${size}`);
 }

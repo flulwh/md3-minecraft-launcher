@@ -68,10 +68,19 @@
     ],
     "win": {
       "target": [
-        "dir"
+        "nsis"
       ],
       "icon": "build-icon.png",
-      "signAndEditExecutable": true
+      "signAndEditExecutable": true,
+      "artifactName": "flu-${version}-setup.exe"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "flu",
+      "artifactName": "flu-${version}-setup.exe",
+      "differentialPackage": false
     }
   }
 }
