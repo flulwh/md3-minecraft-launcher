@@ -60,7 +60,9 @@ export function applyQuickPlayArgs(
   const [majorRaw, minorRaw] = minecraftVersion.split(".").map(Number);
   const major = majorRaw ?? 0;
   const minor = minorRaw ?? 0;
-  if (!(major === 1 && minor >= 20)) {
+  const modernQuickPlay = major > 1 || (major === 1 && minor >= 20);
+  // Releases after 1.21.x use year-based ids such as 26.1.
+  if (!modernQuickPlay && quickWorld !== undefined) {
     throw new LaunchError(`快速开始需要 Minecraft 1.20+，当前实例为 ${minecraftVersion}`);
   }
   if (quickWorld !== undefined) {
@@ -77,6 +79,13 @@ export function applyQuickPlayArgs(
     const hostPortPattern = /^[^\s/]{1,253}:[0-9]{1,5}$/;
     if (!hostPortPattern.test(quickServer) && !hostPattern.test(quickServer)) {
       throw new LaunchError("服务器地址格式无效（应为 host 或 host:port）");
+    }
+    if (!modernQuickPlay) {
+      const colon = quickServer.lastIndexOf(":");
+      const host = colon > 0 ? quickServer.slice(0, colon) : quickServer;
+      const port = colon > 0 ? quickServer.slice(colon + 1) : "25565";
+      gameArgsList.push("--server", host, "--port", port);
+      return;
     }
     gameArgsList.push("--quickPlayMultiplayer", quickServer);
   }

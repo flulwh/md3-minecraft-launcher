@@ -34,9 +34,15 @@ describe("applyQuickPlayArgs", () => {
       .toThrow(/只能选择一个目标/);
   });
 
-  it("rejects versions before 1.20", () => {
+  it("rejects singleplayer quick play before 1.20", () => {
     expect(() => applyQuickPlayArgs([], "1.18.2", { world: "my-world" }, exists))
       .toThrow(/需要 Minecraft 1\.20\+/);
+  });
+
+  it("joins a server with --server on versions before 1.20", () => {
+    const args: string[] = [];
+    applyQuickPlayArgs(args, "1.18.2", { server: "mc.example.com:25566" }, exists);
+    expect(args).toEqual(["--server", "mc.example.com", "--port", "25566"]);
   });
 
   it("rejects a world that does not exist", () => {

@@ -84,8 +84,12 @@ export const playtimeApi = {
 };
 
 export const serverApi = {
-  status: (host: string, port = 25565): Promise<ServerStatus> =>
-    http.get(`/api/v1/servers/status?host=${encodeURIComponent(host)}&port=${port}`),
+  status: (host: string, port?: number): Promise<ServerStatus> => {
+    const query = port === undefined
+      ? `host=${encodeURIComponent(host)}`
+      : `host=${encodeURIComponent(host)}&port=${port}`;
+    return http.get(`/api/v1/servers/status?${query}`);
+  },
 };
 
 export const settingsApi = {

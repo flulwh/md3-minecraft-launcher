@@ -1,4 +1,4 @@
-import { createSignal, For, Show, type JSX } from "solid-js";
+import { createSignal, For, onMount, Show, type JSX } from "solid-js";
 import { AppIcon } from "../design-system/AppIcon";
 import { Button, EmptyState, TextInput, cx } from "../fabrickit";
 import { serverApi } from "../api/launcherApi";
@@ -11,6 +11,7 @@ const STORE_KEY = "flu.servers.v1";
 interface ServerEntry {
   host: string;
   port: number;
+  explicitPort: boolean;
 }
 
 function loadServers(): ServerEntry[] {
@@ -20,10 +21,15 @@ function loadServers(): ServerEntry[] {
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
     return parsed
-      .filter((item): item is ServerEntry =>
+      .filter((item): item is { host: string; port: number; explicitPort?: boolean } =>
         typeof item === "object" && item !== null && typeof (item as ServerEntry).host === "string"
           && Number.isFinite((item as ServerEntry).port),
       )
+      .map((item) => ({
+        host: item.host,
+        port: item.port,
+        explicitPort: item.explicitPort === true || item.port !== 25565,
+      }))
       .slice(0, 20);
   } catch {
     return [];
@@ -36,6 +42,31 @@ function saveServers(servers: ServerEntry[]): void {
   } catch {
     // ignore storage failures
   }
+}
+
+export function parseServerAddress(raw: string): ServerEntry | { error: string } {
+  const value = raw.trim().replace(/^minecraft:\/\//i, "");
+  if (value.length === 0) return { error: "请输入服务器地址" };
+  const bracket = value.match(/^\[([^\]]+)\](?::(\d{1,5}))?$/);
+  if (bracket) {
+    const port = bracket[2] ? Number.parseInt(bracket[2], 10) : 25565;
+    if (!Number.isFinite(port) || port <= 0 || port > 65535) return { error: "端口无效" };
+    return { host: bracket[1]!, port, explicitPort: bracket[2] !== undefined };
+  }
+  const colon = value.lastIndexOf(":");
+  const singleColon = colon > 0 && value.indexOf(":") === colon;
+  if (!singleColon) {
+    if (value.includes(":") || value.includes(" ")) return { error: "服务器地址无效" };
+    return { host: value, port: 25565, explicitPort: false };
+  }
+  const host = value.slice(0, colon);
+  const port = Number.parseInt(value.slice(colon + 1), 10);
+  if (host.length === 0 || !Number.isFinite(port) || port <= 0 || port > 65535) return { error: "端口无效" };
+  return { host, port, explicitPort: true };
+}
+
+function connectTarget(entry: ServerEntry): string {
+  return entry.explicitPort ? `${entry.host}:${entry.port}` : entry.host;
 }
 
 export function ServerStatusCard(props: { instanceId?: string }): JSX.Element {
@@ -51,7 +82,7 @@ export function ServerStatusCard(props: { instanceId?: string }): JSX.Element {
     const key = keyOf(entry);
     setPinging((prev) => ({ ...prev, [key]: true }));
     try {
-      const status = await serverApi.status(entry.host, entry.port);
+      const status = await serverApi.status(entry.host, entry.explicitPort ? entry.port : undefined);
       setStatusBy((prev) => ({ ...prev, [key]: status }));
     } catch {
       setError("无法查询服务器状态，请检查后端服务。");
@@ -65,32 +96,26 @@ export function ServerStatusCard(props: { instanceId?: string }): JSX.Element {
     await Promise.allSettled(servers().map((entry) => ping(entry)));
   };
 
+  onMount(() => {
+    if (servers().length > 0) void pingAll();
+  });
+
   const addServer = (): void => {
-    const raw = hostInput().trim();
-    if (raw.length === 0) return;
-    let host = raw;
-    let port = 25565;
-    const colon = raw.lastIndexOf(":");
-    if (colon > 0) {
-      host = raw.slice(0, colon);
-      const portRaw = Number.parseInt(raw.slice(colon + 1), 10);
-      if (!Number.isFinite(portRaw) || portRaw <= 0 || portRaw > 65535) {
-        setError("端口无效");
-        return;
-      }
-      port = portRaw;
+    const parsed = parseServerAddress(hostInput());
+    if ("error" in parsed) {
+      setError(parsed.error);
+      return;
     }
-    const entry: ServerEntry = { host, port };
-    if (servers().some((item) => keyOf(item) === keyOf(entry))) {
+    if (servers().some((item) => keyOf(item) === keyOf(parsed))) {
       setError("该服务器已在列表中");
       return;
     }
-    const next = [...servers(), entry];
+    const next = [...servers(), parsed];
     setServers(next);
     saveServers(next);
     setHostInput("");
     setError(null);
-    void ping(entry);
+    void ping(parsed);
   };
 
   const removeServer = (entry: ServerEntry): void => {
@@ -107,11 +132,11 @@ export function ServerStatusCard(props: { instanceId?: string }): JSX.Element {
 
   const quickConnect = async (entry: ServerEntry): Promise<void> => {
     if (!props.instanceId) {
-      toastStore.getState().push("先选择一个 1.20+ 实例再快速连接", "warning");
+      toastStore.getState().push("先选择一个实例再连接服务器", "warning");
       return;
     }
-    const ok = await startLaunch(props.instanceId, { server: keyOf(entry) });
-    if (ok) toastStore.getState().push(`正在启动并连接 ${keyOf(entry)}`, "success");
+    const ok = await startLaunch(props.instanceId, { server: connectTarget(entry) });
+    if (ok) toastStore.getState().push(`正在启动并连接 ${connectTarget(entry)}`, "success");
   };
 
   return (
@@ -119,7 +144,7 @@ export function ServerStatusCard(props: { instanceId?: string }): JSX.Element {
       <header class="home-recent__head">
         <div>
           <h2 id="home-servers-title">服务器状态</h2>
-          <p>查询多人服务器的在线状态与延迟</p>
+          <p>查询多人服务器的在线状态、延迟与版本</p>
         </div>
         <Button variant="link" icon={<AppIcon name="refresh" size={13} />} onClick={() => void pingAll()}>
           全部刷新
@@ -147,7 +172,7 @@ export function ServerStatusCard(props: { instanceId?: string }): JSX.Element {
         fallback={
           <EmptyState
             compact
-            icon={<AppIcon name="lan" size={22} />}
+            icon={<AppIcon name="public" size={18} />}
             title="还没有添加服务器"
             description="输入服务器地址查询在线玩家、延迟与版本。数据保存在本机。"
           />
@@ -160,27 +185,37 @@ export function ServerStatusCard(props: { instanceId?: string }): JSX.Element {
               return (
                 <li class="home-servers__row">
                   <div class="home-servers__main">
-                    <span class="home-servers__addr">{key}</span>
-                    <Show when={statusBy()[key]}
-                      fallback={<span class="home-servers__muted">{pinging()[key] ? "查询中…" : "未查询"}</span>}
-                    >
-                      {(status) => (
-                        <span class={cx("home-servers__state", status().online ? "is-online" : "is-offline")}>
-                          <Show when={status().online}
-                            fallback={<span>离线</span>}
-                          >
-                            <span>
-                              {`${status().playersOnline ?? "?"}/${status().playersMax ?? "?"}`}
-                              <Show when={status().latencyMs !== null}> · {status().latencyMs}ms</Show>
-                              <Show when={status().versionName}> · {status().versionName}</Show>
+                    <div class="home-servers__identity">
+                      <Show when={statusBy()[key]?.favicon} fallback={<span class="home-servers__icon home-servers__icon--empty" aria-hidden="true" />}>
+                        {(favicon) => <img class="home-servers__icon" src={favicon()} alt="" />}
+                      </Show>
+                      <div class="home-servers__copy">
+                        <span class="home-servers__addr">{entry.explicitPort ? key : entry.host}</span>
+                        <Show when={statusBy()[key]}
+                          fallback={<span class="home-servers__muted">{pinging()[key] ? "查询中…" : "未查询"}</span>}
+                        >
+                          {(status) => (
+                            <span class={cx("home-servers__state", status().online ? "is-online" : "is-offline")}>
+                              <Show when={status().online}
+                                fallback={<span>{status().error || "离线"}</span>}
+                              >
+                                <span>
+                                  {`${status().playersOnline ?? "?"}/${status().playersMax ?? "?"}`}
+                                  <Show when={status().latencyMs !== null}> · {status().latencyMs}ms</Show>
+                                  <Show when={status().versionName}> · {status().versionName}</Show>
+                                </span>
+                              </Show>
                             </span>
-                          </Show>
-                        </span>
-                      )}
-                    </Show>
+                          )}
+                        </Show>
+                        <Show when={statusBy()[key]?.online && statusBy()[key]?.motd}>
+                          <span class="home-servers__motd">{statusBy()[key]?.motd}</span>
+                        </Show>
+                      </div>
+                    </div>
                   </div>
                   <div class="home-servers__actions">
-                    <Show when={statusBy()[key]?.online && props.instanceId}>
+                    <Show when={props.instanceId}>
                       <Button variant="primary" size="sm" icon={<AppIcon name="play_arrow" size={13} />} onClick={() => void quickConnect(entry)}>
                         连接
                       </Button>

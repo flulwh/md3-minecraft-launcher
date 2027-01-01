@@ -38,6 +38,7 @@ export interface ServerStatus {
   playersMax: number | null;
   versionName: string | null;
   protocolVersion: number | null;
+  error?: string | null;
 }
 
 /** Directory-scoped instance content that can be listed/toggled/deleted. */
