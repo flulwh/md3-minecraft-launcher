@@ -155,11 +155,52 @@ async function main() {
   const setupExe = path.join(unpacked, "flu Setup.exe");
   if (!fs.existsSync(setupExe)) throw new Error(`未找到 Electron 安装器：${setupExe}`);
   const setup = path.join(release, `flu-${version}-setup.zip`);
-  const packed = spawnSync("tar", ["-a", "-cf", setup, "-C", unpacked, "."], { stdio: "inherit" });
-  if (packed.status !== 0 || !fs.existsSync(setup)) throw new Error(`安装包未生成：${setup}`);
+  zipForWindowsExplorer(unpacked, setup);
+  assertWindowsExplorerSeesSetup(setup);
   const size = fs.statSync(setup).size;
   console.log(`\nPACK_OK ${setup}`);
   console.log(`PACK_SIZE ${size}`);
+}
+
+/** tar zip uses ./ paths and data descriptors, which Windows Explorer shows as an empty archive. */
+function zipForWindowsExplorer(sourceDir, zipPath) {
+  fs.rmSync(zipPath, { force: true });
+  const script = [
+    "Add-Type -AssemblyName System.IO.Compression.FileSystem",
+    `[System.IO.Compression.ZipFile]::CreateFromDirectory(${JSON.stringify(sourceDir)}, ${JSON.stringify(zipPath)}, [System.IO.Compression.CompressionLevel]::Optimal, $false)`,
+  ].join("; ");
+  const packed = spawnSync("powershell.exe", ["-NoProfile", "-Command", script], { stdio: "inherit" });
+  if (packed.status !== 0 || !fs.existsSync(zipPath)) throw new Error(`安装包未生成：${zipPath}`);
+}
+
+function assertWindowsExplorerSeesSetup(zipPath) {
+  const buf = fs.readFileSync(zipPath);
+  let eocd = -1;
+  for (let i = buf.length - 22; i >= 0; i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50) {
+      eocd = i;
+      break;
+    }
+  }
+  if (eocd < 0) throw new Error("安装包不是有效的 zip");
+  const count = buf.readUInt16LE(eocd + 10);
+  let off = buf.readUInt32LE(eocd + 16);
+  const names = [];
+  for (let n = 0; n < count; n++) {
+    if (buf.readUInt32LE(off) !== 0x02014b50) throw new Error("安装包目录损坏");
+    const flags = buf.readUInt16LE(off + 8);
+    const nameLen = buf.readUInt16LE(off + 28);
+    const extraLen = buf.readUInt16LE(off + 30);
+    const commentLen = buf.readUInt16LE(off + 32);
+    const name = buf.subarray(off + 46, off + 46 + nameLen).toString("utf8");
+    if (name.startsWith("./") || name.startsWith(".\\") || (flags & 0x8) !== 0) {
+      throw new Error(`安装包格式不能被资源管理器打开：${name}`);
+    }
+    names.push(name);
+    off += 46 + nameLen + extraLen + commentLen;
+  }
+  if (!names.includes("flu Setup.exe")) throw new Error("安装包里没有 flu Setup.exe");
+  console.log(`zip_entries=${names.length}`);
 }
 
 main().catch((err) => {
