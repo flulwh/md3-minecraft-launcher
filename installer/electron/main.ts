@@ -116,7 +116,10 @@ async function checkUpdate(): Promise<UpdateInfo> {
       assets?: Array<{ name?: string; browser_download_url?: string }>;
     }>(`https://api.github.com/repos/${REPO}/releases/latest`);
     const latestVersion = release.tag_name?.replace(/^v/i, "") ?? null;
-    const asset = (release.assets ?? []).find((item) => /setup/i.test(item.name ?? "") && item.name?.toLowerCase().endsWith(".exe"));
+    const assets = release.assets ?? [];
+    const asset =
+      assets.find((item) => /setup/i.test(item.name ?? "") && item.name?.toLowerCase().endsWith(".zip")) ??
+      assets.find((item) => /setup/i.test(item.name ?? "") && item.name?.toLowerCase().endsWith(".exe"));
     return {
       ...empty,
       latestVersion,
@@ -224,7 +227,7 @@ function createWindow(): void {
     resizable: false,
     maximizable: false,
     frame: false,
-    show: false,
+    show: true,
     backgroundColor: "#f3f3ef",
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
@@ -233,7 +236,9 @@ function createWindow(): void {
       sandbox: true,
     },
   });
-  mainWindow.on("ready-to-show", () => mainWindow?.show());
+  mainWindow.on("ready-to-show", () => {
+    if (mainWindow && !mainWindow.isVisible()) mainWindow.show();
+  });
   const devUrl = app.isPackaged ? null : "http://127.0.0.1:5174";
   if (devUrl) void mainWindow.loadURL(devUrl);
   else void mainWindow.loadURL(pathToFileURL(path.join(__dirname, "../dist/index.html")).toString());
@@ -263,17 +268,43 @@ ipcMain.handle("setup:downloadUpdate", async () => {
   if (!url) throw new Error("没有可下载的安装程序");
   const dir = path.join(app.getPath("temp"), "flu-update");
   fs.mkdirSync(dir, { recursive: true });
-  const name = pendingUpdate?.assetName && /^[\w.\-]+\.exe$/i.test(pendingUpdate.assetName) ? pendingUpdate.assetName : "flu-setup.exe";
+  const name = pendingUpdate?.assetName && /^[\w.\-]+\.(?:exe|zip)$/i.test(pendingUpdate.assetName) ? pendingUpdate.assetName : "flu-setup.zip";
   const file = path.join(dir, name);
   await downloadFile(url, file, (ratio) => sendProgress("update", ratio, "正在下载新版本"));
   return file;
 });
+function findSetupExe(root: string): string | null {
+  const stack = [root];
+  while (stack.length > 0) {
+    const dir = stack.pop()!;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) stack.push(full);
+      else if (/^flu Setup\.exe$/i.test(entry.name)) return full;
+    }
+  }
+  return null;
+}
+
 ipcMain.handle("setup:installUpdate", (_e, filePath: string) => {
   const resolved = path.resolve(filePath);
   const root = path.resolve(app.getPath("temp"), "flu-update");
   const inside = resolved.toLowerCase().startsWith(root.toLowerCase() + path.sep);
   if (!inside || !fs.existsSync(resolved)) throw new Error("找不到已下载的安装程序");
-  spawn(resolved, [], { detached: true, stdio: "ignore" }).unref();
+  if (resolved.toLowerCase().endsWith(".exe")) {
+    spawn(resolved, [], { detached: true, stdio: "ignore" }).unref();
+    app.quit();
+    return;
+  }
+  if (!resolved.toLowerCase().endsWith(".zip")) throw new Error("找不到已下载的安装程序");
+  const dest = path.join(root, "unpacked");
+  fs.rmSync(dest, { recursive: true, force: true });
+  fs.mkdirSync(dest, { recursive: true });
+  const extracted = spawnSync("tar", ["-xf", resolved, "-C", dest], { windowsHide: true, encoding: "utf8" });
+  if (extracted.status !== 0) throw new Error(extracted.stderr || "无法解开安装程序");
+  const setup = findSetupExe(dest);
+  if (!setup) throw new Error("安装包里没有 flu Setup.exe");
+  spawn(setup, [], { detached: true, stdio: "ignore", cwd: path.dirname(setup) }).unref();
   app.quit();
 });
 ipcMain.handle("setup:install", async (_e, dest: string, desktopShortcut: boolean) => {

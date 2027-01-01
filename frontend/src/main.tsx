@@ -1,5 +1,4 @@
 import { render } from "solid-js/web";
-import "material-symbols/rounded.css";
 // Load the application styles from the entry point so they are present before
 // the first render in both Vite and the packaged Electron renderer.
 // One coordinated Fabric Kit import (tokens → components → launcher layers).

@@ -1,5 +1,5 @@
 import { app, BrowserWindow, shell } from "electron";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
 import https from "node:https";
@@ -127,6 +127,7 @@ export async function checkDesktopUpdate(currentVersion = app.getVersion()): Pro
     const latestVersion = release.tag_name?.replace(/^v/i, "") ?? null;
     const assets = release.assets ?? [];
     const installer =
+      assets.find((asset) => /setup|install/i.test(asset.name ?? "") && asset.name?.toLowerCase().endsWith(".zip")) ??
       assets.find((asset) => /setup|install/i.test(asset.name ?? "") && asset.name?.toLowerCase().endsWith(".exe")) ??
       assets.find((asset) => asset.name?.toLowerCase().endsWith(".exe"));
     return {
@@ -151,7 +152,7 @@ export function downloadDesktopUpdate(
   if (!isAllowedDownloadUrl(url)) return Promise.reject(new Error("更新下载地址不受信任"));
   const dir = path.join(app.getPath("temp"), "flu-update");
   fs.mkdirSync(dir, { recursive: true });
-  const fileName = (assetName && /^[\w.\-]+\.exe$/i.test(assetName) ? assetName : "flu-setup.exe");
+  const fileName = (assetName && /^[\w.\-]+\.(?:exe|zip)$/i.test(assetName) ? assetName : "flu-setup.zip");
   const filePath = path.join(dir, fileName);
 
   return new Promise((resolve, reject) => {
@@ -196,15 +197,44 @@ export function downloadDesktopUpdate(
   });
 }
 
+function findSetupExe(root: string): string | null {
+  const stack = [root];
+  while (stack.length > 0) {
+    const dir = stack.pop()!;
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) stack.push(full);
+      else if (/^flu Setup\.exe$/i.test(entry.name)) return full;
+    }
+  }
+  return null;
+}
+
+function launchDownloadedInstaller(filePath: string): void {
+  if (filePath.toLowerCase().endsWith(".exe")) {
+    spawn(filePath, [], { detached: true, stdio: "ignore", windowsHide: false }).unref();
+    return;
+  }
+  if (!filePath.toLowerCase().endsWith(".zip")) throw new Error("找不到已下载的安装程序");
+  const dest = path.join(path.dirname(filePath), "unpacked");
+  fs.rmSync(dest, { recursive: true, force: true });
+  fs.mkdirSync(dest, { recursive: true });
+  const extracted = spawnSync("tar", ["-xf", filePath, "-C", dest], { windowsHide: true, encoding: "utf8" });
+  if (extracted.status !== 0) throw new Error(extracted.stderr || "无法解开安装程序");
+  const setup = findSetupExe(dest);
+  if (!setup) throw new Error("安装包里没有 flu Setup.exe");
+  spawn(setup, [], { detached: true, stdio: "ignore", windowsHide: false, cwd: path.dirname(setup) }).unref();
+}
+
 export async function installDesktopUpdate(filePath: string): Promise<void> {
   const resolved = path.resolve(filePath);
   const tempRoot = path.resolve(app.getPath("temp"), "flu-update");
-  if (!resolved.toLowerCase().startsWith(tempRoot.toLowerCase() + path.sep) || !resolved.toLowerCase().endsWith(".exe") || !fs.existsSync(resolved)) {
+  const allowed = resolved.toLowerCase().endsWith(".exe") || resolved.toLowerCase().endsWith(".zip");
+  if (!resolved.toLowerCase().startsWith(tempRoot.toLowerCase() + path.sep) || !allowed || !fs.existsSync(resolved)) {
     throw new Error("找不到已下载的安装程序");
   }
   stopPackagedBackend();
-  const child = spawn(resolved, [], { detached: true, stdio: "ignore", windowsHide: false });
-  child.unref();
+  launchDownloadedInstaller(resolved);
   for (const win of BrowserWindow.getAllWindows()) win.close();
   app.quit();
 }

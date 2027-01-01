@@ -52,13 +52,17 @@ interface UpdateFeed {
 
 export function pickWindowsInstaller(assets: GithubReleaseAsset[] | undefined): GithubReleaseAsset | null {
   if (!assets?.length) return null;
-  const ranked = assets.filter((asset) => {
+  const named = (suffix: string) => assets.filter((asset) => {
     const name = asset.name?.toLowerCase() ?? "";
-    return name.endsWith(".exe") && Boolean(asset.browser_download_url);
+    return name.endsWith(suffix) && Boolean(asset.browser_download_url);
   });
+  const zips = named(".zip");
+  const setupZip = zips.find((asset) => /setup|install/i.test(asset.name ?? ""));
+  if (setupZip) return setupZip;
+  const exes = named(".exe");
   return (
-    ranked.find((asset) => /setup|install/i.test(asset.name ?? "")) ??
-    ranked[0] ??
+    exes.find((asset) => /setup|install/i.test(asset.name ?? "")) ??
+    exes[0] ??
     null
   );
 }

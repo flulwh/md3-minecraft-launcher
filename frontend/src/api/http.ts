@@ -42,14 +42,27 @@ export class ApiError extends Error {
  * (and fail with 401) instead of breaking offline UI states.
  */
 export async function resolveApiToken(): Promise<string | null> {
-  try {
+  const read = async (): Promise<string | null> => {
     const launcher = typeof window !== "undefined" ? window.launcher : undefined;
     if (!launcher?.getApiToken) return null;
-    const token = await launcher.getApiToken();
-    return typeof token === "string" && token.trim().length > 0 ? token.trim() : null;
-  } catch {
-    return null;
+    try {
+      const token = await launcher.getApiToken();
+      return typeof token === "string" && token.trim().length > 0 ? token.trim() : null;
+    } catch {
+      return null;
+    }
+  };
+  const first = await read();
+  if (first) return first;
+  // Packaged startup can paint before the backend writes its token file.
+  if (!desktopApiBase()) return null;
+  const deadline = Date.now() + 8_000;
+  while (Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const token = await read();
+    if (token) return token;
   }
+  return null;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -68,6 +81,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 type Attempt<T> = { kind: "ok"; value: T } | { kind: "unauthorized" };
 
+/** Packaged startup can paint before the local API is listening. */
+const startupRetryUntil = Date.now() + 12_000;
+
 async function send<T>(path: string, init?: RequestInit): Promise<Attempt<T>> {
   const token = await resolveApiToken();
   let res: Response;
@@ -83,6 +99,10 @@ async function send<T>(path: string, init?: RequestInit): Promise<Attempt<T>> {
       },
     });
   } catch {
+    if (desktopApiBase() && Date.now() < startupRetryUntil) {
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      return send<T>(path, init);
+    }
     throw new ApiError("NETWORK_ERROR", "无法连接后端服务，请确认后端已启动");
   }
 

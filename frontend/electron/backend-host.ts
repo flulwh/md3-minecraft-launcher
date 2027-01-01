@@ -9,6 +9,7 @@ const DEFAULT_PORT = 8787;
 
 let child: ChildProcess | null = null;
 let apiPort = DEFAULT_PORT;
+let readyWait: Promise<void> | null = null;
 
 export function packagedDataRoot(): string {
   return path.join(app.getPath("userData"), "data");
@@ -82,7 +83,7 @@ async function waitFor(check: () => Promise<boolean> | boolean, timeoutMs: numbe
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (await check()) return true;
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await new Promise((resolve) => setTimeout(resolve, 50));
   }
   return false;
 }
@@ -141,16 +142,23 @@ export async function startPackagedBackend(): Promise<void> {
     child = null;
   });
 
-  const ready = await waitFor(async () => (await requestStatus(apiPort, "/api/v1/health")) === 200, 25_000);
-  if (!ready) {
-    stopPackagedBackend();
-    throw new Error(`后端启动超时。日志：${logFile}`);
-  }
-  const tokenReady = await waitFor(() => readToken() !== null, 5_000);
-  if (!tokenReady) {
-    stopPackagedBackend();
-    throw new Error(`后端已启动，但没有写出接口令牌。日志：${logFile}`);
-  }
+  readyWait = (async () => {
+    const ready = await waitFor(async () => (await requestStatus(apiPort, "/api/v1/health")) === 200, 25_000);
+    if (!ready) {
+      stopPackagedBackend();
+      throw new Error(`后端启动超时。日志：${logFile}`);
+    }
+    const tokenReady = await waitFor(() => readToken() !== null, 5_000);
+    if (!tokenReady) {
+      stopPackagedBackend();
+      throw new Error(`后端已启动，但没有写出接口令牌。日志：${logFile}`);
+    }
+  })();
+}
+
+/** Resolves after the spawned API answers, or immediately when an existing backend was reused. */
+export async function waitForPackagedBackend(): Promise<void> {
+  if (readyWait) await readyWait;
 }
 
 export function stopPackagedBackend(): void {

@@ -1,7 +1,7 @@
 {
   "name": "minecraft-launcher-ui",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "flu Minecraft launcher desktop UI",
   "author": "flu",
   "main": "dist-electron/main.js",
@@ -50,7 +50,8 @@
     "files": [
       "dist/**/*",
       "dist-electron/**/*",
-      "package.json"
+      "package.json",
+      "!node_modules/**/*"
     ],
     "extraResources": [
       {

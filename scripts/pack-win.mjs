@@ -5,7 +5,8 @@
  * 3. emit an unpacked launcher
  * 4. wrap that payload in the Electron installer UI
  *
- * Output: release/flu-<version>-setup.exe
+ * Output: release/flu-<version>-setup.zip
+ * The zip contains the Electron installer (flu Setup.exe). No NSIS wrapper.
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -59,8 +60,14 @@ function pruneBackendModules(modulesDir) {
     "@vitest",
   ];
   for (const name of drop) rimraf(path.join(modulesDir, name));
-  const schemaEngine = path.join(modulesDir, "@prisma", "engines", "schema-engine-windows.exe");
-  if (fs.existsSync(schemaEngine)) fs.rmSync(schemaEngine, { force: true });
+  const enginesDir = path.join(modulesDir, "@prisma", "engines");
+  if (fs.existsSync(enginesDir)) {
+    for (const name of fs.readdirSync(enginesDir)) {
+      if (/schema-engine|prisma-fmt|introspection/i.test(name)) {
+        fs.rmSync(path.join(enginesDir, name), { force: true });
+      }
+    }
+  }
 }
 
 function copyDir(from, to) {
@@ -127,6 +134,7 @@ async function main() {
   rimraf(unpacked);
   rimraf(path.join(release, `flu-${version}-setup.exe`));
   rimraf(path.join(release, `flu-${version}-setup.exe.blockmap`));
+  rimraf(path.join(release, `flu-${version}-setup.zip`));
   run("npx", ["electron-builder", "--win", "dir", "--x64"], frontend, {
     CSC_IDENTITY_AUTO_DISCOVERY: "false",
   });
@@ -140,12 +148,15 @@ async function main() {
 
   run("npm", ["install"], installer);
   run("npm", ["run", "build"], installer);
-  run("npx", ["electron-builder", "--win", "portable", "--x64"], installer, {
+  run("npx", ["electron-builder", "--win", "dir", "--x64"], installer, {
     CSC_IDENTITY_AUTO_DISCOVERY: "false",
   });
 
-  const setup = path.join(release, `flu-${version}-setup.exe`);
-  if (!fs.existsSync(setup)) throw new Error(`安装包未生成：${setup}`);
+  const setupExe = path.join(unpacked, "flu Setup.exe");
+  if (!fs.existsSync(setupExe)) throw new Error(`未找到 Electron 安装器：${setupExe}`);
+  const setup = path.join(release, `flu-${version}-setup.zip`);
+  const packed = spawnSync("tar", ["-a", "-cf", setup, "-C", unpacked, "."], { stdio: "inherit" });
+  if (packed.status !== 0 || !fs.existsSync(setup)) throw new Error(`安装包未生成：${setup}`);
   const size = fs.statSync(setup).size;
   console.log(`\nPACK_OK ${setup}`);
   console.log(`PACK_SIZE ${size}`);

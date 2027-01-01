@@ -12,7 +12,7 @@ interface UpdateInfo {
 }
 
 const preview = {
-  version: "1.0.0",
+  version: "1.0.1",
   defaultDir: "C:\\\\Users\\\\you\\\\AppData\\\\Local\\\\Programs\\\\flu",
   existing: false,
 };
@@ -20,7 +20,7 @@ const preview = {
 export function App() {
   const api = window.setup;
   const [step, setStep] = createSignal<Step>("boot");
-  const [version, setVersion] = createSignal("1.0.0");
+  const [version, setVersion] = createSignal("1.0.1");
   const [dir, setDir] = createSignal(preview.defaultDir);
   const [desktopShortcut, setDesktopShortcut] = createSignal(true);
   const [update, setUpdate] = createSignal<UpdateInfo | null>(null);
@@ -40,17 +40,12 @@ export function App() {
       const state = api ? await api.state() as typeof preview : preview;
       setVersion(state.version);
       setDir(state.defaultDir);
-      setDetail("正在检查更新");
-      const started = performance.now();
+      setStep("welcome");
       const result = api
         ? await api.checkUpdate() as UpdateInfo
         : { currentVersion: state.version, latestVersion: state.version, updateAvailable: false, notes: null, downloadUrl: null, error: null };
-      const wait = Math.max(0, 900 - (performance.now() - started));
-      window.setTimeout(() => {
-        setUpdate(result);
-        if (result.updateAvailable && result.downloadUrl) setStep("update");
-        else setStep("welcome");
-      }, wait);
+      setUpdate(result);
+      if (result.updateAvailable && result.downloadUrl) setStep("update");
     })();
   });
 

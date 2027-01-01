@@ -1,14 +1,14 @@
 {
   "name": "flu-setup",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "flu Windows installer",
   "author": "flu",
   "main": "dist-electron/main.js",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "pack": "electron-builder --win portable --x64"
+    "pack": "electron-builder --win dir --x64"
   },
   "dependencies": {
     "solid-js": "1.9.21"
@@ -42,16 +42,12 @@
     ],
     "afterPack": "scripts/after-pack.cjs",
     "asar": true,
-    "compression": "maximum",
+    "compression": "normal",
     "win": {
       "target": [
-        "portable"
+        "dir"
       ],
-      "artifactName": "flu-${version}-setup.exe",
       "icon": "build/icon.png"
-    },
-    "portable": {
-      "artifactName": "flu-${version}-setup.exe"
     }
   }
 }

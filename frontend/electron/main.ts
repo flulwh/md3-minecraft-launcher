@@ -2,7 +2,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, session, shell } from "
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { packagedApiBase, packagedApiPort, packagedTokenFile, startPackagedBackend, stopPackagedBackend } from "./backend-host";
+import { packagedApiBase, packagedApiPort, packagedTokenFile, startPackagedBackend, stopPackagedBackend, waitForPackagedBackend } from "./backend-host";
 import { checkDesktopUpdate, downloadDesktopUpdate, installDesktopUpdate } from "./app-update";
 
 const DEV_URL = app.isPackaged ? undefined : "http://127.0.0.1:5173";
@@ -221,7 +221,7 @@ function createWindow(): void {
     height: 820,
     minWidth: 960,
     minHeight: 640,
-    show: false,
+    show: true,
     frame: false,
     backgroundColor: "#12140e",
     titleBarStyle: "hidden",
@@ -251,7 +251,9 @@ function createWindow(): void {
     return { action: "deny" };
   });
 
-  win.on("ready-to-show", () => win.show());
+  win.on("ready-to-show", () => {
+    if (!win.isVisible()) win.show();
+  });
   win.on("maximize", () => win.webContents.send("window:maximized", true));
   win.on("unmaximize", () => win.webContents.send("window:maximized", false));
 
@@ -362,6 +364,8 @@ if (!gotLock) {
 
   app.whenReady().then(async () => {
     installLocalApiBridge();
+    // Show the window before the API finishes booting. The renderer retries
+    // until the local backend answers, so a slow disk no longer looks like a hang.
     try {
       await startPackagedBackend();
     } catch (err) {
@@ -373,6 +377,12 @@ if (!gotLock) {
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
+    try {
+      await waitForPackagedBackend();
+    } catch (err) {
+      dialog.showErrorBox("flu 启动失败", err instanceof Error ? err.message : String(err));
+      app.quit();
+    }
   });
 }
 
