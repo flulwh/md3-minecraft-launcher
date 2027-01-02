@@ -57,6 +57,11 @@ function pruneBackendModules(modulesDir) {
     "@esbuild",
     "rollup",
     "@rollup",
+    "rolldown",
+    "@rolldown",
+    "@oxc-project",
+    "lightningcss",
+    "lightningcss-win32-x64-msvc",
     "@vitest",
     "effect",
     "fast-check",
@@ -65,6 +70,9 @@ function pruneBackendModules(modulesDir) {
     "tsx",
     "chai",
     "pino-pretty",
+    "zod/src",
+    "pino/test",
+    "fastify/test",
   ];
   for (const name of drop) rimraf(path.join(modulesDir, name));
   const prismaScope = path.join(modulesDir, "@prisma");
@@ -98,7 +106,7 @@ function pruneBackendModules(modulesDir) {
     if (fs.existsSync(cache)) rimraf(cache);
   }
   for (const file of walkFiles(modulesDir)) {
-    if (/\.(map|md|markdown)$/i.test(file) || /(?:^|[\\/])(?:README|CHANGELOG|LICENSE)(?:\.|$)/i.test(file)) {
+    if (/\.(map|md|markdown|d\.[cm]?ts)$/i.test(file) || /(?:^|[\\/])(?:README|CHANGELOG|LICENSE)(?:\.|$)/i.test(file)) {
       fs.rmSync(file, { force: true });
     }
   }
