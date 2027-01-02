@@ -1,3 +1,4 @@
+import { NAV_NAMES } from "../lib/navNames";
 import { For, Show, createMemo, createSignal } from "solid-js";
 import type { PublicAccount } from "../api/types";
 import { AccountCard } from "../components/AccountCard";
@@ -20,6 +21,8 @@ export function AccountsPage() {
   const [offlineOpen, setOfflineOpen] = createSignal(false);
   const [microsoftOpen, setMicrosoftOpen] = createSignal(false);
   const [removing, setRemoving] = createSignal<PublicAccount | null>(null);
+  // The confirm dialog keeps its text while it animates out.
+  const shownRemoving = createMemo<PublicAccount | null>((prev) => removing() ?? prev, null);
   const [refreshingId, setRefreshingId] = createSignal<string | null>(null);
   const currentAccountId = uiStore((s) => s.currentAccountId);
   const setCurrentAccount = uiStore((s) => s.setCurrentAccount);
@@ -45,31 +48,32 @@ export function AccountsPage() {
   return (
     <div class="fabric-page page page--accounts">
       <PageHeader
-        eyebrow="身份"
-        title="账户"
+        title={NAV_NAMES.accounts}
         description="管理用于启动游戏的 Minecraft 账户；每个实例可以单独指定启动身份。"
         meta={
-          <span class="page-meta">
-            <strong>{accounts.data?.length ?? 0}</strong> 个账户
-            <span class="home-hero__dot" />
-            <strong>{onlineCount()}</strong> 个在线
-            <span class="home-hero__dot" />
-            <strong>{offlineCount()}</strong> 个离线
-            <Show when={currentName()}>
+          <span class="page-meta accounts-meta">
+            <Show when={!accounts.isLoading} fallback={<Skeleton width={180} height={12} radius="var(--c-r-xs)" />}>
+              <span><strong>{accounts.data?.length ?? 0}</strong> 个账户</span>
               <span class="home-hero__dot" />
-              当前为 <strong>{currentName()}</strong>
+              <span><strong>{onlineCount()}</strong> 个在线</span>
+              <span class="home-hero__dot" />
+              <span><strong>{offlineCount()}</strong> 个离线</span>
+              <Show when={currentName()}>
+                <span class="home-hero__dot" />
+                <span>当前为 <strong>{currentName()}</strong></span>
+              </Show>
             </Show>
           </span>
         }
         actions={
           <>
-            <Button variant="ghost" icon={<AppIcon name="person_add" size={16} />} onClick={() => setOfflineOpen(true)}>
+            <Button variant="soft" icon={<AppIcon name="person_add" size={16} />} onClick={() => setOfflineOpen(true)}>
               添加离线账户
             </Button>
             <Button variant="soft" icon={<AppIcon name="login" size={16} />} onClick={() => setMicrosoftOpen(true)}>
               登录微软正版
             </Button>
-            <Button variant="primary" icon={<AppIcon name="login" size={16} />} onClick={() => setLittleSkinOpen(true)}>
+            <Button variant="primary" icon={<AppIcon name="cloud" size={16} />} onClick={() => setLittleSkinOpen(true)}>
               登录 LittleSkin
             </Button>
           </>
@@ -77,24 +81,27 @@ export function AccountsPage() {
       />
 
       <div class="accounts-note">
-        <span class="accounts-note__icon"><AppIcon name="verified_user" size={16} /></span>
+        <span class="accounts-note__icon"><AppIcon name="verified_user" size={14} /></span>
         <p>微软正版与 LittleSkin 都可校验皮肤与身份；离线账户仅在本机使用，适合单人或本地联机。</p>
       </div>
 
       <Show when={accounts.isLoading}>
         <div class="account-grid" aria-busy="true" aria-label="正在载入账户">
-          <For each={[0, 1, 2]}>
+          <For each={[0, 1]}>
             {() => (
               <div class="fk-card account-skeleton">
                 <div class="account-card__head">
-                  <Skeleton width={44} height={44} radius={15} />
+                  <Skeleton width={36} height={36} radius="var(--c-r-sm)" />
                   <div class="account-card__loading-lines">
-                    <Skeleton width="52%" height={13} />
-                    <Skeleton width="78%" height={9} />
+                    <Skeleton width="40%" height={12} radius="var(--c-r-xs)" />
+                    <Skeleton width="70%" height={10} radius="var(--c-r-xs)" />
                   </div>
                 </div>
-                <Skeleton width="62%" height={19} radius={999} />
-                <Skeleton width="100%" height={28} radius={9} />
+                <Skeleton width="55%" height={18} radius="var(--c-r-xs)" />
+                <div class="account-card__foot">
+                  <Skeleton width={88} height={24} radius="var(--c-r-sm)" />
+                  <Skeleton width={56} height={24} radius="var(--c-r-sm)" />
+                </div>
               </div>
             )}
           </For>
@@ -113,8 +120,8 @@ export function AccountsPage() {
           action={
             <div class="empty-actions">
               <Button variant="primary" icon={<AppIcon name="login" size={16} />} onClick={() => setMicrosoftOpen(true)}>登录微软正版</Button>
-              <Button variant="soft" icon={<AppIcon name="login" size={16} />} onClick={() => setLittleSkinOpen(true)}>登录 LittleSkin</Button>
-              <Button variant="ghost" icon={<AppIcon name="person_add" size={16} />} onClick={() => setOfflineOpen(true)}>离线账户</Button>
+              <Button variant="soft" icon={<AppIcon name="cloud" size={16} />} onClick={() => setLittleSkinOpen(true)}>登录 LittleSkin</Button>
+              <Button variant="soft" icon={<AppIcon name="person_add" size={16} />} onClick={() => setOfflineOpen(true)}>离线账户</Button>
             </div>
           }
         />
@@ -145,12 +152,12 @@ export function AccountsPage() {
       <Confirm
         open={removing() !== null}
         onClose={() => setRemoving(null)}
-        title={`移除账户「${removing()?.username ?? ""}」？`}
+        title={`移除账户「${shownRemoving()?.username ?? ""}」？`}
         danger
         confirmText="移除"
         loading={deleteAccount.isPending}
         message={
-          removing()?.type === "offline"
+          shownRemoving()?.type === "offline"
             ? "将从启动器中删除该离线账户。已创建的实例不会被删除。"
             : "将清除本机保存的登录凭据；下次使用需要重新登录。"
         }

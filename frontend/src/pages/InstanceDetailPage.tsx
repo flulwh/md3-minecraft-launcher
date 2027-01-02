@@ -1,4 +1,5 @@
-import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
+import { NAV_NAMES } from "../lib/navNames";
+import { For, Show, Suspense, createEffect, createMemo, createSignal, type JSX } from "solid-js";
 import { A, useNavigate } from "@solidjs/router";
 import { usePageParams, usePageSearchParams } from "../layout/KeepAlivePages";
 import type { CrashDiagnosis, CrashIncidentResponse, CrashSeverity, InstanceDto } from "../api/types";
@@ -14,7 +15,7 @@ import { HealthCard } from "../components/HealthCard";
 import { DiskUsagePanel } from "../components/DiskUsagePanel";
 import { MemoryStatusCard } from "../components/MemoryStatusCard";
 import { formatMemoryMb, sliderMarks, sliderMaxMb } from "../lib/memory";
-import { InstanceCover } from "../components/InstanceCover";
+import { FadeShow, InstanceCover, openedOnce } from "../components/InstanceCover";
 import { SwitchVersionDialog } from "../components/SwitchVersionDialog";
 import {
   useDeleteInstance,
@@ -38,6 +39,7 @@ import { logStore } from "../stores/logStore";
 import { repairStore } from "../stores/repairStore";
 import { toast } from "../stores/toastStore";
 import { describeDeleteError } from "../lib/deleteErrors";
+import { createSyncedForm } from "../lib/syncedForm";
 import {
   Badge,
   Button,
@@ -69,13 +71,13 @@ function parseDetailTab(value: string | undefined): DetailTab {
 
 const TABS: TabItem<DetailTab>[] = [
   { value: "overview", label: "概览", icon: <AppIcon name="info" size={15} /> },
-  { value: "mods", label: "Mods", icon: <AppIcon name="extension" size={15} /> },
-  { value: "resourcepacks", label: "资源包", icon: <AppIcon name="grid_view" size={15} /> },
+  { value: "mods", label: NAV_NAMES.mods, icon: <AppIcon name="extension" size={15} /> },
+  { value: "resourcepacks", label: "资源包", icon: <AppIcon name="palette" size={15} /> },
   { value: "shaderpacks", label: "光影", icon: <AppIcon name="sparkles" size={15} /> },
   { value: "worlds", label: "世界", icon: <AppIcon name="public" size={15} /> },
   { value: "screenshots", label: "截图", icon: <AppIcon name="image" size={15} /> },
   { value: "log", label: "日志", icon: <AppIcon name="terminal" size={15} /> },
-  { value: "settings", label: "设置", icon: <AppIcon name="tune" size={15} /> },
+  { value: "settings", label: "设置", icon: <AppIcon name="settings" size={15} /> },
 ];
 
 export function InstanceDetailPage() {
@@ -133,14 +135,21 @@ export function InstanceDetailPage() {
       when={id() && !instance.isPending}
       fallback={
         <div class="fabric-page page detail-loading" aria-busy="true">
-          <Skeleton width={112} height={13} />
+          <Skeleton width={72} height={12} radius={4} />
           <div class="fk-card detail-loading__hero">
-            <Skeleton width={88} height={88} radius={24} />
+            <Skeleton width={56} height={56} radius={6} />
             <div class="detail-loading__lines">
-              <Skeleton width="32%" height={22} />
-              <Skeleton width="52%" height={11} />
-              <Skeleton width="70%" height={22} radius={999} />
+              <Skeleton width="28%" height={18} radius={4} />
+              <Skeleton width="40%" height={10} radius={4} />
+              <Skeleton width={96} height={20} radius={6} />
             </div>
+            <Skeleton width={88} height={28} radius={6} />
+          </div>
+          <Skeleton width="60%" height={28} radius={6} />
+          <div class="fk-card detail-tab-pending">
+            <Skeleton width="24%" height={12} radius={4} />
+            <Skeleton width="100%" height={10} radius={4} />
+            <Skeleton width="82%" height={10} radius={4} />
           </div>
         </div>
       }
@@ -148,7 +157,8 @@ export function InstanceDetailPage() {
       <Show
         when={instance.isError ? undefined : instance.data}
         fallback={
-          <div class="fabric-page page">
+          <div class="fabric-page page page--detail">
+            <A class="detail-back" href="/instances"><AppIcon name="arrow_back" size={14} />{NAV_NAMES.instances}</A>
             <ErrorState error={instance.error} onRetry={() => void instance.refetch()} title="无法载入实例" />
           </div>
         }
@@ -157,13 +167,13 @@ export function InstanceDetailPage() {
           <div class="fabric-page page page--detail">
             <A class="detail-back" href="/instances">
               <AppIcon name="arrow_back" size={14} />
-              全部实例
+              {NAV_NAMES.instances}
             </A>
 
             <header class="fk-card detail-hero">
               <InstanceCover name={inst().name} iconPath={inst().iconPath} size="hero" />
               <div class="detail-hero__identity">
-                <h1>{inst().name}</h1>
+                <h1 title={inst().name}>{inst().name}</h1>
                 <p class="detail-hero__meta">
                   Minecraft {inst().minecraftVersion}
                   <span class="home-hero__dot" />
@@ -249,6 +259,8 @@ export function InstanceDetailPage() {
               }
             />
 
+            {/* Keep a loading tab from suspending the whole page. */}
+            <Suspense fallback={<div class="fk-card detail-tab-pending" aria-busy="true" data-no-reveal=""><Skeleton width="24%" height={12} radius={4} /><Skeleton width="100%" height={10} radius={4} /><Skeleton width="82%" height={10} radius={4} /></div>}>
             <Show when={tab() === "overview"}>
               <OverviewTab instanceId={inst().id} />
             </Show>
@@ -266,7 +278,7 @@ export function InstanceDetailPage() {
               <ContentListPanel
                 instanceId={inst().id}
                 kind="resourcepack"
-                icon="grid_view"
+                icon="palette"
                 title="资源包"
                 subtitle="纹理、音效与界面美化资源包"
                 emptyHint="该实例尚未安装任何资源包"
@@ -294,6 +306,7 @@ export function InstanceDetailPage() {
             <Show when={tab() === "settings"}>
               <SettingsForm inst={inst()} onDeleted={() => navigate("/instances")} />
             </Show>
+            </Suspense>
           </div>
         )}
       </Show>
@@ -445,6 +458,15 @@ function severityLabel(sev: CrashSeverity): string {
   return "提示";
 }
 
+/** Each overview card loads on its own, so one slow query never holds back the rest. */
+function PanelSlot(props: { children: JSX.Element }) {
+  return (
+    <Suspense fallback={<div class="fk-card detail-tab-pending" aria-busy="true" data-no-reveal=""><Skeleton width="24%" height={12} radius={4} /><Skeleton width="100%" height={10} radius={4} /><Skeleton width="70%" height={10} radius={4} /></div>}>
+      {props.children}
+    </Suspense>
+  );
+}
+
 function OverviewTab(props: { instanceId: string }) {
   const preflight = launchStore((s) => s.byInstance[props.instanceId]?.lastPreflight);
   const instance = useInstance(() => props.instanceId);
@@ -453,18 +475,18 @@ function OverviewTab(props: { instanceId: string }) {
       {(inst) => (
         <div class="detail-overview">
           <InstallProgressPanel instanceId={props.instanceId} />
-          <HealthCard instanceId={props.instanceId} scrollKey="health" />
+          <PanelSlot><HealthCard instanceId={props.instanceId} scrollKey="health" /></PanelSlot>
           <ContentUpdatePanel instanceId={props.instanceId} compact />
 
           <div class="detail-columns">
             <div class="detail-stack">
               <InstanceNotes instanceId={props.instanceId} />
-              <InstancePlaytime instanceId={props.instanceId} />
+              <PanelSlot><InstancePlaytime instanceId={props.instanceId} /></PanelSlot>
               <InstanceCollections instanceId={props.instanceId} />
-              <BackupPanel instanceId={props.instanceId} scrollKey="backup" />
+              <PanelSlot><BackupPanel instanceId={props.instanceId} scrollKey="backup" /></PanelSlot>
             </div>
             <div class="detail-stack">
-              <DiskUsagePanel instanceId={props.instanceId} scrollKey="disk" />
+              <PanelSlot><DiskUsagePanel instanceId={props.instanceId} scrollKey="disk" /></PanelSlot>
 
               <section class="fk-card detail-facts" aria-label="运行信息">
                 <header class="detail-card-head">
@@ -523,15 +545,14 @@ function InstanceNotes(props: { instanceId: string }) {
       { notes: draft() },
       { onSuccess: () => { setDirty(false); toast.success("备注已保存"); }, onError: (err) => toast.error(err instanceof Error ? err.message : "备注保存失败") },
     );
-    setDirty(false);
   };
   return (
     <section class="fk-card detail-notes" aria-label="实例备注">
       <header class="detail-card-head">
-        <span class="detail-card-head__icon"><AppIcon name="description" size={16} /></span>
+        <span class="detail-card-head__icon"><AppIcon name="notebook" size={16} /></span>
         <h2>备注</h2>
         <span class="detail-card-head__spacer" />
-        <Show when={draft()}>
+        <FadeShow when={draft()}>
           <Button
             size="sm"
             variant="ghost"
@@ -540,7 +561,7 @@ function InstanceNotes(props: { instanceId: string }) {
           >
             复制
           </Button>
-        </Show>
+        </FadeShow>
       </header>
       <TextArea
         value={draft()}
@@ -551,9 +572,9 @@ function InstanceNotes(props: { instanceId: string }) {
         aria-label="实例备注"
       />
       <div class="detail-notes__foot">
-        <span>{draft().length} / 10000 · 已同步到服务器</span>
+        <span>{draft().length} / 10000 · {dirty() ? "有未保存的修改" : "已保存"}</span>
         <span class="detail-card-head__spacer" />
-        <Button size="sm" variant="soft" disabled={!dirty()} onClick={save}>保存备注</Button>
+        <Button size="sm" variant="soft" disabled={!dirty() || updateInstance.isPending} loading={updateInstance.isPending} onClick={save}>保存备注</Button>
       </div>
     </section>
   );
@@ -572,7 +593,7 @@ function InstancePlaytime(props: { instanceId: string }) {
         <span class="detail-card-head__icon"><AppIcon name="schedule" size={16} /></span>
         <h2>游玩统计</h2>
         <span class="detail-card-head__spacer" />
-        <A class="detail-card-head__link" href="/studio?tab=insights">全部统计<AppIcon name="chevron_right" size={13} /></A>
+        <A class="detail-card-head__link" href="/studio?tab=insights">{NAV_NAMES.insights}<AppIcon name="chevron_right" size={13} /></A>
       </header>
       <dl class="detail-playtime__stats">
         <div><dt>总时长</dt><dd>{allTime() !== undefined ? fmtDuration(allTime()! * 1000) : fmtDuration(stats().totalMs)}</dd></div>
@@ -594,7 +615,7 @@ function InstanceCollections(props: { instanceId: string }) {
   return (
     <section class="fk-card detail-collections" aria-label="所属集合">
       <header class="detail-card-head">
-        <span class="detail-card-head__icon"><AppIcon name="group" size={16} /></span>
+        <span class="detail-card-head__icon"><AppIcon name="collections" size={16} /></span>
         <h2>集合</h2>
         <span class="detail-card-head__spacer" />
         <A class="detail-card-head__link" href="/studio?tab=collections">管理<AppIcon name="chevron_right" size={13} /></A>
@@ -641,7 +662,10 @@ interface SettingsFormProps {
 }
 
 function GameOptionsSection(props: { instanceId: string }) {
+  // Row objects stay stable while typing so <For> keeps the focused input.
   const [rows, setRows] = createSignal<Array<{ key: string; value: string }>>([]);
+  const [edits, setEdits] = createSignal<Record<string, string>>({});
+  const valueOf = (row: { key: string; value: string }) => edits()[row.key] ?? row.value;
   const [exists, setExists] = createSignal(true);
   const [loading, setLoading] = createSignal(true);
   const [saving, setSaving] = createSignal(false);
@@ -655,6 +679,7 @@ function GameOptionsSection(props: { instanceId: string }) {
       const payload = await gameOptionsApi.get(props.instanceId);
       setExists(payload.exists);
       setRows(payload.entries);
+      setEdits({});
       setDirty(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "读取 options.txt 失败");
@@ -666,17 +691,17 @@ function GameOptionsSection(props: { instanceId: string }) {
   const visible = createMemo(() => {
     const q = filter().trim().toLowerCase();
     if (!q) return rows();
-    return rows().filter((r) => r.key.toLowerCase().includes(q) || r.value.toLowerCase().includes(q));
+    return rows().filter((r) => r.key.toLowerCase().includes(q) || r.value.toLowerCase().includes(q) || valueOf(r).toLowerCase().includes(q));
   });
   const updateRow = (key: string, value: string) => {
-    setRows((list) => list.map((r) => (r.key === key ? { ...r, value } : r)));
+    setEdits((current) => ({ ...current, [key]: value }));
     setDirty(true);
   };
   const save = async () => {
     setSaving(true);
     setError(null);
     try {
-      await gameOptionsApi.save(props.instanceId, rows());
+      await gameOptionsApi.save(props.instanceId, rows().map((r) => ({ ...r, value: valueOf(r) })));
       setDirty(false);
       setExists(true);
       toast.success("游戏选项已保存");
@@ -714,7 +739,7 @@ function GameOptionsSection(props: { instanceId: string }) {
                     {(row) => (
                       <label class="options-row">
                         <span class="options-row__key">{row.key}</span>
-                        <TextInput value={row.value} onInput={(e) => updateRow(row.key, e.currentTarget.value)} aria-label={row.key} />
+                        <TextInput value={valueOf(row)} onInput={(e) => updateRow(row.key, e.currentTarget.value)} aria-label={row.key} />
                       </label>
                     )}
                   </For>
@@ -729,7 +754,7 @@ function GameOptionsSection(props: { instanceId: string }) {
             </Show>
           </>
         }>
-          <div class="set-row"><Skeleton height={48} width="100%" /></div>
+          <div class="detail-options-loading" aria-busy="true"><Skeleton width="30%" height={12} radius={4} /><Skeleton width="100%" height={28} radius={6} /><Skeleton width="100%" height={28} radius={6} /></div>
         </Show>
       </div>
     </section>
@@ -762,21 +787,34 @@ function SettingsForm(props: SettingsFormProps) {
   const [confirmDelete, setConfirmDelete] = createSignal(false);
   const [repairOpen, setRepairOpen] = createSignal(false);
   const [versionOpen, setVersionOpen] = createSignal(false);
+  const versionMounted = openedOnce(versionOpen);
 
-  const dirty = createMemo(
-    () =>
-      name() !== props.inst.name ||
-      memory() !== props.inst.memoryMaxMb ||
-      serverIp() !== (props.inst.serverIp ?? "") ||
-      fullscreen() !== props.inst.fullscreen ||
-      autoBackup() !== props.inst.autoBackup ||
-      javaPath() !== (props.inst.javaPath ?? "") ||
-      jvmArgsText() !== props.inst.jvmArgs.join("\n") ||
-      width() !== String(props.inst.width ?? "") ||
-      height() !== String(props.inst.height ?? "") ||
-      customGameDir() !== (props.inst.customGameDir ?? "") ||
-      tags().join("\v") !== props.inst.tags.join("\v"),
-  );
+  const form = createSyncedForm(() => ({
+    name: props.inst.name,
+    memory: props.inst.memoryMaxMb,
+    javaPath: props.inst.javaPath ?? "",
+    serverIp: props.inst.serverIp ?? "",
+    fullscreen: props.inst.fullscreen,
+    autoBackup: props.inst.autoBackup,
+    width: String(props.inst.width ?? ""),
+    height: String(props.inst.height ?? ""),
+    jvmArgsText: props.inst.jvmArgs.join("\n"),
+    tags: [...props.inst.tags],
+    customGameDir: props.inst.customGameDir ?? "",
+  }), {
+    name: [name, setName],
+    memory: [memory, setMemory],
+    javaPath: [javaPath, setJavaPath],
+    serverIp: [serverIp, setServerIp],
+    fullscreen: [fullscreen, setFullscreen],
+    autoBackup: [autoBackup, setAutoBackup],
+    width: [width, setWidth],
+    height: [height, setHeight],
+    jvmArgsText: [jvmArgsText, setJvmArgsText],
+    tags: [tags, setTags],
+    customGameDir: [customGameDir, setCustomGameDir],
+  });
+  const dirty = form.dirty;
 
   const applyTag = (tag: string): void => {
     const cleaned = tag.trim();
@@ -804,18 +842,8 @@ function SettingsForm(props: SettingsFormProps) {
   });
 
   const reset = (): void => {
-    setName(props.inst.name);
-    setMemory(props.inst.memoryMaxMb);
-    setJavaPath(props.inst.javaPath ?? "");
-    setServerIp(props.inst.serverIp ?? "");
-    setFullscreen(props.inst.fullscreen);
-    setAutoBackup(props.inst.autoBackup);
-    setWidth(String(props.inst.width ?? ""));
-    setHeight(String(props.inst.height ?? ""));
-    setJvmArgsText(props.inst.jvmArgs.join("\n"));
-    setTags(props.inst.tags);
+    form.reset();
     setTagInput("");
-    setCustomGameDir(props.inst.customGameDir ?? "");
   };
 
   const javaOptions = createMemo(() => [
@@ -836,7 +864,7 @@ function SettingsForm(props: SettingsFormProps) {
         </header>
         <div class="set-section__body">
           <div class="set-row">
-            <div class="set-row__text"><h3>实例名称</h3><p>会显示在库、首页与启动日志中。</p></div>
+            <div class="set-row__text"><h3>实例名称</h3><p>会显示在实例页、主页与启动日志中。</p></div>
             <div class="set-row__control"><TextInput class="detail-name-input" value={name()} onInput={(event) => setName(event.currentTarget.value)} aria-label="实例名称" /></div>
           </div>
           <div class="set-row" data-wide>
@@ -890,7 +918,7 @@ function SettingsForm(props: SettingsFormProps) {
           <div class="set-row" data-wide>
             <div class="set-row__text"><h3>最大内存</h3><p>可按本机内存手动分配，也可在设置中开启自动分配。大型整合包常见 6–10 GB。</p></div>
             <div class="set-row__control">
-              <MemoryStatusCard
+              <MemoryStatusCard failed={systemMemory.isError}
                 snapshot={systemMemory.data}
                 auto={memoryAuto()}
                 recommendedMb={memoryRecommendation.data?.recommendedMb ?? systemMemory.data?.recommendedMb}
@@ -935,7 +963,7 @@ function SettingsForm(props: SettingsFormProps) {
           </div>
           <div class="set-row">
             <div class="set-row__text"><h3>启动前自动备份</h3><p>每次启动前自动创建一个实例备份（保存存档与配置）；备份可在备份面板还原。</p></div>
-            <div class="set-row__control"><Switch checked={autoBackup()} onChange={setAutoBackup} label="启动前自动备份" /></div>
+            <div class="set-row__control"><Switch checked={autoBackup()} onChange={setAutoBackup} ariaLabel="启动前自动备份" /></div>
           </div>
           <div class="set-row" data-wide>
             <div class="set-row__text"><h3>额外 JVM 参数</h3><p>每行一条，例如 -XX:+UseG1GC；会追加到该实例的启动命令。</p></div>
@@ -999,7 +1027,7 @@ function SettingsForm(props: SettingsFormProps) {
 
       <GameOptionsSection instanceId={props.inst.id} />
 
-      <Show when={dirty()}>
+      <FadeShow when={dirty()}>
         <div class="settings-savebar" role="status">
           <span class="settings-savebar__dot" />
           <span class="settings-savebar__text">有未保存的更改</span>
@@ -1011,7 +1039,10 @@ function SettingsForm(props: SettingsFormProps) {
             loading={update.isPending}
             onClick={() =>
               update.mutate(buildPatch(), {
-                onSuccess: () => toast.success("设置已保存"),
+                onSuccess: () => {
+                  form.reset();
+                  toast.success("设置已保存");
+                },
                 onError: (err) => toast.error(err instanceof Error ? err.message : "保存失败"),
               })
             }
@@ -1019,9 +1050,9 @@ function SettingsForm(props: SettingsFormProps) {
             保存更改
           </Button>
         </div>
-      </Show>
+      </FadeShow>
 
-      <Show when={versionOpen()}>
+      <Show when={versionMounted()}>
         <SwitchVersionDialog instance={props.inst} open={versionOpen()} onClose={() => setVersionOpen(false)} />
       </Show>
 

@@ -8,8 +8,15 @@ interface MemoryEntry<T> {
   expiresAt: number;
 }
 
+const DEFAULT_MAX_ENTRIES = 512;
+const PRUNE_INTERVAL_MS = 60_000;
+
+/** TTL cache bounded by entry count; least recently used entries go first. */
 export class MemoryCache {
   private readonly store = new Map<string, MemoryEntry<unknown>>();
+  private lastPrune = Date.now();
+
+  constructor(private readonly maxEntries = DEFAULT_MAX_ENTRIES) {}
 
   get<T>(key: string): T | undefined {
     const entry = this.store.get(key);
@@ -18,11 +25,24 @@ export class MemoryCache {
       this.store.delete(key);
       return undefined;
     }
+    this.store.delete(key);
+    this.store.set(key, entry);
     return entry.value as T;
   }
 
   set<T>(key: string, value: T, ttlMs: number): void {
-    this.store.set(key, { value, expiresAt: Date.now() + ttlMs });
+    const now = Date.now();
+    this.store.delete(key);
+    if (now - this.lastPrune > PRUNE_INTERVAL_MS || this.store.size >= this.maxEntries) {
+      this.pruneExpired(now);
+      this.lastPrune = now;
+    }
+    while (this.store.size >= this.maxEntries) {
+      const oldest = this.store.keys().next();
+      if (oldest.done) break;
+      this.store.delete(oldest.value);
+    }
+    this.store.set(key, { value, expiresAt: now + ttlMs });
   }
 
   delete(key: string): void {
@@ -54,6 +74,8 @@ export class MemoryCache {
  * Disk-backed JSON cache used to keep the launcher usable while offline.
  */
 export class DiskCache {
+  private lastWrite: { file: string; data: unknown; size: number; mtimeMs: number } | null = null;
+
   constructor(private readonly dir: string) {}
 
   private fileFor(key: string): string {
@@ -64,7 +86,6 @@ export class DiskCache {
   get<T>(key: string): T | undefined {
     try {
       const file = this.fileFor(key);
-      if (!fs.existsSync(file)) return undefined;
       const raw = JSON.parse(fs.readFileSync(file, "utf8")) as { storedAt: number; data: T };
       return raw.data;
     } catch {
@@ -74,8 +95,34 @@ export class DiskCache {
 
   set<T>(key: string, data: T): void {
     try {
+      const file = this.fileFor(key);
+      const body = JSON.stringify({ storedAt: Date.now(), data });
+      try {
+        fs.writeFileSync(file, body);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+        fs.mkdirSync(this.dir, { recursive: true });
+        fs.writeFileSync(file, body);
+      }
+    } catch {
+      // disk cache is best-effort
+    }
+  }
+
+  /** Like set(), but skips rewriting the same object while the file is untouched. */
+  setIfChanged<T>(key: string, data: T): void {
+    const file = this.fileFor(key);
+    try {
+      const last = this.lastWrite;
+      if (last && last.file === file && last.data === data) {
+        const stat = fs.statSync(file, { throwIfNoEntry: false });
+        if (stat && stat.size === last.size && stat.mtimeMs === last.mtimeMs) return;
+      }
+      this.lastWrite = null;
       fs.mkdirSync(this.dir, { recursive: true });
-      fs.writeFileSync(this.fileFor(key), JSON.stringify({ storedAt: Date.now(), data }));
+      fs.writeFileSync(file, JSON.stringify({ storedAt: Date.now(), data }));
+      const stat = fs.statSync(file);
+      this.lastWrite = { file, data, size: stat.size, mtimeMs: stat.mtimeMs };
     } catch {
       // disk cache is best-effort
     }
@@ -128,6 +175,10 @@ export class CachedFetcher {
   /** Persists a value to the disk cache under the given key (best-effort). */
   writeDisk<T>(key: string, data: T): void {
     this.disk.set(key, data);
+  }
+
+  writeDiskIfChanged<T>(key: string, data: T): void {
+    this.disk.setIfChanged(key, data);
   }
 }
 

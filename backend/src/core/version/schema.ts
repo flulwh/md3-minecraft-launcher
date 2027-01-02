@@ -26,11 +26,17 @@ const artifactSchema = z.object({
   url: z.union([z.string().url(), z.literal("")]),
 });
 
+// Loader metadata such as LiteLoader's publishes no SHA-1 or size.
+const libraryArtifactSchema = artifactSchema.extend({
+  sha1: z.string().optional(),
+  size: z.number().int().nonnegative().optional(),
+});
+
 const librarySchema = z.object({
   name: z.string().optional(),
   downloads: z
     .object({
-      artifact: artifactSchema.optional(),
+      artifact: libraryArtifactSchema.optional(),
       classifiers: z.record(artifactSchema).optional(),
     })
     .optional(),

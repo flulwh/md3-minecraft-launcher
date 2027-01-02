@@ -1,6 +1,7 @@
 import { createEffect, createSignal, onCleanup } from "solid-js";
-import { animateSurface } from "./compositor";
-import { motionAllows } from "./prefs";
+import { animateSurface, liveOpacity, popIn, popOut, whenSettled } from "./compositor";
+
+const PANEL = ".fk-dialog,.fk-command,.fk-menu,.fk-select__panel,.account-profile-panel,.dusk-pop";
 
 /** Release focus and pointer capture immediately; keep only the visual layer during exit. */
 export function createOverlayPresence(open: () => boolean) {
@@ -15,15 +16,17 @@ export function createOverlayPresence(open: () => boolean) {
       retain(false);
       return;
     }
-    const exit = animateSurface(layer, { opacity: 1 }, { opacity: 0 }, "settle", 165);
+    const panel = layer.matches(PANEL) ? layer : layer.querySelector(PANEL);
+    // One fade per surface: a panel that is its own layer only runs the shrink.
+    const shrink = panel ? popOut(panel, 0.02, 160) : undefined;
+    const exit = panel === layer ? shrink : animateSurface(layer, { opacity: liveOpacity(layer, 1) }, { opacity: 0 }, "settle", 160, 0, "forwards");
     if (!exit) {
       retain(false);
       return;
     }
     let current = true;
-    const done = () => { if (current) retain(false); };
-    exit.finished.then(done, done);
-    onCleanup(() => { current = false; exit.cancel(); });
+    whenSettled(exit, () => { if (current) retain(false); });
+    onCleanup(() => { current = false; exit.cancel(); shrink?.cancel(); });
   });
   return {
     ref: (el: HTMLElement) => { layer = el; },
@@ -32,40 +35,19 @@ export function createOverlayPresence(open: () => boolean) {
 }
 
 export function createDialogIslands() {
-  let pointer: { x: number; y: number; at: number } | undefined;
-  const remember = (event: PointerEvent) => {
-    pointer = { x: event.clientX, y: event.clientY, at: performance.now() };
-  };
-  const forget = () => { pointer = undefined; };
-  window.addEventListener("pointerdown", remember, { passive: true, capture: true });
-  window.addEventListener("keydown", forget, true);
-  const grow = (panel: HTMLElement) => {
-    if (!motionAllows()) return;
-    const small = panel.matches(".fk-menu,.fk-select__panel,.account-profile-panel");
-    const command = panel.matches(".fk-command");
-    const fromPointer = pointer && performance.now() - pointer.at < 650 ? pointer : undefined;
-    const anchor = fromPointer
-      ? `${100 * fromPointer.x / window.innerWidth}% ${100 * fromPointer.y / window.innerHeight}%`
-      : command || small ? "50% 0%" : "50% 50%";
-    const start = command ? "translate3d(0,-14px,0) scale(.975)" :
-      small ? "translate3d(0,10px,0) scale(.94)" : "translate3d(0,16px,0) scale(.936)";
-    const animation = animateSurface(panel,
-      { transformOrigin: anchor, opacity: 0.32, transform: start },
-      { transformOrigin: anchor, opacity: 1, transform: "none" },
-      small ? "snap" : "lift", small ? 245 : 385);
-    return () => animation?.cancel();
-  };
   return {
     bindings: {
-      ".fk-dialog,.fk-command,.fk-menu,.fk-select__panel,.account-profile-panel": grow,
-      ".fk-modal-layer__scrim,.fk-command-layer": (node: HTMLElement) => {
-        const animation = animateSurface(node, { opacity: 0 }, { opacity: 1 }, "glide", 230);
+      [PANEL]: (panel: HTMLElement) => {
+        const small = panel.matches(".fk-menu,.fk-select__panel,.account-profile-panel,.dusk-pop");
+        const animation = popIn(panel, small ? 0.02 : 0.03, small ? 220 : 320);
         return () => animation?.cancel();
       },
-    },
-    dispose() {
-      window.removeEventListener("pointerdown", remember, true);
-      window.removeEventListener("keydown", forget, true);
+      ".fk-modal-layer__scrim,.fk-command-layer": (node: HTMLElement) => {
+        // The command layer wraps its panel; dimming it less keeps the panel from fading twice.
+        const from = node.classList.contains("fk-command-layer") ? 0.4 : 0;
+        const animation = animateSurface(node, { opacity: from }, { opacity: 1 }, "glide", 220);
+        return () => animation?.cancel();
+      },
     },
   };
 }

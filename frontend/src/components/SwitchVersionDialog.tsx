@@ -5,7 +5,8 @@ import { AppIcon } from "../design-system/AppIcon";
 import { useInstall, useLoaderVersions, useLoaders, useUpdateInstance, useVersions } from "../hooks/queries";
 import { loaderLabel } from "../lib/format";
 import { toast } from "../stores/toastStore";
-import { Badge, Button, ChipToggle, Dialog, Switch, TextInput } from "../fabrickit";
+import { Badge, Button, ChipToggle, Dialog, Skeleton, Spinner, Switch, TextInput } from "../fabrickit";
+import { FadeShow } from "./InstanceCover";
 
 export function SwitchVersionDialog(props: {
   instance: InstanceDto;
@@ -38,9 +39,9 @@ export function SwitchVersionDialog(props: {
   });
 
   const versionOptions = createMemo(() => {
-    const rel = releases.data?.versions ?? [];
+    const rel = releases.isPending ? [] : releases.data?.versions ?? [];
     const all = includeSnapshots()
-      ? [...(snapshots.data?.versions ?? []), ...rel].sort((a, b) => (b.releaseTime ?? "").localeCompare(a.releaseTime ?? ""))
+      ? [...(snapshots.isPending ? [] : snapshots.data?.versions ?? []), ...rel].sort((a, b) => (b.releaseTime ?? "").localeCompare(a.releaseTime ?? ""))
       : rel;
     const q = query().trim().toLowerCase();
     const filtered = q ? all.filter((item) => item.id.toLowerCase().includes(q)) : all;
@@ -121,14 +122,19 @@ export function SwitchVersionDialog(props: {
               </button>
             )}
           </For>
-          <Show when={versionOptions().length === 0}>
-            <p class="switch-version__empty">没有匹配的版本，换个关键词试试。</p>
+          <Show when={releases.isLoading}>
+            <For each={[64, 52, 72, 58, 66, 60]}>
+              {(width) => <div class="switch-version__row" aria-hidden="true"><Skeleton width={width} height={10} radius={4} /></div>}
+            </For>
+          </Show>
+          <Show when={!releases.isLoading && versionOptions().length === 0}>
+            <p class="switch-version__empty">{releases.isError ? "无法读取版本列表，请检查网络后重试。" : "没有匹配的版本，换个关键词试试。"}</p>
           </Show>
         </div>
         <Switch checked={includeSnapshots()} onChange={setIncludeSnapshots} label="包含快照版本" ariaLabel="包含快照版本" />
         <div class="switch-version__loaders" role="group" aria-label="模组加载器">
           <ChipToggle active={loader() === "vanilla"} onClick={() => { setLoader("vanilla"); setLoaderVersion(null); }}>原版</ChipToggle>
-          <For each={loaders.data ?? []}>
+          <For each={loaders.isPending ? [] : loaders.data ?? []}>
             {(item) => (
               <ChipToggle active={loader() === item.id} onClick={() => { setLoader(item.id); setLoaderVersion(null); }}>
                 {item.displayName}
@@ -136,9 +142,12 @@ export function SwitchVersionDialog(props: {
             )}
           </For>
         </div>
-        <Show when={loader() !== "vanilla"}>
+        <FadeShow when={loader() !== "vanilla"}>
           <div class="switch-version__loader-versions">
-            <Show when={!loaderVersions.isPending} fallback={<p>正在获取加载器版本…</p>}>
+            <Show when={!loaderVersions.isPending} fallback={<p class="instance-inline-busy"><Spinner size={12} />正在获取加载器版本…</p>}>
+              <Show when={(loaderVersions.data?.versions.length ?? 0) === 0}>
+                <p>{loaderVersions.isError ? "读取加载器版本失败，请检查网络后重试。" : "这个游戏版本暂无该加载器。"}</p>
+              </Show>
               <For each={(loaderVersions.data?.versions ?? []).slice(0, 12)}>
                 {(item) => (
                   <ChipToggle active={loaderVersion() === item.id} onClick={() => setLoaderVersion(item.id)}>
@@ -148,7 +157,7 @@ export function SwitchVersionDialog(props: {
               </For>
             </Show>
           </div>
-        </Show>
+        </FadeShow>
       </div>
     </Dialog>
   );

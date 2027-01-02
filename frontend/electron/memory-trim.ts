@@ -49,42 +49,66 @@ export function readDesktopMemory(): DesktopMemorySnapshot {
 
 /** Clears HTTP cache and asks V8 to collect after the window has been idle. */
 export async function trimDesktopMemory(): Promise<DesktopMemorySnapshot & { gc: boolean }> {
-  const before = readDesktopMemory();
-  try {
-    await session.defaultSession.clearCache();
-  } catch {
-    /* cache clear is optional */
-  }
+  const sessions = new Set([session.defaultSession]);
   for (const win of BrowserWindow.getAllWindows()) {
-    if (win.isDestroyed()) continue;
+    if (!win.isDestroyed()) sessions.add(win.webContents.session);
+  }
+  for (const target of sessions) {
     try {
-      await win.webContents.session.clearCache();
+      await target.clearCache();
     } catch {
-      /* ignore */
+      /* cache clear is optional */
     }
   }
   const gc = runMainGc();
   runMainGc();
-  const after = readDesktopMemory();
-  return { ...after, gc, workingSetMb: after.workingSetMb, privateMb: after.privateMb };
+  return { ...readDesktopMemory(), gc };
 }
 
+const IDLE_MS = 25_000;
+const TRIM_COOLDOWN_MS = 120_000;
+
+function isBusy(): boolean {
+  return BrowserWindow.getAllWindows().some((win) => !win.isDestroyed() && win.isFocused() && !win.isMinimized());
+}
+
+/** Trims after the window has been unfocused for a while; driven by focus events, with no timer while focused. */
 export function startDesktopIdleTrim(onTrim: () => void): () => void {
   let lastActive = Date.now();
   let lastTrim = 0;
-  const timer = setInterval(() => {
-    const wins = BrowserWindow.getAllWindows().filter((win) => !win.isDestroyed());
-    const busy = wins.some((win) => win.isFocused() && !win.isMinimized());
-    if (busy) {
-      lastActive = Date.now();
-      return;
-    }
-    const now = Date.now();
-    if (now - lastActive < 25_000) return;
-    if (now - lastTrim < 120_000) return;
-    lastTrim = now;
-    void trimDesktopMemory().then(() => onTrim());
-  }, 5_000);
-  timer.unref?.();
-  return () => clearInterval(timer);
+  let timer: NodeJS.Timeout | undefined;
+
+  const cancel = (): void => {
+    clearTimeout(timer);
+    timer = undefined;
+  };
+  const schedule = (): void => {
+    cancel();
+    const due = Math.max(lastActive + IDLE_MS, lastTrim + TRIM_COOLDOWN_MS);
+    timer = setTimeout(() => {
+      timer = undefined;
+      if (isBusy()) return;
+      lastTrim = Date.now();
+      void trimDesktopMemory().then(() => onTrim());
+      schedule();
+    }, Math.max(0, due - Date.now()));
+    timer.unref?.();
+  };
+  const onFocus = (): void => {
+    lastActive = Date.now();
+    cancel();
+  };
+  const onBlur = (): void => {
+    lastActive = Date.now();
+    schedule();
+  };
+
+  app.on("browser-window-focus", onFocus);
+  app.on("browser-window-blur", onBlur);
+  if (!isBusy()) schedule();
+  return () => {
+    cancel();
+    app.off("browser-window-focus", onFocus);
+    app.off("browser-window-blur", onBlur);
+  };
 }

@@ -25,9 +25,27 @@ const MIRROR_MODES = new Set<MirrorMode>(["auto", "official", "bmclapi", "custom
  * Key/value application settings persisted in the Setting table.
  */
 export class SettingsService {
+  private cached: Promise<SettingsPayload> | null = null;
+  private writing = 0;
+
   constructor(private readonly db: Database) {}
 
+  /** This service is the only writer of the Setting table, so reads are cached. */
   async getAll(): Promise<SettingsPayload> {
+    if (this.writing > 0) return this.load();
+    let pending = this.cached;
+    if (!pending) {
+      const loading = this.load();
+      pending = this.cached = loading;
+      loading.catch(() => { if (this.cached === loading) this.cached = null; });
+    }
+    const value = await pending;
+    const copy = { ...value };
+    if (value.extraJvmArgs) copy.extraJvmArgs = [...value.extraJvmArgs];
+    return copy;
+  }
+
+  private async load(): Promise<SettingsPayload> {
     const rows = await this.db.client.setting.findMany();
     const out: SettingsPayload = {};
     for (const row of rows) {
@@ -93,7 +111,8 @@ export class SettingsService {
       if (value && !/^[0-9a-fA-F-]{8,80}$/.test(value)) throw new ValidationError("微软 Client ID 格式无效");
       entries.push(["microsoftClientId", value]);
     }
-    let nextBase = (await this.getAll()).customMirrorBase ?? null;
+    const current = await this.getAll();
+    let nextBase = current.customMirrorBase ?? null;
     if (patch.customMirrorBase !== undefined) {
       if (patch.customMirrorBase === null || patch.customMirrorBase.trim() === "") {
         nextBase = null;
@@ -103,17 +122,25 @@ export class SettingsService {
         entries.push(["customMirrorBase", nextBase]);
       }
     }
-    const nextMode = patch.mirrorMode ?? (await this.getMirrorMode());
+    const nextMode = patch.mirrorMode ?? current.mirrorMode ?? "auto";
     if (nextMode === "custom" && !nextBase) {
       throw new ValidationError("自定义镜像需要填写 HTTPS 上游地址");
     }
 
-    for (const [key, value] of entries) {
-      await this.db.client.setting.upsert({
-        where: { key },
-        create: { key, value: JSON.stringify(value) },
-        update: { value: JSON.stringify(value) },
-      });
+    this.writing += 1;
+    this.cached = null;
+    try {
+      for (const [key, value] of entries) {
+        const json = JSON.stringify(value);
+        await this.db.client.setting.upsert({
+          where: { key },
+          create: { key, value: json },
+          update: { value: json },
+        });
+      }
+    } finally {
+      this.writing -= 1;
+      this.cached = null;
     }
     return this.getAll();
   }

@@ -37,18 +37,6 @@
 /* ---------- Loading → loaded ---------- */
 .loadable:where(.fui-skeleton, .fui-skeleton *) { display: grid; }
 .loadable > *:where(.fui-skeleton, .fui-skeleton *) { grid-area: 1 / 1; }
-.loadable__skeleton:where(.fui-skeleton, .fui-skeleton *) { transition: opacity 220ms ease-out; }
-.loadable__content:where(.fui-skeleton, .fui-skeleton *) { transition: opacity 320ms ease-out 80ms, transform 320ms var(--fabric-ease-out) 80ms; }
-.loadable[data-loading] .loadable__content:where(.fui-skeleton, .fui-skeleton *) { opacity: 0; transform: translateY(3px); visibility: hidden; transition: none; }
-.loadable:not([data-loading]) .loadable__skeleton:where(.fui-skeleton, .fui-skeleton *) { opacity: 0; pointer-events: none; }
-
-@media (prefers-reduced-motion: reduce) {
-  .loadable__skeleton:where(.fui-skeleton, .fui-skeleton *), .loadable__content:where(.fui-skeleton, .fui-skeleton *) { transition-duration: 0ms !important; transition-delay: 0ms !important; }
-}
 
 /* ---------- Fabric: the card ripples as cloth while it loads (<Loadable fabric>) ----------
    From the Skeleton page's .sk-fabric styles, plus the cloth stage's own (styles/fabric.css). */
-.loadable-fabric:where(.fui-skeleton, .fui-skeleton *) { position: relative; display: grid; }
-.loadable-fabric[data-cloth] > .loadable:where(.fui-skeleton, .fui-skeleton *) { opacity: 0; }
-.loadable-fabric > .cloth:where(.fui-skeleton, .fui-skeleton *) { position: absolute; left: 0; top: 0; z-index: 2; display: none; pointer-events: none; clip-path: none; }
-.loadable-fabric > .cloth canvas:where(.fui-skeleton, .fui-skeleton *) { position: absolute; pointer-events: none; }

@@ -11,6 +11,7 @@ import { DownloadError, ValidationError } from "../../errors/index.js";
 import { redactProcessLine } from "../process/log-redaction.js";
 import { ExtractBudget } from "../../utils/zip-safety.js";
 import { resolveInside } from "../../utils/paths.js";
+import { customGameDirOf, effectiveGameDir } from "../../utils/game-dir.js";
 import { DownloadManager } from "../download/download-manager.js";
 import { MarketService } from "../market/market-service.js";
 import type {
@@ -125,6 +126,10 @@ export interface MarketUpdateEntry {
 
 type MarketDbClient = Pick<Database["client"], "marketItem" | "marketVersion" | "contentDependency" | "installedContent" | "contentOverride">;
 
+// Same ordering as String#localeCompare without per-call setup.
+const collator = new Intl.Collator();
+const byFileName = (a: { fileName: string }, b: { fileName: string }): number => collator.compare(a.fileName, b.fileName);
+
 export class ContentManager {
   private readonly marketLocks = new Map<string, Promise<void>>();
 
@@ -151,17 +156,50 @@ export class ContentManager {
     private readonly market: MarketService,
   ) {}
 
+  /** Custom game dirs seen by the latest lookup; every entry point loads first. */
+  private readonly customDirs = new Map<string, string>();
+
+  private async loadInstance(instanceId: string) {
+    const row = await this.instances.require(instanceId);
+    const custom = customGameDirOf(row);
+    if (custom) this.customDirs.set(instanceId, custom);
+    else this.customDirs.delete(instanceId);
+    return row;
+  }
+
+  private gameDir(instanceId: string): string {
+    return effectiveGameDir(this.instances, instanceId, { customGameDir: this.customDirs.get(instanceId) ?? null });
+  }
+
   contentDir(instanceId: string, kind: ContentKind): string {
-    const dir = path.join(this.instances.gameDirectory(instanceId), CONTENT_DIRS[kind]);
+    const dir = path.join(this.gameDir(instanceId), CONTENT_DIRS[kind]);
     return dir;
   }
 
   async list(instanceId: string, kind: ContentKind): Promise<ContentEntry[]> {
-    await this.instances.require(instanceId);
+    await this.loadInstance(instanceId);
     const dir = this.contentDir(instanceId, kind);
 
     if (ENABLE_SOURCE[kind] === "filename") return this.listRenameBased(kind, dir);
     return this.listOverrideBased(instanceId, kind, dir);
+  }
+
+  /** Number of entries list() would return for mods, without stat or sorting. */
+  async countMods(instanceId: string): Promise<number> {
+    await this.loadInstance(instanceId);
+    let names: string[];
+    try {
+      names = fs.readdirSync(this.contentDir(instanceId, "mod"));
+    } catch {
+      return 0;
+    }
+    const suffix = `.${this.jarExtension("mod")}`;
+    const bases = new Set<string>();
+    for (const name of names) {
+      if (name.endsWith(suffix)) bases.add(name);
+      else if (name.endsWith(suffix + MOD_DISABLED_SUFFIX)) bases.add(name.slice(0, -MOD_DISABLED_SUFFIX.length));
+    }
+    return bases.size;
   }
 
   async setEnabled(
@@ -170,7 +208,7 @@ export class ContentManager {
     fileName: string,
     enabled: boolean,
   ): Promise<void> {
-    await this.instances.require(instanceId);
+    await this.loadInstance(instanceId);
     const safe = assertSafeFileName(fileName);
 
     if (ENABLE_SOURCE[kind] === "filename") {
@@ -187,7 +225,7 @@ export class ContentManager {
   }
 
   async remove(instanceId: string, kind: ContentKind, fileName: string): Promise<void> {
-    await this.instances.require(instanceId);
+    await this.loadInstance(instanceId);
     const safe = assertSafeFileName(fileName);
     const dir = this.contentDir(instanceId, kind);
 
@@ -213,7 +251,7 @@ export class ContentManager {
 
   /** Absolute directory (validated inside the instance sandbox) for "reveal in folder". */
   async reveal(instanceId: string, kind: ContentKind): Promise<string> {
-    await this.instances.require(instanceId);
+    await this.loadInstance(instanceId);
     return this.contentDir(instanceId, kind);
   }
 
@@ -228,7 +266,7 @@ export class ContentManager {
     originalFileName: string,
     source: Readable,
   ): Promise<string> {
-    await this.instances.require(instanceId);
+    await this.loadInstance(instanceId);
     // Strip any client-supplied directory prefix before validating.
     const safe = assertSafeFileName(path.basename(originalFileName.trim() || "upload"));
     this.assertExtension(kind, safe);
@@ -278,16 +316,16 @@ export class ContentManager {
     provider: MarketProviderId,
     projectId: string,
     versionId: string,
-    opts: { worldName?: string } = {},
+    opts: { worldName?: string; type?: MarketContentType } = {},
   ): Promise<MarketInstallResult> {
     return this.withMarketLock(instanceId, () => this.installMarketUnlocked(instanceId, provider, projectId, versionId, opts));
   }
 
   private async installMarketUnlocked(
     instanceId: string, provider: MarketProviderId, projectId: string, versionId: string,
-    opts: { worldName?: string },
+    opts: { worldName?: string; type?: MarketContentType },
   ): Promise<MarketInstallResult> {
-    const instance = await this.instances.require(instanceId);
+    const instance = await this.loadInstance(instanceId);
     const project = await this.market.project(provider, projectId);
     if (project.type === "modpack") {
       throw new ValidationError("Modpacks create a new instance; use the modpack install endpoint");
@@ -295,9 +333,14 @@ export class ContentManager {
     const versions = await this.market.versions(provider, projectId);
     const version = versions.find((v) => v.id === versionId);
     if (!version) throw new ValidationError(`Market version '${versionId}' not found`);
-    this.assertMarketCompatible(instance, project.type, version);
+    // Projects shipping both a mod and a data pack are classified as mods; a
+    // data pack release (or an explicit request) still installs into a world.
+    const asDatapack = project.type === "datapack" ||
+      (project.type === "mod" && (version.loaders ?? []).includes("datapack") &&
+        (opts.type === "datapack" || Boolean(opts.worldName) || !version.loaders.includes(instance.loader)));
+    this.assertMarketCompatible(instance, asDatapack ? "datapack" : project.type, version);
 
-    if (project.type === "datapack") {
+    if (asDatapack) {
       const result = await this.installDatapack(instanceId, provider, project, version, opts.worldName);
       this.publishChanged(instanceId, "datapack");
       return result;
@@ -348,11 +391,12 @@ export class ContentManager {
     if (!kind) throw new ValidationError(`Unsupported dependency type '${project.type}'`);
     const version = (await this.market.versions(provider, projectId)).find((v) => v.id === versionId);
     if (!version) throw new ValidationError(`Market version '${versionId}' not found`);
-    this.assertMarketCompatible(await this.instances.require(instanceId), project.type, version);
+    this.assertMarketCompatible(await this.loadInstance(instanceId), project.type, version);
 
     const item = await this.db.client.marketItem.findUnique({ where: { provider_externalId: { provider, externalId: project.id } } });
-    const oldRows: Array<{ id: string; versionId: string; fileName: string }> = item
+    const trackedRows: Array<{ id: string; versionId: string; fileName: string; type?: string }> = item
       ? await this.db.client.installedContent.findMany({ where: { instanceId, marketItemId: item.id } }) : [];
+    const oldRows = trackedRows.filter((row) => row.type !== "datapack");
     let alreadyInstalled: string | null = null;
     for (const row of oldRows) {
       const existingVersion = await this.db.client.marketVersion.findUnique({ where: { id: row.versionId } });
@@ -378,7 +422,7 @@ export class ContentManager {
       if (!depId) throw new ValidationError(`Cannot resolve a required dependency of '${project.name}'`);
       if (!depVersion) {
         const depProject = await this.market.project(provider, depId);
-        const instance = await this.instances.require(instanceId);
+        const instance = await this.loadInstance(instanceId);
         depVersion = (await this.market.versions(provider, depId)).find((candidate) => {
           try { this.assertMarketCompatible(instance, depProject.type, candidate); return true; }
           catch { return false; }
@@ -402,9 +446,14 @@ export class ContentManager {
     let preserveStaging = false;
     try {
       const fileName = await this.downloadMarketFile(instanceId, kind, version, staging);
-      destination = path.join(dir, fileName);
+      // Replacing a disabled mod must not silently switch it back on.
+      const keepDisabled = !isDependency && ENABLE_SOURCE[kind] === "filename" &&
+        oldRows.some((row) => fs.existsSync(path.join(dir, row.fileName + MOD_DISABLED_SUFFIX))) &&
+        !oldRows.some((row) => fs.existsSync(path.join(dir, row.fileName)));
+      const finalName = keepDisabled ? fileName + MOD_DISABLED_SUFFIX : fileName;
+      destination = path.join(dir, finalName);
       const tracked = new Set(oldRows.flatMap((row) => [row.fileName, row.fileName + MOD_DISABLED_SUFFIX]));
-      if (fs.existsSync(destination) && !tracked.has(fileName)) {
+      if (fs.existsSync(destination) && !tracked.has(finalName)) {
         throw new ValidationError(`Already installed '${fileName}' in this instance`);
       }
       for (const row of oldRows) {
@@ -428,7 +477,7 @@ export class ContentManager {
         }
         await tx.installedContent.create({ data: {
           instanceId, marketItemId: versionRow.itemId, versionId: versionRow.id,
-          type: project.type, fileName, enabled: true,
+          type: project.type, fileName, enabled: !keepDisabled,
         } });
       });
       committed = true;
@@ -456,8 +505,8 @@ export class ContentManager {
 
   /** Log files in an instance's logs directory (latest.log first). */
   async listGameLogs(instanceId: string): Promise<ScreenshotEntry[]> {
-    await this.instances.require(instanceId);
-    const dir = path.join(this.instances.gameDirectory(instanceId), "logs");
+    await this.loadInstance(instanceId);
+    const dir = path.join(this.gameDir(instanceId), "logs");
     let entries: fs.Dirent[];
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); }
     catch { return []; }
@@ -477,17 +526,17 @@ export class ContentManager {
     const isLatest = (name: string): boolean => name === "latest.log";
     return out.sort((a, b) => {
       if (isLatest(a.name) !== isLatest(b.name)) return isLatest(a.name) ? -1 : 1;
-      return b.lastModified.localeCompare(a.lastModified);
+      return collator.compare(b.lastModified, a.lastModified);
     });
   }
 
   /** Absolute path of a game log file after validating the name. */
   async gameLogPath(instanceId: string, name: string): Promise<string> {
-    await this.instances.require(instanceId);
+    await this.loadInstance(instanceId);
     if (!/^[A-Za-z0-9][A-Za-z0-9 ._\-]{0,128}\.log(\.gz)?$/i.test(name)) {
       throw new ValidationError("日志文件名无效");
     }
-    const dir = path.join(this.instances.gameDirectory(instanceId), "logs");
+    const dir = path.join(this.gameDir(instanceId), "logs");
     const resolved = resolveInside(dir, name);
     if (!fs.existsSync(resolved)) throw new ValidationError("日志不存在");
     return resolved;
@@ -495,8 +544,8 @@ export class ContentManager {
 
   /** Game options.txt for the instance (key=value lines). */
   async readGameOptions(instanceId: string): Promise<{ exists: boolean; entries: Array<{ key: string; value: string }> }> {
-    await this.instances.require(instanceId);
-    const file = path.join(this.instances.gameDirectory(instanceId), "options.txt");
+    await this.loadInstance(instanceId);
+    const file = path.join(this.gameDir(instanceId), "options.txt");
     let raw: string;
     try { raw = await fs.promises.readFile(file, "utf8"); }
     catch { return { exists: false, entries: [] }; }
@@ -512,7 +561,7 @@ export class ContentManager {
 
   /** Replace options.txt with validated key:value entries. */
   async writeGameOptions(instanceId: string, entries: Array<{ key: string; value: string }>): Promise<{ count: number }> {
-    await this.instances.require(instanceId);
+    await this.loadInstance(instanceId);
     await this.instances.assertIdle(instanceId);
     const clean: Array<{ key: string; value: string }> = [];
     const seen = new Set<string>();
@@ -525,7 +574,7 @@ export class ContentManager {
       clean.push(entry);
     }
     if (clean.length > 5000) throw new ValidationError("选项数量过多");
-    const dir = this.instances.gameDirectory(instanceId);
+    const dir = this.gameDir(instanceId);
     const file = path.join(dir, "options.txt");
     const tmp = path.join(dir, `.options.${process.pid}.${Date.now()}.tmp`);
     const body = clean.map((e) => `${e.key}:${e.value}`).join("\n") + (clean.length > 0 ? "\n" : "");
@@ -541,7 +590,7 @@ export class ContentManager {
    * made while it was running.
    */
   async applyPackSelections(instanceId: string): Promise<void> {
-    await this.instances.require(instanceId);
+    await this.loadInstance(instanceId);
     const [overrides, installed] = await Promise.all([
       this.db.client.contentOverride.findMany({ where: { instanceId, worldName: "" } }),
       this.db.client.installedContent.findMany({
@@ -600,7 +649,7 @@ export class ContentManager {
     instanceId: string,
     changes: Array<{ fileName: string; enabled: boolean }>,
   ): Promise<void> {
-    const gameDir = this.instances.gameDirectory(instanceId);
+    const gameDir = this.gameDir(instanceId);
     const file = path.join(gameDir, "options.txt");
     let raw: string | null = null;
     try { raw = await fs.promises.readFile(file, "utf8"); } catch { /* fresh instance */ }
@@ -657,7 +706,7 @@ export class ContentManager {
     enabled: boolean,
   ): Promise<void> {
     if (!this.hasShaderMod(instanceId)) return;
-    const file = path.join(this.instances.gameDirectory(instanceId), "config", "iris.properties");
+    const file = path.join(this.gameDir(instanceId), "config", "iris.properties");
     const props = await this.readPropertiesFile(file);
     const updates = new Map<string, string>();
     if (enabled) {
@@ -681,7 +730,7 @@ export class ContentManager {
     selections: Array<{ fileName: string; enabled: boolean }>,
   ): Promise<void> {
     if (!this.hasShaderMod(instanceId)) return;
-    const file = path.join(this.instances.gameDirectory(instanceId), "config", "iris.properties");
+    const file = path.join(this.gameDir(instanceId), "config", "iris.properties");
     const exists = fs.existsSync(file);
     const props = await this.readPropertiesFile(file);
     const current = props.get("shaderPack") ?? "";
@@ -760,7 +809,7 @@ export class ContentManager {
 
   /** World saves in an instance that can receive a data pack. */
   async listWorlds(instanceId: string): Promise<WorldEntry[]> {
-    await this.instances.require(instanceId);
+    await this.loadInstance(instanceId);
     const dir = this.savesDir(instanceId);
     let entries: fs.Dirent[];
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); }
@@ -787,7 +836,7 @@ export class ContentManager {
         });
       } catch { /* not a world save */ }
     }
-    return out.sort((a, b) => b.lastModified.localeCompare(a.lastModified));
+    return out.sort((a, b) => collator.compare(b.lastModified, a.lastModified));
   }
 
   /**
@@ -797,7 +846,7 @@ export class ContentManager {
    */
   async deleteWorld(instanceId: string, name: string): Promise<void> {
     const world = assertSafeWorldName(name);
-    await this.instances.require(instanceId);
+    await this.loadInstance(instanceId);
     await this.instances.assertIdle(instanceId);
     const dir = path.join(this.savesDir(instanceId), world);
     const resolved = resolveInside(this.savesDir(instanceId), world);
@@ -812,7 +861,7 @@ export class ContentManager {
     const oldName = assertSafeWorldName(from);
     const newName = assertSafeWorldName(to);
     if (oldName === newName) throw new ValidationError("新名称与原名称相同");
-    await this.instances.require(instanceId);
+    await this.loadInstance(instanceId);
     await this.instances.assertIdle(instanceId);
     const dir = this.savesDir(instanceId);
     const src = resolveInside(dir, oldName);
@@ -839,8 +888,8 @@ export class ContentManager {
 
   /** Screenshots saved by the game in <gameDir>/screenshots. */
   async listScreenshots(instanceId: string): Promise<ScreenshotEntry[]> {
-    await this.instances.require(instanceId);
-    const dir = path.join(this.instances.gameDirectory(instanceId), "screenshots");
+    await this.loadInstance(instanceId);
+    const dir = path.join(this.gameDir(instanceId), "screenshots");
     let entries: fs.Dirent[];
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); }
     catch { return []; }
@@ -856,7 +905,7 @@ export class ContentManager {
         });
       } catch { /* file vanished mid-listing */ }
     }
-    return out.sort((a, b) => b.lastModified.localeCompare(a.lastModified));
+    return out.sort((a, b) => collator.compare(b.lastModified, a.lastModified));
   }
 
   /** Deletes one screenshot after the same name checks used to serve it. */
@@ -875,7 +924,7 @@ export class ContentManager {
       return { name, sizeBytes: stat.size, lastModified: new Date(stat.mtimeMs).toISOString() };
     }
     assertScreenshotName(next);
-    const dir = path.join(this.instances.gameDirectory(instanceId), "screenshots");
+    const dir = path.join(this.gameDir(instanceId), "screenshots");
     const dest = resolveInside(dir, next);
     if (fs.existsSync(dest)) throw new ValidationError("已有同名截图");
     await fs.promises.rename(file, dest);
@@ -885,9 +934,9 @@ export class ContentManager {
 
   /** Absolute path of a screenshot after validating it stays inside the folder. */
   async screenshotPath(instanceId: string, name: string): Promise<string> {
-    await this.instances.require(instanceId);
+    await this.loadInstance(instanceId);
     assertScreenshotName(name);
-    const dir = path.join(this.instances.gameDirectory(instanceId), "screenshots");
+    const dir = path.join(this.gameDir(instanceId), "screenshots");
     const file = resolveInside(dir, name);
     if (!fs.existsSync(file)) throw new ValidationError("截图不存在");
     return file;
@@ -957,7 +1006,7 @@ export class ContentManager {
         });
       });
       return {
-        instanceId, projectId: project.id, projectName: project.name, type: project.type,
+        instanceId, projectId: project.id, projectName: project.name, type: "datapack",
         kind: "datapack", fileName: `${worldName}/datapacks/${fileName}`,
         versionName: version.versionName, installed: [fileName],
       };
@@ -1056,7 +1105,7 @@ export class ContentManager {
   }
 
   private savesDir(instanceId: string): string {
-    return path.join(this.instances.gameDirectory(instanceId), "saves");
+    return path.join(this.gameDir(instanceId), "saves");
   }
 
   private async downloadArchive(
@@ -1097,7 +1146,7 @@ export class ContentManager {
   }
 
   private async uninstallMarketUnlocked(instanceId: string, provider: MarketProviderId, projectId: string): Promise<string[]> {
-    await this.instances.require(instanceId);
+    await this.loadInstance(instanceId);
     const item = await this.db.client.marketItem.findUnique({
       where: { provider_externalId: { provider, externalId: projectId } },
     });
@@ -1148,7 +1197,7 @@ export class ContentManager {
 
   /** Lists marketplace-sourced content installed in an instance. */
   async listMarket(instanceId: string): Promise<MarketInstalledEntry[]> {
-    await this.instances.require(instanceId);
+    await this.loadInstance(instanceId);
     const rows = await this.db.client.installedContent.findMany({
       where: { instanceId },
       include: { marketItem: true },
@@ -1199,7 +1248,7 @@ export class ContentManager {
    * project are skipped so the rest of the list can still report updates.
    */
   async checkMarketUpdates(instanceId: string): Promise<MarketUpdateEntry[]> {
-    const instance = await this.instances.require(instanceId);
+    const instance = await this.loadInstance(instanceId);
     const rows = await this.db.client.installedContent.findMany({
       where: { instanceId },
       include: { marketItem: true },
@@ -1397,21 +1446,18 @@ export class ContentManager {
   // ------------------------------------------------------------------ helpers
 
   private listRenameBased(kind: ContentKind, dir: string): ContentEntry[] {
-    const ext = this.jarExtension(kind);
-    const byBase = new Map<string, { exists: boolean; size: number; mtimeMs: number }>();
-    let entries: fs.Dirent[];
+    const suffix = `.${this.jarExtension(kind)}`;
+    const disabledSuffix = suffix + MOD_DISABLED_SUFFIX;
+    const byBase = new Map<string, ContentEntry>();
+    let entries: string[];
     try {
-      entries = fs.readdirSync(dir, { withFileTypes: true });
+      entries = fs.readdirSync(dir);
     } catch {
       return [];
     }
-    for (const e of entries) {
-      const name = e.name;
-      const isActive = name.endsWith(`.${ext}`);
-      const isDisabled =
-        name.endsWith(MOD_DISABLED_SUFFIX) &&
-        name.slice(0, -MOD_DISABLED_SUFFIX.length).endsWith(`.${ext}`);
-      if (!isActive && !isDisabled) continue;
+    for (const name of entries) {
+      const isActive = name.endsWith(suffix);
+      if (!isActive && !name.endsWith(disabledSuffix)) continue;
       const base = isActive ? name : name.slice(0, -MOD_DISABLED_SUFFIX.length);
       if (!isActive && byBase.has(base)) continue;
       let size = 0;
@@ -1423,11 +1469,9 @@ export class ContentManager {
       } catch {
         /* ignore unreadable */
       }
-      byBase.set(base, { exists: isActive, size, mtimeMs });
+      byBase.set(base, { fileName: base, size, mtimeMs, enabled: isActive });
     }
-    return [...byBase.entries()]
-      .map(([fileName, v]) => ({ fileName, size: v.size, mtimeMs: v.mtimeMs, enabled: v.exists }))
-      .sort((a, b) => a.fileName.localeCompare(b.fileName));
+    return [...byBase.values()].sort(byFileName);
   }
 
   private async listOverrideBased(
@@ -1441,8 +1485,10 @@ export class ContentManager {
     } catch {
       return [];
     }
+    if (entries.length === 0) return [];
     const overrides: Array<{ fileName: string; enabled: boolean }> = await this.db.client.contentOverride.findMany({
       where: { instanceId, kind, worldName: "" },
+      select: { fileName: true, enabled: true },
     });
     const enabledMap = new Map<string, boolean>(overrides.map((o) => [o.fileName, o.enabled]));
 
@@ -1459,7 +1505,7 @@ export class ContentManager {
         enabled: enabledMap.get(e.name) ?? true,
       });
     }
-    return out.sort((a, b) => a.fileName.localeCompare(b.fileName));
+    return out.sort(byFileName);
   }
 
   private toggleRename(kind: ContentKind, dir: string, fileName: string, enabled: boolean): void {

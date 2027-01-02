@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createMemo, createSignal, onCleanup } from "solid-js";
 import { AppIcon } from "../design-system/AppIcon";
 import { javaApi } from "../api/systemApi";
 import type { JavaRuntime } from "../api/types";
@@ -19,6 +19,7 @@ import {
   Button,
   Confirm,
   EmptyState,
+  ErrorState,
   IconButton,
   Select,
   Skeleton,
@@ -46,8 +47,9 @@ export function JavaRuntimePanel() {
   const downloadJava = useJavaDownload();
   const settings = useSettings();
   const save = useSaveSettings();
-  const runtimes = () => java.data ?? [];
-  const preferredPath = () => settings.data?.preferredJavaPath ?? "";
+  // Reading `data` while pending would suspend the page and stall the tab switch.
+  const runtimes = () => (java.isPending ? [] : java.data ?? []);
+  const preferredPath = () => (settings.isPending ? "" : settings.data?.preferredJavaPath ?? "");
   const [manualPath, setManualPath] = createSignal("");
   const [addStatus, setAddStatus] = createSignal<"idle" | "validating" | "success" | "error">("idle");
   const [addError, setAddError] = createSignal("");
@@ -58,6 +60,8 @@ export function JavaRuntimePanel() {
     const list = runtimes();
     const total = list.length;
     const unavailable = list.filter((runtime) => runtime.available === false).length;
+    if (java.isLoading) return "正在读取 Java 运行时…";
+    if (total === 0 && java.isError) return "Java 列表读取失败";
     if (total === 0) return "还没有 Java。扫描本机，或下载 Temurin。";
     if (unavailable > 0) return `${total} 个 Java · ${unavailable} 个不可用`;
     return `${total} 个 Java 可用`;
@@ -75,7 +79,7 @@ export function JavaRuntimePanel() {
 
   const catalog = createMemo(() => {
     const installed = runtimes();
-    return (managed.data ?? []).map((item) => {
+    return (managed.isPending ? [] : managed.data ?? []).map((item) => {
       const managedRuntime = installed.find((runtime) => runtime.source === "managed" && runtime.majorVersion === item.major);
       const anyRuntime = installed.find((runtime) => runtime.majorVersion === item.major && runtime.available !== false);
       return {
@@ -87,6 +91,8 @@ export function JavaRuntimePanel() {
     });
   });
 
+  let resetTimer: ReturnType<typeof setTimeout> | undefined;
+  onCleanup(() => clearTimeout(resetTimer));
   const handleAdd = async (path = manualPath().trim()): Promise<void> => {
     if (!path) return;
     setAddStatus("validating");
@@ -96,7 +102,8 @@ export function JavaRuntimePanel() {
       setAddStatus("success");
       setManualPath("");
       toast.success("Java 路径已添加");
-      setTimeout(() => setAddStatus("idle"), 2000);
+      clearTimeout(resetTimer);
+      resetTimer = setTimeout(() => setAddStatus("idle"), 2000);
     } catch (err) {
       setAddStatus("error");
       setAddError(err instanceof Error ? err.message : "验证失败，路径无效");
@@ -209,7 +216,7 @@ export function JavaRuntimePanel() {
         </div>
       </div>
 
-      <section class="java-block" aria-label="默认 Java">
+      <section class="java-block java-block--inline" aria-label="默认 Java">
         <header class="java-block__head">
           <div>
             <h3>默认运行时</h3>
@@ -237,12 +244,25 @@ export function JavaRuntimePanel() {
         <Show when={java.isLoading}>
           <div class="java-list" aria-busy="true">
             <For each={[0, 1]}>
-              {() => <div class="java-card"><Skeleton width={72} height={20} radius={999} /><Skeleton width="48%" height={14} /></div>}
+              {() => (
+                <div class="java-card">
+                  <div class="java-card__main java-card__main--loading">
+                    <Skeleton width={120} height={14} />
+                    <Skeleton width="36%" height={10} />
+                    <Skeleton width="56%" height={10} />
+                  </div>
+                  <Skeleton width={96} height={24} radius="var(--c-r-sm)" />
+                </div>
+              )}
             </For>
           </div>
         </Show>
 
-        <Show when={!java.isLoading && runtimes().length === 0}>
+        <Show when={java.isError && runtimes().length === 0}>
+          <ErrorState title="无法读取 Java 运行时" error={java.error} onRetry={() => void java.refetch()} />
+        </Show>
+
+        <Show when={!java.isLoading && !java.isError && runtimes().length === 0}>
           <EmptyState
             compact
             icon={<AppIcon name="coffee" size={24} />}
@@ -270,9 +290,7 @@ export function JavaRuntimePanel() {
                       <p class="java-card__meta">
                         {[runtime.vendor ?? "未知发行版", runtime.architecture, runtime.versionString].filter(Boolean).join(" · ")}
                       </p>
-                      <Tip label={runtime.path}>
-                        <p class="java-card__path">{runtime.path}</p>
-                      </Tip>
+                      <p class="java-card__path" title={runtime.path}>{runtime.path}</p>
                     </div>
                     <div class="java-card__actions">
                       <Button size="sm" variant="ghost" disabled={testingPath() !== null || unavailable()} loading={testingPath() === runtime.path} onClick={() => void handleTest(runtime.path)}>
@@ -313,14 +331,20 @@ export function JavaRuntimePanel() {
             <p>从 Eclipse Adoptium 下载托管 JRE。已安装的版本可以删除后重新下载。</p>
           </div>
         </header>
-        <div class="java-catalog">
+        <Show when={managed.isError && catalog().length === 0}>
+          <ErrorState title="无法读取可下载的版本" error={managed.error} onRetry={() => void managed.refetch()} />
+        </Show>
+        <div class="java-catalog" aria-busy={managed.isLoading || undefined}>
+          <Show when={managed.isLoading}>
+            <For each={[0, 1, 2, 3, 4]}>{() => <Skeleton width="100%" height={104} radius="var(--c-r-sm)" />}</For>
+          </Show>
           <For each={catalog()}>
             {(item) => (
               <article class="java-catalog__card" data-installed={item.managedRuntime ? true : undefined}>
                 <div>
                   <strong>Java {item.major}</strong>
                   <p>{item.label}</p>
-                  <Badge size="sm" tone={item.managedRuntime ? "success" : item.anyRuntime ? "outline" : "warning"}>{item.status}</Badge>
+                  <Badge size="sm" tone={item.managedRuntime ? "success" : "outline"}>{item.status}</Badge>
                 </div>
                 <Show
                   when={!item.managedRuntime}

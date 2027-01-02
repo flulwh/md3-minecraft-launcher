@@ -1,3 +1,4 @@
+import { withThemeFade } from "./fluid/themeFade";
 import { QueryClient, QueryClientProvider } from "@tanstack/solid-query";
 import { HashRouter, Navigate, Route } from "@solidjs/router";
 import { createEffect, createMemo, createSignal, onCleanup, onMount, type JSX } from "solid-js";
@@ -48,7 +49,7 @@ export function App(): JSX.Element {
   const accent = workspaceStore((state) => state.accent);
   const contrast = workspaceStore((state) => state.contrast);
   const showHints = workspaceStore((state) => state.showHints);
-  const [systemMode, setSystemMode] = createSignal<"light" | "dark">("light");
+  const [systemMode, setSystemMode] = createSignal<"light" | "dark">("dark");
   const resolvedMode = createMemo(() => {
     const mode = uiStore((state) => state.mode)();
     if (mode !== "system") return mode;
@@ -67,7 +68,9 @@ export function App(): JSX.Element {
   createEffect(() => {
     if (typeof document === "undefined") return;
     const root = document.documentElement;
-    root.dataset.theme = resolvedMode();
+    const next = resolvedMode();
+    if (root.dataset.theme && root.dataset.theme !== next) withThemeFade(() => { root.dataset.theme = resolvedMode(); });
+    else root.dataset.theme = next;
     root.dataset.density = density();
     root.dataset.accent = accent();
     root.dataset.contrast = contrast();
@@ -93,6 +96,7 @@ export function App(): JSX.Element {
           <Route path="/settings" component={() => null} />
           <Route path="/help" component={() => null} />
           <Route path="/multiplayer" component={() => null} />
+          <Route path="/versions" component={() => null} />
           <Route path="/beta" component={() => <Navigate href="/studio" />} />
           <Route path="/tools" component={() => <Navigate href="/" />} />
           <Route path="*" component={() => <Navigate href="/" />} />

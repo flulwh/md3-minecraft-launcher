@@ -4,19 +4,6 @@
   position: relative;
 }
 
-.skia-shell {
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-}
-
-.skia-shell canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
 .fk-shell > .tb,
 .fk-shell > .fk-shell__body,
 .fk-shell > .fk-dock {
@@ -212,8 +199,8 @@
 
 .official-more[data-phase="open"] .official-chip,
 .fk-dock__fold[data-phase="open"] .fk-dock__quick-btn {
-  animation: official-cascade-in 280ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
-  animation-delay: calc(var(--stagger, 0) * 18ms);
+  animation: official-cascade-in 280ms cubic-bezier(0.32, 0.72, 0, 1) both;
+  animation-delay: min(calc(var(--stagger, 0) * 12ms), 120ms);
 }
 
 .official-more[data-phase="closing"] .official-chip,
@@ -228,14 +215,13 @@
 }
 
 @keyframes official-cascade-in {
-  from { opacity: 0; transform: translateY(8px) scale(0.92); }
-  70% { opacity: 1; transform: translateY(-2px) scale(1.03); }
+  from { opacity: 0; transform: translateY(4px) scale(0.99); }
   to { opacity: 1; transform: none; }
 }
 
 @keyframes official-cascade-out {
   from { opacity: 1; transform: none; }
-  to { opacity: 0; transform: translateY(6px) scale(0.94); }
+  to { opacity: 0; transform: translateY(3px) scale(0.99); }
 }
 
 .official-more__toggle {

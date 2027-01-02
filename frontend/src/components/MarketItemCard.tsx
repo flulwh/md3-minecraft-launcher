@@ -1,4 +1,4 @@
-import { Show, createSignal } from "solid-js";
+import { For, Show, createSignal } from "solid-js";
 import { A } from "@solidjs/router";
 import type { MarketItemSummary } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
@@ -31,8 +31,9 @@ export function typeLabel(type: string): string {
 const compact = new Intl.NumberFormat("zh-CN", { notation: "compact", maximumFractionDigits: 1 });
 
 /** A market tile that stays legible with or without a project icon. */
-export function MarketItemCard(props: { item: MarketItemSummary; compact?: boolean; context?: string }) {
+export function MarketItemCard(props: { item: MarketItemSummary; compact?: boolean; context?: string; hideType?: boolean }) {
   const [failed, setFailed] = createSignal(false);
+  const [loaded, setLoaded] = createSignal(false);
   const favorite = workspaceStore((state) => state.marketFavorites.some((item) => item.id === props.item.id && item.provider === props.item.provider));
   return (
     <A
@@ -63,13 +64,22 @@ export function MarketItemCard(props: { item: MarketItemSummary; compact?: boole
           when={props.item.iconUrl && !failed()}
           fallback={<span class="market-card__fallback">{[...props.item.name][0] ?? "M"}</span>}
         >
-          <img src={props.item.iconUrl!} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} />
+          <img
+            src={props.item.iconUrl!}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            data-loaded={loaded() || undefined}
+            ref={(img) => queueMicrotask(() => { if (img.complete && img.naturalWidth > 0) setLoaded(true); })}
+            onLoad={() => setLoaded(true)}
+            onError={() => setFailed(true)}
+          />
         </Show>
       </div>
       <div class="market-card__body">
         <div class="market-card__title">
           <h3 title={props.item.name}>{props.item.name}</h3>
-          <Badge size="sm" tone={TYPE_TONES[props.item.type] ?? "neutral"}>{typeLabel(props.item.type)}</Badge>
+          <Show when={!props.hideType}><Badge size="sm" tone={TYPE_TONES[props.item.type] ?? "neutral"}>{typeLabel(props.item.type)}</Badge></Show>
         </div>
         <p class="market-card__desc">{props.item.description || "暂无简介"}</p>
         <div class="market-card__meta">
@@ -89,10 +99,22 @@ export function MarketItemSkeleton() {
     <div class="market-card fk-card market-card--loading" aria-hidden="true">
       <span class="fk-skeleton market-card__icon" />
       <div class="market-card__body">
-        <span class="fk-skeleton" style={{ width: "46%", height: "13px" }} />
+        <span class="fk-skeleton" style={{ width: "46%", height: "12px" }} />
         <span class="fk-skeleton" style={{ width: "100%", height: "10px" }} />
+        <span class="fk-skeleton" style={{ width: "72%", height: "10px" }} />
         <span class="fk-skeleton" style={{ width: "32%", height: "9px" }} />
       </div>
+    </div>
+  );
+}
+
+const SKELETON_SLOTS = [0, 1, 2, 3, 4, 5];
+
+/** Placeholder grid confined to the results area. */
+export function MarketGridSkeleton(props: { label?: string; results?: boolean }) {
+  return (
+    <div class={props.results === false ? "market-grid" : "market-grid market-grid--results"} aria-busy="true" aria-label={props.label}>
+      <For each={SKELETON_SLOTS}>{() => <MarketItemSkeleton />}</For>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/solid-query";
-import { createSignal, mergeProps } from "solid-js";
+import { createEffect, createSignal, mergeProps, on } from "solid-js";
+import { usePageActive } from "../layout/pageActivity";
 import { accountsApi } from "../api/accountsApi";
 import { contentApi } from "../api/contentApi";
 import { instancesApi, type InstallControlResponse } from "../api/instancesApi";
@@ -14,6 +15,7 @@ import {
 } from "../api/marketApi";
 import { downloadsApi, healthApi, launchApi, playtimeApi, settingsApi } from "../api/launcherApi";
 import { newsApi } from "../api/newsApi";
+import { searchChineseContent, type ChineseSearchParams } from "../lib/chineseMarket";
 import { javaApi, loadersApi, systemApi, versionsApi, type VersionsFilter } from "../api/systemApi";
 import type {
   ContentKind,
@@ -55,13 +57,25 @@ export const qk = {
   marketVersions: (id: string) => ["market", "item", id, "versions"] as const,
 };
 
+/** Pauses polling while the owning keep-alive page is hidden and catches up on return. */
+function usePolledQuery<T extends { refetch: () => unknown }>(interval: number, create: (poll: () => number | false) => T): T {
+  const active = usePageActive();
+  const query = create(() => (active() ? interval : false));
+  let hiddenAt = 0;
+  createEffect(on(active, (visible) => {
+    if (!visible) hiddenAt = Date.now();
+    else if (hiddenAt && Date.now() - hiddenAt >= interval) void query.refetch();
+  }, { defer: true }));
+  return query;
+}
+
 export function useHealth() {
-  return useQuery(() => ({
+  return usePolledQuery(30_000, (poll) => useQuery(() => ({
     queryKey: qk.health,
     queryFn: () => healthApi.get(),
-    refetchInterval: 30_000,
+    refetchInterval: poll(),
     retry: 1,
-  }));
+  })));
 }
 
 export function useInstances() {
@@ -90,7 +104,9 @@ export function useUpdateInstance(id: MaybeAccessor<string>) {
   const instanceId = () => read(id);
   return useMutation(() => ({
     mutationFn: (patch: InstancePatchInput) => instancesApi.update(instanceId(), patch),
-    onSuccess: () => {
+    onSuccess: (data) => {
+      // Publish the saved row now so forms can resync in their own onSuccess.
+      if (data && typeof data === "object" && data.id) qc.setQueryData(qk.instance(data.id), data);
       void qc.invalidateQueries({ queryKey: qk.instances });
       void qc.invalidateQueries({ queryKey: qk.instance(instanceId()) });
     },
@@ -115,7 +131,7 @@ export function useRepairInstance(id: MaybeAccessor<string>) {
     mutationFn: () => instancesApi.repair(instanceId()),
     // Drop the previous run's last frame so a new repair starts from zero.
     onMutate: () => repairStore.getState().finish(instanceId()),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.instance(instanceId()) }),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.instances }),
   }));
 }
 
@@ -432,7 +448,7 @@ export function useHistorySessions(limit = 50) {
 }
 
 export function usePlaytime() {
-  return useQuery(() => ({ queryKey: qk.playtime, queryFn: () => playtimeApi.get(), refetchInterval: 60_000 }));
+  return usePolledQuery(60_000, (poll) => useQuery(() => ({ queryKey: qk.playtime, queryFn: () => playtimeApi.get(), refetchInterval: poll() })));
 }
 
 export function useMemoryRecommendation(instanceId: MaybeAccessor<string | undefined>) {
@@ -450,12 +466,12 @@ export function useSettings() {
 }
 
 export function useSystemMemory() {
-  return useQuery(() => ({
+  return usePolledQuery(30_000, (poll) => useQuery(() => ({
     queryKey: qk.systemMemory,
     queryFn: () => systemApi.memory(),
     staleTime: 15_000,
-    refetchInterval: 30_000,
-  }));
+    refetchInterval: poll(),
+  })));
 }
 
 export function useSaveSettings() {
@@ -561,6 +577,15 @@ export function useMarketSearch(
     // that actually carries that type is queried (worlds = CurseForge).
     enabled: read(enabled) && (p().q.trim().length > 0 || Boolean(p().type)),
     staleTime: 60_000,
+  }));
+}
+
+export function useChineseMarket(params: () => ChineseSearchParams, enabled: () => boolean) {
+  return useQuery(() => ({
+    queryKey: ["market", "chinese", params()],
+    queryFn: () => searchChineseContent(params(), (query) => marketApi.search(query)),
+    enabled: enabled(),
+    staleTime: 5 * 60_000,
   }));
 }
 

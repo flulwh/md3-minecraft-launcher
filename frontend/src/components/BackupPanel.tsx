@@ -23,6 +23,7 @@ export function BackupPanel(props: { instanceId: string; scrollKey: string }) {
       <header class="detail-card-head">
         <span class="detail-card-head__icon"><AppIcon name="backup" size={16} /></span>
         <h2>备份与还原</h2>
+        <span class="detail-card-head__spacer" />
         <Button
           size="sm"
           variant="soft"
@@ -62,7 +63,7 @@ function BackupRows(props: {
       fallback={
         <div class="backup-list" aria-busy="true">
           <For each={[0, 1]}>
-            {() => <div class="backup-row"><Skeleton width={30} height={30} radius={9} /><div class="backup-row__lines"><Skeleton width="30%" height={11} /><Skeleton width="62%" height={9} /></div></div>}
+            {() => <div class="backup-row"><Skeleton width={26} height={26} radius={6} /><div class="backup-row__lines"><Skeleton width="30%" height={11} /><Skeleton width="62%" height={9} /></div></div>}
           </For>
         </div>
       }

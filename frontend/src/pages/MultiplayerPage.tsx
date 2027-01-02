@@ -1,19 +1,23 @@
+import { NAV_NAMES } from "../lib/navNames";
 import type { JSX } from "solid-js";
+import { usePageSearchParams } from "../layout/KeepAlivePages";
 import { PageHeader } from "../fabrickit";
+import { LanRoomPanel } from "../components/LanRoomPanel";
 import { ServerStatusCard } from "../components/ServerStatusCard";
 import { uiStore } from "../stores/uiStore";
 import { OfficialMore } from "../features/OfficialGroup";
 
 export function MultiplayerPage(): JSX.Element {
   const instanceId = uiStore((state) => state.currentInstanceId);
+  const [search] = usePageSearchParams<{ server?: string }>();
   return (
     <div class="fabric-page page page--multiplayer">
       <PageHeader
-        eyebrow="联机"
-        title="服务器"
-        description="保存常用服务器，查看在线人数和延迟。选好底部实例后，可以直接带着这个实例进入。"
+        title={NAV_NAMES.multiplayer}
+        description="用房间码和朋友一起玩，或管理常用服务器。"
       />
-      <ServerStatusCard instanceId={instanceId() ?? undefined} />
+      <LanRoomPanel instanceId={instanceId() ?? undefined} />
+      <ServerStatusCard focus={typeof search.server === "string" ? search.server : undefined} instanceId={instanceId() ?? undefined} />
       <OfficialMore page="multiplayer" label="联机工具" />
     </div>
   );

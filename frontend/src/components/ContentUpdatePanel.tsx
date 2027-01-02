@@ -5,7 +5,7 @@ import { AppIcon } from "../design-system/AppIcon";
 import { useMarketApplyUpdates, useMarketUpdates } from "../hooks/queries";
 import { updateKindLabel, updatesForKind } from "../lib/contentUpdates";
 import { toast } from "../stores/toastStore";
-import { Button } from "../fabrickit";
+import { Button, Spinner } from "../fabrickit";
 
 export function ContentUpdatePanel(props: {
   instanceId: string;
@@ -14,7 +14,7 @@ export function ContentUpdatePanel(props: {
 }) {
   const updates = useMarketUpdates(() => props.instanceId);
   const apply = useMarketApplyUpdates();
-  const pending = createMemo(() => updatesForKind(updates.data ?? [], props.kind));
+  const pending = createMemo(() => updatesForKind(updates.isPending ? [] : updates.data ?? [], props.kind));
 
   const run = (projectIds?: string[]): void => {
     apply.mutate(
@@ -51,7 +51,7 @@ export function ContentUpdatePanel(props: {
         </Show>
       </header>
       <Show when={updates.isPending}>
-        <p class="content-updates__hint">正在对照市场版本…</p>
+        <p class="content-updates__hint instance-inline-busy" role="status"><Spinner size={12} />正在对照市场版本…</p>
       </Show>
       <Show when={updates.error}>
         <p class="content-updates__hint">这次没能检查更新。可以稍后重试，已安装的文件不会被改动。</p>

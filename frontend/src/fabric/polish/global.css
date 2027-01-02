@@ -1,0 +1,361 @@
+/* global polish — palette, chrome, overlays, shared controls, scrollbars and focus. */
+
+/* ---------- Palette ------------------------------------------------------- */
+html:root {
+  --g-field: rgb(255 255 255 / 0.07);
+  --g-field-hover: rgb(255 255 255 / 0.1);
+  --g-field-focus: rgb(0 0 0 / 0.22);
+  --g-edge: rgb(255 255 255 / 0.16);
+  --g-edge-hover: rgb(255 255 255 / 0.28);
+  --g-track: rgb(255 255 255 / 0.14);
+  --g-seg: rgb(0 0 0 / 0.24);
+  --g-seg-on: rgb(255 255 255 / 0.16);
+  --g-seg-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.08), 0 1px 2px rgb(0 0 0 / 0.3);
+  --g-ring: color-mix(in srgb, var(--dusk-accent) 28%, transparent);
+  --g-thumb: rgb(255 255 255 / 0.24);
+  --g-thumb-hover: rgb(255 255 255 / 0.42);
+}
+html:root[data-theme="light"] {
+  --g-field: rgb(255 255 255 / 0.78);
+  --g-field-hover: #fff;
+  --g-field-focus: #fff;
+  --g-edge: rgb(0 0 0 / 0.16);
+  --g-edge-hover: rgb(0 0 0 / 0.28);
+  --g-track: rgb(0 0 0 / 0.1);
+  --g-seg: rgb(0 0 0 / 0.06);
+  --g-seg-on: #fff;
+  --g-seg-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.1), 0 1px 2px rgb(0 0 0 / 0.12);
+  --g-ring: color-mix(in srgb, var(--dusk-accent) 22%, transparent);
+  --g-thumb: rgb(0 0 0 / 0.24);
+  --g-thumb-hover: rgb(0 0 0 / 0.4);
+}
+
+/* Dark ink follows the neutral graphite glass. */
+html:root:not([data-theme="light"], [data-contrast="high"]) {
+  --dusk-on-accent-default: #1c1c1e;
+  --dusk-well: rgb(0 0 0 / 0.22);
+  --fl-ink: #f5f5f7;
+  --fl-ink-2: #dcdce0;
+  --fl-ink-3: #bcbcc2;
+  --fl-line: rgb(255 255 255 / 0.11);
+  --fl-line-strong: rgb(255 255 255 / 0.2);
+  --fl-hover: rgb(255 255 255 / 0.08);
+  --fl-press: rgb(255 255 255 / 0.14);
+  --fl-inverse: #e5e5ea;
+  --fl-on-inverse: #1c1c1e;
+  --fl-scrim: rgb(0 0 0 / 0.5);
+  --md-outline: #8e8e93;
+  --md-success: #6fd49a;
+  --md-warning: #f2c46d;
+  --md-error: #ff8f88;
+  --fabric-text-rgb: 245 245 247;
+  --fabric-accent-rgb: 106 174 255;
+}
+html:root:not([data-theme="light"]) {
+  --md-on-error: #3a0a08;
+  --fabric-success-rgb: 111 212 154;
+  --fabric-warning-rgb: 242 196 109;
+  --fabric-danger-rgb: 255 143 136;
+  --fabric-info: #8ab8f0;
+}
+html:root[data-theme="light"] {
+  --fabric-success-rgb: 31 122 72;
+  --fabric-warning-rgb: 143 90 0;
+  --fabric-danger-rgb: 196 40 28;
+  --fabric-info: #2f5f9e;
+}
+html:root:root:root {
+  --md-error-container: color-mix(in srgb, var(--md-error) 18%, var(--dusk-solid));
+  --md-inverse-surface: var(--fl-inverse);
+  --md-inverse-on-surface: var(--fl-on-inverse);
+  --md-scrim: var(--fl-scrim);
+  --md-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 6px 18px rgb(0 0 0 / 0.08);
+  --md-shadow-dialog: 0 8px 28px rgb(0 0 0 / 0.18), 0 2px 8px rgb(0 0 0 / 0.08);
+  --fabric-primary-hover: color-mix(in srgb, var(--fl-ink) 86%, var(--dusk-solid));
+  --fabric-check-edge: inset 0 0 0 1px var(--g-edge-hover);
+  --fabric-check-round: var(--g-field);
+  --fabric-check-round-edge: inset 0 0 0 1px var(--g-edge-hover);
+  --fabric-check-hover: inset 0 0 0 1px var(--fl-ink-3);
+  --fabric-check-round-hover: inset 0 0 0 1px var(--fl-ink-3);
+  --fk-hairline: var(--fl-line);
+  --fk-code-bg: var(--dusk-well);
+}
+html:root[data-contrast="high"] { --g-edge: var(--fl-line-strong); --g-edge-hover: var(--fl-ink); --g-thumb: var(--fl-ink-3); --g-ring: var(--dusk-accent); }
+
+/* Floating layers stay legible over busy artwork. */
+html:root:root:not([data-pz-glass="off"], [data-pz-perf="lite"], [data-contrast="high"]) { --glass-float: color-mix(in srgb, var(--glass-fill) 32%, var(--dusk-solid)); }
+html:root:root[data-theme="light"]:not([data-pz-glass="off"], [data-pz-perf="lite"], [data-contrast="high"]) { --glass-float: color-mix(in srgb, var(--glass-fill) 38%, #fff); }
+html:root[data-lq-low] { --glass-float: var(--dusk-solid); }
+html:root[data-lq-low] :is(.fk-dialog, .fk-command, .fk-menu, .fk-select__panel, .account-profile-panel, .fk-toast, .update-banner) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+html:root[data-lq-low] .lq-launch { --lq-fill: color-mix(in srgb, var(--lq-bg) 30%, var(--lq-solid)); }
+
+::selection { background: color-mix(in srgb, var(--dusk-accent) 30%, transparent); color: var(--fl-ink); }
+
+/* ---------- Scrollbars ---------------------------------------------------- */
+html:root *::-webkit-scrollbar { width: 8px; height: 8px; }
+html:root *::-webkit-scrollbar-track,
+html:root *::-webkit-scrollbar-corner { background: transparent; }
+html:root *::-webkit-scrollbar-button { display: none; }
+html:root *::-webkit-scrollbar-thumb { min-height: 28px; min-width: 28px; border: 2px solid transparent; border-radius: 8px; background: var(--g-thumb); background-clip: padding-box; }
+html:root *::-webkit-scrollbar-thumb:hover { border: 2px solid transparent; background: var(--g-thumb-hover); background-clip: padding-box; }
+html:root .fk-main::-webkit-scrollbar { width: 10px; }
+html:root .fk-main::-webkit-scrollbar-track { margin-top: 44px; margin-bottom: 4px; }
+html:root .fk-main::-webkit-scrollbar-thumb { border-width: 2px 3px 2px 2px; }
+html:root :is(.create-picker__list, .dl-list__scroll) { scrollbar-width: auto; scrollbar-color: auto; }
+
+/* ---------- Focus --------------------------------------------------------- */
+html:root :is(.fk-btn, .fui-btn, .fk-icon-btn, .fk-chip, .fk-drop, .switch, .fk-search__clear, .fk-toast__close, summary):focus-visible {
+  outline: 2px solid var(--dusk-accent);
+  outline-offset: 2px;
+}
+html:root :is(.dusk-nav__item, .dusk-tools__icon, .dusk-window button, .fk-tabs__tab, .fk-segmented__option, .fk-search__clear, .fk-toast__close):focus-visible {
+  outline: 2px solid var(--dusk-accent);
+  outline-offset: -2px;
+}
+html:root .dusk-account:focus-visible { outline: 2px solid var(--dusk-accent); outline-offset: 1px; }
+html:root .switch:focus-visible { box-shadow: none; }
+/* Fields draw their own ring; a second outline doubles it. */
+html:root :is(.fk-input, .fk-select__trigger, .fk-search__input, .fk-input-wrap .input__el, .fk-command__input, .dusk-search__field input):focus-visible { outline: none; }
+html:root :is(.fk-search__input, .fk-input-wrap .input__el, .fk-command__input):focus { box-shadow: none; background: transparent; }
+
+/* ---------- Sidebar ------------------------------------------------------- */
+html:root .dusk-side:has(> .dusk-side__glass)::before { content: none; }
+html:root .dusk-side { user-select: none; }
+html:root .dusk-side :is(input, .dusk-launch-status) { user-select: text; }
+html:root .dusk-side__scene::after { background: linear-gradient(transparent 30%, rgb(20 20 24 / 0.7) 68%, rgb(20 20 24 / 0.88)); }
+html[data-theme="light"]:root .dusk-side__scene::after { background: linear-gradient(transparent 25%, rgb(255 255 255 / 0.6) 65%, rgb(255 255 255 / 0.86)); }
+
+html:root .dusk-side__brand { gap: 6px; margin: calc(var(--k) * 20) 8px 0; padding: 6px 8px; border-radius: var(--c-r-sm); }
+html:root .dusk-side__logo { gap: 8px; }
+html:root .dusk-side__brand small { font-size: calc(var(--k) * 11); line-height: 1.2; letter-spacing: 0; }
+
+html:root .dusk-nav { margin-top: calc(var(--k) * 14); padding-inline: 8px; }
+html:root .dusk-nav__item { gap: 10px; padding-inline: 8px; font-weight: 450; line-height: 1; white-space: nowrap; }
+html:root .dusk-nav__item > span { overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
+html:root .dusk-nav__item:hover .dusk-glyph { opacity: 1; }
+html:root .dusk-nav__item[data-active] { font-weight: 600; }
+
+/* The arc sits in the flow so it always clears the tools. */
+html:root .dusk-side__arc { position: relative; inset: auto; flex: 0 1 calc(var(--k) * 28); width: calc(100% - 1px); height: calc(var(--k) * 28); min-height: 0; margin: auto 0 10px; opacity: 0.45; stroke-width: 1px; }
+html:root .dusk-side__arc + .dusk-tools { margin-top: 0; }
+
+html:root .dusk-tools { gap: 6px; grid-template-columns: minmax(0, 1fr); }
+html:root .dusk-tools__row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 0; }
+html:root .dusk-tools__icon { width: 100%; height: calc(var(--k) * 28); }
+html:root .dusk-tools__dot { top: 1px; left: calc(50% + 2px); right: auto; width: max-content; min-width: 14px; height: 14px; padding: 0 3px; box-sizing: border-box; background: #d9363e; font-size: 10px; font-weight: 600; line-height: 14px; font-variant-numeric: tabular-nums; }
+html:root .dusk-account { gap: 7px; min-height: calc(var(--k) * 40); padding: 5px 6px 5px 7px; border-color: var(--g-edge); background: var(--g-field); }
+html:root .dusk-account:is(:hover, [aria-expanded="true"]) { border-color: var(--g-edge-hover); background: var(--g-field-hover); }
+html:root .dusk-account__name strong { font-size: calc(var(--k) * 12 * var(--dusk-font)); }
+html:root .dusk-account__name small { line-height: 1.3; }
+html:root .dusk-account > svg { width: 12px; height: 12px; margin-left: -2px; }
+
+html:root .dusk-side__foot { gap: 3px; padding: calc(var(--k) * 12) 8px calc(var(--k) * 16) 16px; }
+html:root .dusk-side__foot strong { line-height: 1.35; white-space: nowrap; }
+html:root .dusk-side__foot small { display: grid; color: var(--fl-ink-3); font-size: calc(var(--k) * 10.5); line-height: 1.35; white-space: nowrap; }
+@media (max-height: 680px) {
+  html:root .dusk-side__brand { margin-top: 14px; }
+  html:root .dusk-nav { margin-top: 8px; }
+  html:root .dusk-nav__item { height: 30px; }
+  html:root .dusk-side__foot { padding-block: 10px 12px; }
+}
+@media (max-height: 540px) { html:root .dusk-side__foot { display: none; } html:root .dusk-tools { margin-bottom: 8px; } }
+
+/* ---------- Window controls ----------------------------------------------- */
+html:root .dusk-window { padding: 2px; gap: 2px; border-radius: var(--c-r); color: var(--fl-ink-2); box-shadow: 0 0 0 0.5px var(--lq-outline), 0 2px 8px rgb(0 0 0 / 0.12); }
+html:root .dusk-window button { width: 28px; height: 22px; border-radius: var(--c-r-sm); }
+html:root .dusk-window button svg { width: 13px; height: 13px; }
+html:root .dusk-window button:active { background: color-mix(in srgb, var(--fl-ink) 18%, transparent); }
+html:root .dusk-window button[data-danger]:hover { background: #d9363e; color: #fff; }
+html:root .dusk-window button[data-danger]:active { background: #b92a31; }
+
+/* ---------- Menus and popovers -------------------------------------------- */
+html:root .dusk-tools .dusk-pop { left: var(--dusk-side-w); max-height: calc(100dvh - 120px); overflow-y: auto; overscroll-behavior: contain; }
+html:root .dusk-tools .dusk-pop::before { display: none; }
+html:root .fk-menu { max-height: calc(100dvh - 16px); overflow-y: auto; overscroll-behavior: contain; }
+html:root .fk-menu:has(.dusk-launch-status) { grid-template-columns: repeat(2, minmax(176px, 1fr)); }
+html:root .fk-select__panel { overscroll-behavior: contain; }
+
+html:root :is(.fk-menu__item, .fk-select__option, .fk-command__item, .dusk-pop__row) { color: var(--fl-ink); }
+html:root :is(.fk-menu__icon, .fk-select__option-icon, .dusk-pop__row svg) { color: var(--fl-ink-2); }
+html:root :is(.fk-menu__item:hover:not(:disabled), .fk-menu__item:focus-visible, .fk-select__option.is-active, .dusk-pop__row:hover, .dusk-pop__row:focus-visible, .dusk-more__item:hover, .dusk-more__item:focus-visible, .dusk-more__foot button:focus-visible) { background: var(--fl-hover); color: var(--fl-ink); }
+html:root :is(.fk-menu__item:active:not(:disabled), .dusk-pop__row:active, .dusk-more__item:active) { background: var(--fl-press); }
+html:root :is(.fk-menu__item.is-active, .dusk-pop__row[aria-selected="true"], .fk-command__item.is-active) { background: var(--dusk-accent-soft); color: var(--fl-ink); box-shadow: none; }
+html:root :is(.fk-menu__item, .fk-select__option, .fk-command__item, .dusk-pop__row, .dusk-more__item, .dusk-more__foot button, .dusk-more__chips a):focus-visible { outline: 1.5px solid var(--dusk-accent); outline-offset: -1.5px; }
+html:root .fk-menu__item.is-danger, html:root .fk-menu__item.is-danger .fk-menu__icon { color: var(--md-error); }
+html:root .fk-menu__item.is-danger:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--md-error) 12%, transparent); color: var(--md-error); }
+html:root :is(.fk-menu__item:disabled, .fk-select__option.is-disabled) { opacity: 0.4; }
+html:root .fk-menu__hint { margin-left: 8px; color: var(--fl-ink-3); }
+html:root :is(.fk-menu__separator, .dusk-pop__sep, .fk-divider) { flex: none; background: var(--fl-line); }
+html:root .fk-select__option.is-selected { font-weight: 600; }
+html:root .fk-select__option-text small { font-size: var(--c-fs-xs); font-weight: 400; line-height: 1.4; }
+html:root :is(.fk-select__check, .fk-select__chevron, .fk-select__icon svg, .fk-select__option-icon svg) { width: 14px; height: 14px; }
+
+html:root .dusk-pop__label { font-weight: 600; line-height: 16px; }
+html:root .dusk-pop__row small { margin-left: 8px; }
+
+html:root .dusk-search-pop { padding: 6px !important; }
+html:root .dusk-search-pop .dusk-search__field { height: var(--c-h-lg); padding: 0 9px; gap: 7px; border-color: var(--g-edge); background: var(--g-field-focus); color: var(--fl-ink-3); }
+html:root .dusk-search-pop .dusk-search__field::before { display: none; }
+html:root .dusk-search-pop .dusk-search__field:focus-within { border-color: var(--dusk-accent); box-shadow: 0 0 0 2px var(--g-ring); }
+html:root .dusk-search__field > svg { flex: none; width: 15px; height: 15px; }
+html:root .dusk-search__field input::-webkit-search-cancel-button { display: none; }
+html:root .dusk-search__results { display: grid; gap: 1px; margin-top: 6px; }
+html:root .dusk-search__hint { margin: 2px 4px 0; line-height: 1.5; }
+
+html:root .dusk-more { width: 376px; }
+html:root .dusk-more__launch { border-radius: var(--c-r-xs); background: var(--fl-hover); }
+html:root .dusk-more__launch > :last-child { flex: none; }
+html:root .dusk-more__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html:root :is(.dusk-more__item, .dusk-more__foot button) { border-radius: var(--c-r-xs); }
+html:root .dusk-more strong { line-height: 18px; font-weight: 550; }
+html:root .dusk-more small { overflow: hidden; line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
+html:root .dusk-more__item > svg { color: var(--fl-ink-2); }
+html:root .dusk-more__item:is(:hover, :focus-visible) > svg { color: var(--dusk-accent); }
+html:root .dusk-more__chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 2px 4px 8px; }
+html:root .dusk-more__chips a { display: grid; place-items: center; height: var(--c-h-sm); padding: 0 4px; border: 0; background: var(--fl-hover); color: var(--fl-ink-2); white-space: nowrap; }
+html:root .dusk-more__chips a:hover { background: var(--dusk-accent-soft); color: var(--fl-ink); }
+html:root .dusk-more__foot { display: flex; flex-wrap: wrap; margin-inline: 0; }
+html:root .dusk-more__foot button { flex: 1 0 30%; height: var(--c-h); padding: 0 4px; }
+html:root .dusk-more__foot button svg { flex: none; width: 14px; height: 14px; }
+html:root .dusk-launch-status { line-height: 1.4; }
+html:root .dusk-launch-status strong { font-size: var(--c-fs); font-weight: 600; }
+html:root .dusk-launch-status svg { flex: none; width: 15px; height: 15px; }
+
+/* ---------- Command palette ----------------------------------------------- */
+html:root .fk-command { width: min(540px, 100%); max-height: min(72dvh, 480px); border-radius: var(--c-r-lg) !important; }
+html:root .fk-command__head { flex: none; gap: 8px; border-bottom: 1px solid var(--fl-line); background: transparent; color: var(--fl-ink-3); }
+html:root .fk-command__head > svg { flex: none; width: 16px; height: 16px; }
+html:root .fk-command__input::placeholder { color: var(--fl-ink-3); }
+html:root .fk-command__meta { flex: none; padding: 8px 12px 2px !important; font-weight: 500; line-height: 16px; }
+html:root .fk-command__list { min-height: 0; overscroll-behavior: contain; scroll-padding-block: 4px; }
+html:root .fk-command__item { flex: none; min-height: 30px !important; padding-block: 3px !important; }
+html:root .fk-command__icon { width: 20px !important; height: 20px !important; background: transparent; color: var(--fl-ink-2); }
+html:root .fk-command__item.is-active .fk-command__icon { background: transparent; color: var(--dusk-accent); }
+html:root .fk-command__icon svg { width: 15px; height: 15px; }
+html:root .fk-command__hint { min-width: 0; max-width: 45%; overflow: hidden; font-size: var(--c-fs-xs); text-overflow: ellipsis; }
+html:root .fk-command__group { min-width: 2.5em; padding-left: 4px; font-size: var(--c-fs-xs) !important; font-weight: 500; text-align: right; }
+html:root .fk-command__empty { padding: 28px 16px; font-size: var(--c-fs-sm); }
+html:root .fk-command__foot { flex: none; gap: 12px; border-top: 1px solid var(--fl-line); background: transparent; }
+html:root .fk-kbd { min-width: 18px; height: 18px; box-sizing: border-box; background: var(--fl-hover); box-shadow: inset 0 0 0 1px var(--fl-line); color: var(--fl-ink-2); font-weight: 500; letter-spacing: 0; }
+
+/* ---------- Dialogs ------------------------------------------------------- */
+html:root :is(.fk-modal-layer__scrim, .fk-command-layer) { background: var(--fl-scrim); }
+html:root .fk-dialog { max-height: min(88dvh, 720px); font-family: var(--dusk-body); }
+html:root .fk-modal-layer[data-size="sm"] .fk-dialog { width: min(380px, 100%); }
+html:root .fk-dialog__head { flex: none; padding: var(--c-6) var(--c-7) var(--c-4) !important; gap: var(--c-5) !important; }
+html:root .fk-dialog__icon { background: var(--dusk-accent-soft); color: var(--dusk-accent); }
+html:root .fk-dialog__heading { align-self: center; padding-top: 0; }
+html:root .fk-dialog__heading :is(h2, h3) { font-weight: 600; letter-spacing: 0; overflow-wrap: anywhere; }
+html:root .fk-dialog__close { flex: none; margin: 0 -4px 0 0; }
+html:root .fk-dialog__body { min-height: 0; padding: var(--c-2) var(--c-7) var(--c-6) !important; line-height: 1.5; overscroll-behavior: contain; }
+html:root .fk-dialog__body:last-child { padding-bottom: var(--c-7) !important; }
+html:root .fk-dialog__actions { flex: none; flex-wrap: wrap; align-items: center; padding: var(--c-2) var(--c-7) var(--c-6) !important; gap: var(--c-4) !important; }
+html:root .fk-dialog__body:has(> .create-form) + .fk-dialog__actions { padding-top: var(--c-5) !important; border-top: 1px solid var(--fl-line); }
+html:root .fk-dialog__actions > .fk-btn { min-width: 64px; justify-content: center; padding-inline: 12px !important; }
+
+html:root .fk-dialog .tb-notify-empty { padding: 16px 8px; color: var(--fl-ink-3); font-size: var(--c-fs-sm); line-height: 1.5; }
+html:root .fk-dialog .tb-notify-group { margin: 10px 0 2px; color: var(--fl-ink-3); font-size: var(--c-fs-xs); font-weight: 600; }
+html:root .fk-dialog .tb-notify-group:first-child { margin-top: 0; }
+html:root .fk-dialog .tb-notify-list { max-height: none; overflow: visible; }
+html:root .fk-dialog .tb-notify-list li { gap: 8px; padding: 7px 0; border-bottom-color: var(--fl-line); }
+html:root .fk-dialog .tb-notify-list li:last-child { border-bottom: 0; }
+html:root .fk-dialog .tb-notify-list li > div { min-width: 0; }
+html:root .fk-dialog .tb-notify-list__icon { width: 22px; height: 22px; border-radius: var(--c-r-xs); background: var(--fl-hover); }
+html:root .fk-dialog .tb-notify-list__icon svg { width: 14px; height: 14px; }
+html:root .fk-dialog .tb-notify-list p { font-size: var(--c-fs-sm); line-height: 18px; overflow-wrap: anywhere; }
+html:root .fk-dialog .tb-notify-list div > span { font-size: var(--c-fs-xs); }
+
+/* ---------- Toasts, tooltips, banners ------------------------------------- */
+html:root .fk-toaster { top: 44px; left: calc(50% + var(--dusk-side-w) / 2); gap: 6px; }
+html:root .fk-toast { padding: 6px 6px 6px 10px !important; }
+html:root .fk-toast__icon { display: grid; place-items: center; margin: 0; }
+html:root .fk-toast__icon svg { width: 16px; height: 16px; }
+html:root .fk-toast__text { font-size: var(--c-fs-sm); line-height: 18px; }
+html:root .fk-toast__close { width: 20px; height: 20px; margin: 0; border-radius: var(--c-r-xs); color: var(--fl-ink-3) !important; }
+html:root .fk-toast__close:hover { background: var(--fl-press); color: var(--fl-ink) !important; }
+html:root .fk-tip__bubble { background: var(--fl-inverse); color: var(--fl-on-inverse); line-height: 16px; box-shadow: 0 2px 8px rgb(0 0 0 / 0.18); }
+html:root .memory-banner__body { gap: 2px; }
+html:root .memory-banner__body strong { font-weight: 600; }
+html:root .update-banner__copy strong { font-size: var(--c-fs); }
+
+/* ---------- Buttons ------------------------------------------------------- */
+html:root :is(.fk-btn, .fui-btn):not(.fui-btn--link, .dusk-hero__actions *) { white-space: nowrap; font-weight: 500; }
+html:root .fui-btn--primary:active:not(:disabled) { background: color-mix(in srgb, var(--dusk-accent) 84%, var(--dusk-lift)) !important; }
+html:root .fui-btn--soft:not(.dusk-hero__actions *) { background: var(--g-field) !important; box-shadow: inset 0 0 0 1px var(--g-edge), 0 1px 1px rgb(0 0 0 / 0.04) !important; }
+html:root .fui-btn--soft:not(.dusk-hero__actions *):hover:not(:disabled) { background: var(--g-field-hover) !important; box-shadow: inset 0 0 0 1px var(--g-edge-hover), 0 1px 2px rgb(0 0 0 / 0.06) !important; }
+html:root :is(.fui-btn--soft, .fui-btn--ghost):not(.dusk-hero__actions *):active:not(:disabled) { background: var(--fl-press) !important; }
+html:root .fui-btn--ghost:not(.dusk-hero__actions *):hover:disabled { background: transparent !important; color: var(--fl-ink-2) !important; }
+html:root .fui-btn--danger:not(.dusk-hero__actions *) { background: color-mix(in srgb, var(--md-error) 12%, transparent) !important; color: var(--md-error) !important; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--md-error) 28%, transparent) !important; }
+html:root .fui-btn--danger:not(.dusk-hero__actions *):hover:not(:disabled) { background: color-mix(in srgb, var(--md-error) 20%, transparent) !important; }
+html:root :is(.fk-btn, .fui-btn):disabled:not(.fk-btn--loading, .dusk-hero__actions *) { opacity: 0.45; cursor: default; }
+html:root .fk-icon-btn:not(.fk-icon-btn--solid, .dusk-hero__actions *):active:not(:disabled) { background: var(--fl-press); }
+html:root .fk-icon-btn--danger:hover:not(:disabled) { background: color-mix(in srgb, var(--md-error) 12%, transparent); color: var(--md-error); }
+html:root .fk-icon-btn--sm svg { width: 14px; height: 14px; }
+
+/* ---------- Fields -------------------------------------------------------- */
+html:root :is(.fk-input, .fk-select__trigger, .fk-search) { border: 0; background: var(--g-field); box-shadow: inset 0 0 0 1px var(--g-edge); }
+html:root .fk-search { color: var(--fl-ink-3); }
+html:root :is(.fk-input, .fk-select__trigger, .fk-search):hover:not(:disabled, :focus, :focus-within, .is-open) { background: var(--g-field-hover); box-shadow: inset 0 0 0 1px var(--g-edge-hover); }
+html:root :is(.fk-input:focus, .fk-input:focus-within, .fk-select__trigger:focus-visible, .fk-select__trigger.is-open, .fk-search:focus-within) { background: var(--g-field-focus); box-shadow: inset 0 0 0 1px var(--dusk-accent), 0 0 0 3px var(--g-ring); }
+html:root .fk-input.fk-input--invalid { box-shadow: inset 0 0 0 1px var(--md-error); }
+html:root .fk-input.fk-input--invalid:is(:focus, :focus-within) { box-shadow: inset 0 0 0 1px var(--md-error), 0 0 0 3px color-mix(in srgb, var(--md-error) 22%, transparent); }
+html:root :is(.fk-input, .fk-select__trigger):disabled { opacity: 0.5; cursor: default; }
+html:root :is(.fk-input, .fk-input-wrap .input__el, .fk-search__input)::placeholder { color: var(--fl-ink-3); opacity: 0.8; }
+html:root :is(.fk-input, .input__el, .fk-search__input, .fk-command__input, .dusk-search__field input) { caret-color: var(--dusk-accent); }
+html:root :is(.fk-input, .fk-select__value, .fk-search__input) { line-height: 1.4; }
+html:root .fk-select__value { display: block; align-content: center; }
+html:root .fk-textarea { line-height: 1.5; resize: vertical; }
+html:root .fk-input__icon svg { width: 14px; height: 14px; }
+html:root .fk-search > svg { flex: none; }
+html:root .fk-search__clear { flex: none; width: 18px; height: 18px; border-radius: var(--c-r-xs); background: var(--fl-hover); }
+html:root .fk-search__clear:hover { background: var(--fl-press); }
+html:root .fk-search__kbd { height: 16px; border-radius: var(--c-r-xs); background: var(--fl-hover); font-weight: 500; }
+html:root .field__label { line-height: 1.4; font-weight: 550; }
+html:root .field__error { color: var(--md-error); }
+html:root .fk-required { margin-left: 2px; }
+html:root :is(input[type="checkbox"], input[type="radio"], input[type="range"]) { accent-color: var(--dusk-accent); }
+
+/* ---------- Switch, checkbox, slider -------------------------------------- */
+html:root .switch { box-shadow: none; }
+html:root .switch:not([aria-checked="true"]) { background: color-mix(in srgb, var(--fl-ink) 22%, transparent) !important; }
+html:root .switch__knob { box-shadow: 0 1px 2px rgb(0 0 0 / 0.25), 0 0 0 0.5px rgb(0 0 0 / 0.08); }
+/* A white knob disappears on the pale dark-theme accent. */
+html:root:not([data-theme="light"]) .switch[aria-checked="true"] .switch__knob { background: var(--dusk-on-accent) !important; box-shadow: none; }
+
+html:root .fk-check-row { gap: 8px; }
+html:root .fk-check-row__text { font-size: var(--c-fs); line-height: 18px; }
+html:root .fk-check-row__text small { font-size: var(--c-fs-xs); line-height: 1.4; }
+html:root .fk-check-row .gc { width: 16px; height: 16px; margin-top: 1px; }
+html:root .fk-check-row .gc__box { border-radius: var(--c-r-xs); background: var(--g-field); box-shadow: inset 0 0 0 1px var(--md-outline); }
+html:root .fk-check-row .gc__input:is(:checked, :indeterminate) ~ .gc__box { box-shadow: none; }
+html:root .fk-check-row .gc__input:focus-visible ~ .gc__box { box-shadow: inset 0 0 0 1px var(--md-outline), 0 0 0 2px var(--dusk-solid), 0 0 0 4px var(--dusk-accent); }
+html:root .fk-check-row .gc__ink { inset: 0; width: auto; height: auto; margin: 0; border-radius: 0; background: var(--dusk-accent); }
+html:root .fk-check-row .gc__tick { inset: 2px; width: 12px; height: 12px; stroke: var(--dusk-on-accent); stroke-width: 3; }
+html:root .fk-check-row .gc__dash { width: 8px; margin-left: -4px; background: var(--dusk-on-accent); }
+
+html:root .fk-slider__label { margin: 0; }
+html:root .fk-slider__value { font-weight: 600; }
+html:root .fk-slider__track-wrap { height: 20px; margin-inline: 7px; }
+html:root .fk-slider__track { background: var(--g-track); }
+html:root .fk-slider__fill { background: var(--dusk-accent); }
+html:root .fk-slider__position .fk-slider__thumb { background: #fff; box-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.2), 0 1px 3px rgb(0 0 0 / 0.3); }
+html:root .fk-slider__track-wrap:has(.fk-slider__input:focus-visible) .fk-slider__track { box-shadow: none; }
+html:root .fk-slider__track-wrap:has(.fk-slider__input:focus-visible) .fk-slider__thumb { outline: 2px solid var(--dusk-accent); outline-offset: 2px; }
+html:root .fk-slider__marks { font-size: var(--c-fs-xs); line-height: 1.3; }
+html:root .fk-progress { background: var(--g-track); }
+
+/* ---------- Segmented, chips, tabs, drop ---------------------------------- */
+html:root .fk-segmented { background: var(--g-seg) !important; box-shadow: inset 0 0 0 1px var(--fl-line); }
+html:root .fk-segmented__option { justify-content: center; font-weight: 500; line-height: 1; }
+html:root .fk-segmented__option svg { width: 14px; height: 14px; }
+html:root .fk-segmented__option:hover:not([aria-pressed="true"], :disabled) { color: var(--fl-ink) !important; background: var(--fl-hover) !important; }
+html:root .fk-segmented__option[aria-pressed="true"] { background: var(--g-seg-on) !important; box-shadow: var(--g-seg-shadow) !important; font-weight: 600; }
+html:root .fk-segmented__option:disabled { opacity: 0.45; cursor: default; }
+html:root .fk-chip { font-weight: 500; line-height: 1.3; }
+html:root .fk-chip:is(.is-active, [aria-pressed="true"]):hover:not(:disabled) { background: color-mix(in srgb, var(--dusk-accent) 90%, var(--dusk-lift)) !important; }
+html:root .fk-tabs__tab:hover:not([aria-selected="true"], :disabled) { background: var(--fl-hover) !important; color: var(--fl-ink) !important; }
+html:root .fk-drop { background: var(--g-field); box-shadow: inset 0 0 0 1px var(--g-edge-hover); }
+html:root .fk-drop:is(:hover, .is-dragging):not(.is-disabled) { background: var(--dusk-accent-soft); box-shadow: inset 0 0 0 1.5px var(--dusk-accent); }
+html:root .fk-drop__icon { margin-bottom: 0; }
+html:root .fk-drop__label { font-size: var(--c-fs); }
+html:root .fk-drop__hint { font-size: var(--c-fs-xs); }

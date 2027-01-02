@@ -1,10 +1,14 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, session, shell, Tray } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, nativeTheme, session, shell, Tray } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { packagedApiBase, packagedApiPort, packagedTokenFile, startPackagedBackend, stopPackagedBackend, waitForPackagedBackend } from "./backend-host";
+import { packagedApiBase, packagedApiPort, packagedTokenFile, startPackagedBackend, stopPackagedBackend, waitForBackendBoot, waitForPackagedBackend } from "./backend-host";
 import { readDesktopMemory, startDesktopIdleTrim, trimDesktopMemory } from "./memory-trim";
 import { checkDesktopUpdate, downloadDesktopUpdate, installDesktopUpdate } from "./app-update";
+import { migrateLegacyShortcuts } from "./legacy-shortcuts";
+import { readWindowTheme, saveWindowTheme, windowBackground } from "./window-theme";
+import { createAfterStartup, createStartupLog, debounce } from "./startup";
+import { instanceArg, instanceFromArgv, instanceHash, isAllowedExternalUrl, isInstanceId, shortcutFileName } from "./shell-links";
 
 /**
  * Must run before app ready. The same main process serves `npm run dev`
@@ -229,10 +233,17 @@ function installLocalApiBridge(): void {
   apiSession.webRequest.onCompleted(LOCAL_API_URL_FILTER, release);
   apiSession.webRequest.onErrorOccurred(LOCAL_API_URL_FILTER, release);
 
-  ipcMain.handle("launcher:apiToken", () => getApiToken());
+  ipcMain.handle("launcher:apiToken", () => {
+    const booting = waitForBackendBoot();
+    return booting ? booting.then(getApiToken) : getApiToken();
+  });
   ipcMain.on("launcher:apiBase", (event) => {
     event.returnValue = app.isPackaged ? packagedApiBase() : "";
   });
+}
+
+function themeFile(): string {
+  return path.join(app.getPath("userData"), "window-theme.json");
 }
 
 function boundsFile(): string {
@@ -267,7 +278,18 @@ function ensureTray(win: BrowserWindow): void {
   tray.on("click", () => { win.show(); win.focus(); });
 }
 
-function createWindow(): void {
+let launchInstance = instanceFromArgv(process.argv);
+
+function openInstance(win: BrowserWindow, id: string): void {
+  const script = `window.location.hash = ${JSON.stringify(instanceHash(id))};`;
+  const run = (): void => {
+    if (!win.isDestroyed()) void win.webContents.executeJavaScript(script).catch(() => undefined);
+  };
+  if (win.webContents.isLoadingMainFrame()) win.webContents.once("did-finish-load", run);
+  else run();
+}
+
+function createWindow(): BrowserWindow {
   const bounds = readBounds();
   const win = new BrowserWindow({
     width: bounds.width,
@@ -278,7 +300,7 @@ function createWindow(): void {
     minHeight: 640,
     show: true,
     frame: false,
-    backgroundColor: "#12140e",
+    backgroundColor: windowBackground(readWindowTheme(themeFile()), nativeTheme?.shouldUseDarkColors === true),
     titleBarStyle: "hidden",
     webPreferences: {
       preload: path.join(__dirname, "preload.js"),
@@ -309,18 +331,18 @@ function createWindow(): void {
     return { action: "deny" };
   });
 
-  win.on("ready-to-show", () => {
+  win.once("ready-to-show", () => {
     if (!win.isVisible()) win.show();
   });
   win.on("maximize", () => win.webContents.send("window:maximized", true));
   win.on("unmaximize", () => win.webContents.send("window:maximized", false));
-  const persistBounds = (): void => {
-    if (win.isMaximized()) return;
+  const persistBounds = debounce(() => {
+    if (win.isDestroyed() || win.isMaximized()) return;
     fs.writeFileSync(boundsFile(), JSON.stringify(win.getBounds()), "utf8");
-  };
-  win.on("resize", persistBounds);
-  win.on("move", persistBounds);
-  win.on("close", persistBounds);
+  }, 400);
+  win.on("resize", persistBounds.call);
+  win.on("move", persistBounds.call);
+  win.on("close", persistBounds.flush);
 
   if (!app.isPackaged) {
     win.webContents.on("console-message", (...args: unknown[]) => {
@@ -336,12 +358,17 @@ function createWindow(): void {
     });
   }
 
-  if (DEV_URL) {
-    void win.loadURL(DEV_URL);
-  } else {
-    void win.loadURL(packagedIndexUrl);
-  }
+  const hash = launchInstance ? instanceHash(launchInstance) : "";
+  launchInstance = null;
+  void win.loadURL(`${DEV_URL ?? packagedIndexUrl}${hash}`);
+  return win;
 }
+
+ipcMain.handle("window:theme", (e, mode: unknown) => {
+  if (!appWindowContents.has(e.sender.id) || e.senderFrame !== e.sender.mainFrame) return;
+  if (!saveWindowTheme(themeFile(), mode)) return;
+  BrowserWindow.fromWebContents(e.sender)?.setBackgroundColor(windowBackground(mode, nativeTheme.shouldUseDarkColors));
+});
 
 ipcMain.handle("window:minimize", (e) => {
   BrowserWindow.fromWebContents(e.sender)?.minimize();
@@ -398,7 +425,7 @@ ipcMain.handle("dialog:pickFolder", async (e) => {
   return result.filePaths[0]!;
 });
 ipcMain.handle("shell:openExternal", (_e, url: string) => {
-  if (/^https?:\/\//.test(url)) void shell.openExternal(url);
+  if (isAllowedExternalUrl(url)) void shell.openExternal(url).catch(() => undefined);
 });
 
 ipcMain.handle("clipboard:writeText", (_e, text: string) => {
@@ -419,15 +446,40 @@ ipcMain.handle("desktop:rememberBounds", (e) => {
   return "窗口尺寸已记住";
 });
 
+function writeInstanceShortcut(file: string, instanceId: string): boolean {
+  const flag = instanceArg(instanceId);
+  return shell.writeShortcutLink(file, "create", {
+    target: process.execPath,
+    args: app.isPackaged ? flag : `"${app.getAppPath()}" ${flag}`,
+    cwd: path.dirname(process.execPath),
+    icon: process.execPath,
+    iconIndex: 0,
+  });
+}
+
+function readInstanceShortcut(file: string): string | null {
+  try {
+    const link = shell.readShortcutLink(file);
+    if (link.target.toLowerCase() !== process.execPath.toLowerCase()) return null;
+    return instanceFromArgv([link.args ?? ""]);
+  } catch {
+    return null;
+  }
+}
+
 ipcMain.handle("desktop:shortcut", (_e, name: string, instanceId: string) => {
-  const desktop = app.getPath("desktop");
-  const file = path.join(desktop, `${name.replace(/[<>:"/\\|?*]/g, "_")}.url`);
-  const target = app.isPackaged ? process.execPath : "http://127.0.0.1:5173";
-  fs.writeFileSync(file, `[InternetShortcut]\nURL=${target}#/instances/${instanceId}\n`, "utf8");
+  if (!isInstanceId(instanceId)) throw new Error("实例编号无效");
+  const file = path.join(app.getPath("desktop"), shortcutFileName(name));
+  if (!writeInstanceShortcut(file, instanceId)) throw new Error("无法创建桌面快捷方式");
   return `已创建快捷方式 ${file}`;
 });
 
-ipcMain.handle("update:check", () => checkDesktopUpdate());
+/** Opens once the first frame is on screen; non-critical work waits for it. */
+let afterStartup: Promise<void> = Promise.resolve();
+ipcMain.handle("update:check", async () => {
+  await afterStartup;
+  return checkDesktopUpdate();
+});
 ipcMain.handle("update:download", async (event, url: string, assetName: string | null) => {
   const win = BrowserWindow.fromWebContents(event.sender);
   return downloadDesktopUpdate(url, assetName, (progress) => {
@@ -444,72 +496,68 @@ const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.on("second-instance", () => {
+  app.on("second-instance", (_event, argv) => {
+    if (quitState !== "idle") return;
+    const id = instanceFromArgv(argv);
     const win = BrowserWindow.getAllWindows()[0];
-    if (!win) return;
+    if (!win) {
+      if (id) launchInstance = id;
+      return;
+    }
     if (win.isMinimized()) win.restore();
+    win.show();
     win.focus();
+    if (id) openInstance(win, id);
   });
 
+  const logStartup = createStartupLog(() => path.join(app.getPath("userData"), "startup.log"));
   app.whenReady().then(() => {
     const startedAt = Date.now();
+    // Boot the backend alongside window creation. The renderer retries until
+    // the local API answers, so a slow backend boot never delays the first frame.
+    const backendStarted = app.isPackaged ? startPackagedBackend() : null;
+    backendStarted?.then(
+      () => logStartup(`backend-spawned ${Date.now() - startedAt}ms`),
+      () => undefined,
+    );
+    installLocalApiBridge();
+    const win = createWindow();
+    logStartup(`window-created ${Date.now() - startedAt}ms`);
+    afterStartup = createAfterStartup(win);
+
     const writeGpuStatus = (): void => {
       const gpu = app.getGPUFeatureStatus();
-      try {
-        fs.appendFileSync(
-          path.join(app.getPath("userData"), "startup.log"),
-          `gpu hardware=${app.isHardwareAccelerationEnabled() ? "on" : "off"} compositing=${gpu.gpu_compositing} raster=${gpu.rasterization} webgl=${gpu.webgl} webgl2=${gpu.webgl2}\n`,
-          "utf8",
-        );
-      } catch {
-        /* GPU status is optional */
-      }
+      logStartup(`gpu hardware=${app.isHardwareAccelerationEnabled() ? "on" : "off"} compositing=${gpu.gpu_compositing} raster=${gpu.rasterization} webgl=${gpu.webgl} webgl2=${gpu.webgl2}`);
     };
-    app.once("gpu-info-update", writeGpuStatus);
-    writeGpuStatus();
-    installLocalApiBridge();
-    // Paint the window first. The renderer retries until the local API answers,
-    // so a slow backend boot no longer delays the first frame.
-    createWindow();
-    startDesktopIdleTrim(() => {
-      for (const win of BrowserWindow.getAllWindows()) {
-        if (!win.isDestroyed()) win.webContents.send("memory:trimmed");
-      }
-    });
-    try {
-      fs.appendFileSync(
-        path.join(app.getPath("userData"), "startup.log"),
-        `window-created ${Date.now() - startedAt}ms\n`,
-        "utf8",
-      );
-    } catch {
-      /* timing is optional */
-    }
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
-    if (!app.isPackaged) return;
-    void startPackagedBackend()
+
+    void afterStartup.then(() => {
+      if (quitState !== "idle") return;
+      writeGpuStatus();
+      startDesktopIdleTrim(() => {
+        for (const target of BrowserWindow.getAllWindows()) {
+          if (!target.isDestroyed()) target.webContents.send("memory:trimmed");
+        }
+      });
+      if (app.isPackaged && process.platform === "win32") {
+        try {
+          migrateLegacyShortcuts(app.getPath("desktop"), path.basename(process.execPath), {
+            write: writeInstanceShortcut,
+            read: readInstanceShortcut,
+          });
+        } catch {
+          /* shortcut migration must never block startup */
+        }
+      }
+    });
+
+    if (!backendStarted) return;
+    void backendStarted
       .then(async () => {
-        try {
-          fs.appendFileSync(
-            path.join(app.getPath("userData"), "startup.log"),
-            `backend-spawned ${Date.now() - startedAt}ms\n`,
-            "utf8",
-          );
-        } catch {
-          /* timing is optional */
-        }
         await waitForPackagedBackend();
-        try {
-          fs.appendFileSync(
-            path.join(app.getPath("userData"), "startup.log"),
-            `backend-ready ${Date.now() - startedAt}ms\n`,
-            "utf8",
-          );
-        } catch {
-          /* timing is optional */
-        }
+        logStartup(`backend-ready ${Date.now() - startedAt}ms`);
       })
       .catch((err) => {
         dialog.showErrorBox("flu 启动失败", err instanceof Error ? err.message : String(err));
@@ -518,8 +566,20 @@ if (!gotLock) {
   });
 }
 
-app.on("before-quit", () => {
-  stopPackagedBackend();
+let quitState: "idle" | "stopping" | "done" = "idle";
+
+app.on("before-quit", (event) => {
+  if (!gotLock || !app.isPackaged || quitState === "done") return;
+  event.preventDefault();
+  if (quitState === "stopping") return;
+  quitState = "stopping";
+  for (const win of BrowserWindow.getAllWindows()) win.hide();
+  void stopPackagedBackend()
+    .catch(() => undefined)
+    .finally(() => {
+      quitState = "done";
+      app.quit();
+    });
 });
 
 app.on("window-all-closed", () => {

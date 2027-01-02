@@ -1,4 +1,5 @@
-import { For, Show, createSignal } from "solid-js";
+import { For, Show, createMemo, createSignal } from "solid-js";
+import { FadeShow } from "./InstanceCover";
 import type { ContentKind } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
 import { ContentUpdatePanel } from "./ContentUpdatePanel";
@@ -84,13 +85,12 @@ export function ContentListPanel(props: ContentListPanelProps) {
       }}
       aria-label={props.title}
     >
-      <ContentUpdatePanel instanceId={props.instanceId} kind={props.kind} />
-      <Show when={dragOver()}>
+      <FadeShow when={dragOver()}>
         <div class="content-panel__drop" aria-hidden="true">
           <AppIcon name="upload_file" size={26} />
           <strong>释放以导入 {expectedExt()}</strong>
         </div>
-      </Show>
+      </FadeShow>
 
       <input
         ref={fileInputRef}
@@ -139,9 +139,9 @@ export function ContentListPanel(props: ContentListPanelProps) {
           <For each={[0, 1, 2]}>
             {() => (
               <div class="content-row">
-                <Skeleton width={28} height={28} radius={8} />
+                <Skeleton width={26} height={26} radius={6} />
                 <div class="content-row__lines"><Skeleton width="36%" height={10} /><Skeleton width="18%" height={8} /></div>
-                <Skeleton width={34} height={19} radius={999} />
+                <Skeleton width={34} height={20} radius={999} />
               </div>
             )}
           </For>
@@ -174,7 +174,7 @@ export function ContentListPanel(props: ContentListPanelProps) {
           <For each={entries()}>
             {(entry) => {
               const displayName = () => entry.fileName.replace(/\.jar$|\.zip$|\.disabled$/gi, "");
-              const update = () => updateForFile(updatesForKind(updates.data ?? [], props.kind), entry.fileName);
+              const update = () => updateForFile(updatesForKind(updates.isPending ? [] : updates.data ?? [], props.kind), entry.fileName);
               return (
                 <li class="content-row" data-enabled={entry.enabled || undefined}>
                   <span class="content-row__icon">
@@ -210,10 +210,12 @@ export function ContentListPanel(props: ContentListPanelProps) {
         </ul>
       </Show>
 
+      <ContentUpdatePanel instanceId={props.instanceId} kind={props.kind} />
+
       <Confirm
         open={pendingDelete() !== null}
         onClose={() => setPendingDelete(null)}
-        title={`删除「${pendingDelete() ?? ""}」？`}
+        title={pendingDelete() ? `删除「${pendingDelete()}」？` : "删除文件？"}
         danger
         confirmText="删除"
         loading={remove.isPending}
@@ -363,7 +365,7 @@ export function WorldsPanel(props: { instanceId: string; gameDir: string }) {
           <For each={[0, 1, 2]}>
             {() => (
               <div class="content-row">
-                <Skeleton width={28} height={28} radius={8} />
+                <Skeleton width={26} height={26} radius={6} />
                 <div class="content-row__lines"><Skeleton width="42%" height={10} /><Skeleton width="24%" height={8} /></div>
               </div>
             )}
@@ -451,7 +453,7 @@ export function WorldsPanel(props: { instanceId: string; gameDir: string }) {
       <Confirm
         open={pendingDelete() !== null}
         onClose={() => { if (!busy()) setPendingDelete(null); }}
-        title={`删除世界「${pendingDelete() ?? ""}」？`}
+        title={pendingDelete() ? `删除世界「${pendingDelete()}」？` : "删除世界？"}
         danger
         confirmText="删除"
         loading={busy()}
@@ -492,12 +494,16 @@ export function ScreenshotsPanel(props: { instanceId: string; gameDir: string })
   const [renameTarget, setRenameTarget] = createSignal<ScreenshotEntry | null>(null);
   const [renameText, setRenameText] = createSignal("");
   const [renaming, setRenaming] = createSignal(false);
+  const [refreshing, setRefreshing] = createSignal(false);
   const load = (): void => {
+    setRefreshing(true);
     screenshotsApi
       .list(props.instanceId)
       .then((list) => { setShots(list); setError(false); })
-      .catch(() => setError(true));
+      .catch(() => setError(true))
+      .finally(() => setRefreshing(false));
   };
+  const firstLoad = createMemo(() => shots() === null && !error());
   load();
   const entries = () => shots() ?? [];
   const removeShot = async (): Promise<void> => {
@@ -548,6 +554,8 @@ export function ScreenshotsPanel(props: { instanceId: string; gameDir: string })
             size="sm"
             variant="ghost"
             icon={<AppIcon name="refresh" size={14} />}
+            loading={refreshing() && !firstLoad()}
+            disabled={refreshing()}
             onClick={load}
           >
             刷新
@@ -571,7 +579,12 @@ export function ScreenshotsPanel(props: { instanceId: string; gameDir: string })
           description="请确认实例目录存在后重试。"
         />
       </Show>
-      <Show when={!error() && entries().length === 0}>
+      <Show when={firstLoad()}>
+        <div class="shot-grid" aria-busy="true" aria-label="正在读取截图">
+          <For each={[0, 1, 2, 3]}>{() => <Skeleton class="shot-grid__skeleton" width="100%" height="auto" radius={8} />}</For>
+        </div>
+      </Show>
+      <Show when={!error() && !firstLoad() && entries().length === 0}>
         <EmptyState
           compact
           icon={<AppIcon name="image" size={24} />}
@@ -596,6 +609,7 @@ export function ScreenshotsPanel(props: { instanceId: string; gameDir: string })
                     src={screenshotsApi.url(props.instanceId, shot.name)}
                     alt={shot.name}
                     loading="lazy"
+                    onError={(event) => event.currentTarget.setAttribute("data-broken", "")}
                   />
                 </a>
                 <div class="shot-grid__actions">

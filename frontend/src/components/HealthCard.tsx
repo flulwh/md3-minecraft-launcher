@@ -23,12 +23,12 @@ export function HealthCard(props: { instanceId: string; scrollKey: string }) {
     overall() === "healthy" ? "实例状态健康" : overall() === "not_installed" ? "尚未安装" : "发现需要处理的问题";
 
   return (
-    <section class="fk-card health-card" id={props.scrollKey} aria-label="实例健康状态">
+    <section class="fk-card health-card" id={props.scrollKey} aria-label="实例健康状态" data-busy={health.isFetching || undefined}>
       <header class="detail-card-head">
         <span class="detail-card-head__icon"><AppIcon name="health_and_safety" size={16} /></span>
         <h2>实例健康状态</h2>
         <span class="health-card__time">
-          {report() ? `最后检查 ${new Date(report()!.at).toLocaleTimeString("zh-CN")}` : "正在检查…"}
+          {report() ? `最后检查 ${new Date(report()!.at).toLocaleTimeString("zh-CN")}` : health.isError ? "" : "正在检查…"}
         </span>
         <Tip label="重新检查">
           <IconButton label="重新检查健康状态" size="sm" disabled={health.isFetching} onClick={() => void health.refetch()}>
@@ -39,8 +39,13 @@ export function HealthCard(props: { instanceId: string; scrollKey: string }) {
 
       <Show when={health.isLoading}>
         <div class="health-card__loading" aria-busy="true">
-          <Skeleton width={44} height={44} radius={14} />
-          <div><Skeleton width="34%" height={14} /><Skeleton width="62%" height={9} /></div>
+          <Skeleton width={26} height={26} radius={6} />
+          <div><Skeleton width="28%" height={12} radius={4} /><Skeleton width="44%" height={10} radius={4} /></div>
+        </div>
+        <div class="health-list" aria-hidden="true">
+          <For each={["52%", "38%", "60%", "44%"]}>
+            {(width) => <div class="health-row"><Skeleton width={14} height={14} radius={7} /><Skeleton width={72} height={10} radius={4} /><Skeleton width={width} height={10} radius={4} /></div>}
+          </For>
         </div>
       </Show>
 

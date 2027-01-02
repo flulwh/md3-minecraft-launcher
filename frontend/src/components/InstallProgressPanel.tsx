@@ -65,7 +65,7 @@ export function InstallProgressPanel(props: { instanceId: string }) {
                 ? instance.data?.lastError ?? "安装过程中出现问题，可重新安装修复。"
                 : installing()
                   ? "后台正在下载并安装游戏文件，完成后即可启动。"
-                  : "创建实例后会自动开始安装；若未开始，可点击下方按钮。";
+                  : "创建实例后会自动开始安装；若未开始，可点击右侧按钮。";
           return (
             <div class="fk-card install-panel" data-state={installed() ? "ready" : broken() ? "broken" : installing() ? "busy" : "idle"}>
               <span class="install-panel__mark">
@@ -112,7 +112,7 @@ export function InstallProgressPanel(props: { instanceId: string }) {
             <header class="install-panel__head">
               <span class="install-panel__mark" data-tone={phaseTone(snapshot().phase)}>
                 <Show when={running()} fallback={<AppIcon name={snapshot().phase === "FAILED" ? "error" : snapshot().phase === "READY" ? "check_circle" : "pause"} size={19} />}>
-                  <Spinner size={18} />
+                  <Spinner size={14} />
                 </Show>
               </span>
               <div class="install-panel__text">

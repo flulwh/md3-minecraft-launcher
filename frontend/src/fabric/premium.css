@@ -107,13 +107,11 @@ button, input, textarea, select, .fui {
   height: 34px;
   background: var(--md-surface-bright);
 }
-.fk-main,
-.fabric-main {
+.fk-main {
   background: var(--md-surface) !important;
 }
 
 /* Type and page rhythm --------------------------------------------------- */
-.fk-page,
 .fabric-page,
 .page {
   padding: 28px var(--fk-page-pad) 56px;
@@ -314,10 +312,6 @@ h1, h2, h3 {
 .instance-row {
   min-height: 70px;
 }
-.dl-list .download-row,
-.download-row {
-  border-radius: 14px;
-}
 .settings-nav {
   border-radius: 16px;
   background: var(--md-surface-container-lowest);
@@ -339,7 +333,6 @@ h1, h2, h3 {
   border-radius: 11px;
   font-weight: 600;
 }
-.fk-btn--primary,
 .launch-btn {
   box-shadow: 0 1px 0 rgb(255 255 255 / 0.18) inset;
 }
@@ -370,8 +363,7 @@ h1, h2, h3 {
   background: var(--md-primary);
   box-shadow: 0 1px 3px rgb(22 26 20 / 0.2);
 }
-.fk-empty,
-.fk-empty-state {
+.fk-empty {
   padding: 56px 24px;
   border-radius: 18px;
   background: var(--md-surface-container-lowest);
@@ -385,13 +377,11 @@ h1, h2, h3 {
   color: var(--md-on-surface);
   border-color: var(--md-outline-variant);
 }
-.fk-empty h3,
-.fk-empty-state h3 {
+.fk-empty h3 {
   font-size: 16px;
   letter-spacing: -0.015em;
 }
-.fk-empty p,
-.fk-empty-state p {
+.fk-empty p {
   font-size: 14px;
 }
 
@@ -414,18 +404,8 @@ h1, h2, h3 {
 .fk-skeleton,
 .market-card--loading .fk-skeleton,
 .page-pending .fk-skeleton {
-  background: linear-gradient(
-    90deg,
-    var(--md-surface-container) 0%,
-    var(--md-surface-container-high) 50%,
-    var(--md-surface-container) 100%
-  );
-  background-size: 200% 100%;
-  animation: flu-skeleton-shift 1.15s var(--flu-ease-standard) infinite;
-}
-@keyframes flu-skeleton-shift {
-  from { background-position: 100% 0; opacity: 0.78; }
-  to { background-position: -100% 0; opacity: 1; }
+  background: var(--fl-press, var(--md-surface-container-high));
+  animation: none;
 }
 
 /* Focus ------------------------------------------------------------------ */
@@ -451,32 +431,6 @@ h1, h2, h3 {
 .home-quick__item {
   transform-origin: 50% 50%;
 }
-html:not([data-flu-spring="on"]) .instance-card:hover,
-html:not([data-flu-spring="on"]) .market-card:hover,
-html:not([data-flu-spring="on"]) .account-card:hover,
-html:not([data-flu-spring="on"]) .help-card:hover {
-  transform: scale(var(--flu-scale-hover));
-}
-html:not([data-flu-spring="on"]) .instance-card[data-pressed],
-html:not([data-flu-spring="on"]) .market-card[data-pressed],
-html:not([data-flu-spring="on"]) .account-card[data-pressed],
-html:not([data-flu-spring="on"]) .fk-btn[data-pressed],
-html:not([data-flu-spring="on"]) .launch-btn[data-pressed] {
-  transform: scale(var(--flu-scale-press));
-}
-
-/* Nonlinear compositor entrances ---------------------------------------- */
-@keyframes flu-page-enter {
-  from { opacity: 1; transform: translate3d(0, 8px, 0) scale(var(--flu-scale-page)); }
-  to { opacity: 1; transform: none; }
-}
-[data-motion-page] {
-  animation: flu-page-enter 180ms var(--flu-ease-enter) both;
-}
-.market-grid > * {
-  animation: none;
-}
-
 html[data-motion="reduced"] *,
 html[data-motion="off"] * {
   scroll-behavior: auto;
@@ -502,7 +456,6 @@ html[data-motion="off"] .market-card:hover {
 }
 
 @media (max-width: 860px) {
-  .fk-page,
   .fabric-page,
   .page {
     padding: 20px 16px 40px;

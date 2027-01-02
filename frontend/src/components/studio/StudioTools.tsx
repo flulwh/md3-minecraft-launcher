@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Index, Show, createMemo, createSignal } from "solid-js";
 import type { ContentEntry, InstanceDto } from "../../api/types";
 import { AppIcon } from "../../design-system/AppIcon";
 import { useContent, useHealth, useInstances, useSettings, useToggleContent } from "../../hooks/queries";
@@ -14,14 +14,14 @@ import {
   recommendMemory,
   scanModConflicts,
 } from "../../lib/toolkit";
+import { Presence, retained } from "./presence";
 import { buildJvmArgs } from "../../lib/toolkit";
 import {
   Badge,
   Button,
-  EmptyState,
   IconButton,
-  ProgressBar,
   Select,
+  Skeleton,
   Slider,
   Switch,
   TextArea,
@@ -54,10 +54,26 @@ function ToolCard(props: { icon: string; title: string; hint: string; children: 
   );
 }
 
+function ToolSkeleton(props: { height?: number }) {
+  return (
+    <div class="studio-tool-skeleton" aria-busy="true" aria-label="正在载入">
+      <Show when={props.height} fallback={<><Skeleton width="72%" height={12} radius="var(--c-r-xs)" /><Skeleton width="48%" height={12} radius="var(--c-r-xs)" /></>}>
+        <Skeleton width="100%" height={props.height} radius="var(--c-r-sm)" />
+      </Show>
+    </div>
+  );
+}
+
+const NoInstance = () => <p class="studio-muted">还没有可用的实例，新建或导入一个后再试。</p>;
+
 async function copy(label: string, text: string): Promise<void> {
   const ok = await copyText(text);
   if (ok) toast.success(`${label}已复制`);
   else toast.error("复制失败，请手动选择文本");
+}
+
+function swatch(code: string): string | undefined {
+  return /^&[0-9a-f]$/.test(code) ? parseMinecraftColors(`${code}x`)[0]?.color ?? undefined : undefined;
 }
 
 function titleOf(instances: InstanceDto[], id: string): string {
@@ -67,6 +83,7 @@ function titleOf(instances: InstanceDto[], id: string): string {
 export function CrashAnalyzer(): import("solid-js").JSX.Element {
   const [text, setText] = createSignal("");
   const findings = createMemo(() => analyzeCrashLog(text()));
+  const shownFindings = retained(() => (findings().length > 0 ? findings() : null));
   const report = createMemo(() => {
     if (findings().length === 0) return "";
     return [
@@ -93,9 +110,9 @@ export function CrashAnalyzer(): import("solid-js").JSX.Element {
       />
       <div class="studio-tool__actions">
         <Button size="sm" variant="soft" onClick={() => setText(SAMPLE_CRASH)}>填入示例</Button>
-        <Show when={text().trim()}>
+        <Presence when={text().trim()}>
           <Button size="sm" variant="ghost" icon={<AppIcon name="delete_sweep" size={14} />} onClick={() => setText("")}>清空</Button>
-        </Show>
+        </Presence>
         <span class="studio-tool__spacer" />
         <Button
           size="sm"
@@ -107,9 +124,9 @@ export function CrashAnalyzer(): import("solid-js").JSX.Element {
           复制报告
         </Button>
       </div>
-      <Show when={findings().length > 0 && text().trim()}>
+      <Presence when={findings().length > 0 && text().trim()}>
         <ul class="studio-findings">
-          <For each={findings()}>
+          <For each={shownFindings() ?? []}>
             {(finding) => (
               <li class="studio-finding" data-severity={finding.severity}>
                 <div class="studio-finding__top">
@@ -119,12 +136,12 @@ export function CrashAnalyzer(): import("solid-js").JSX.Element {
                   <strong>{finding.title}</strong>
                 </div>
                 <p>{finding.detail}</p>
-                <p class="studio-finding__fix"><AppIcon name="auto_fix" size={13} />{finding.fix}</p>
+                <p class="studio-finding__fix"><AppIcon name="auto_fix" size={13} /><span>{finding.fix}</span></p>
               </li>
             )}
           </For>
         </ul>
-      </Show>
+      </Presence>
     </ToolCard>
   );
 }
@@ -132,8 +149,9 @@ export function CrashAnalyzer(): import("solid-js").JSX.Element {
 export function LogRedactor(): import("solid-js").JSX.Element {
   const [text, setText] = createSignal("");
   const result = createMemo(() => redactLog(text()));
+  const shown = retained(() => (text().trim() ? result() : null));
   const countLabel = createMemo(() =>
-    Object.entries(result().counts).map(([label, count]) => `${label} ${count}`).join(" · ") || "未发现敏感字段",
+    Object.entries(shown()?.counts ?? {}).map(([label, count]) => `${label} ${count}`).join(" · ") || "未发现敏感字段",
   );
   return (
     <ToolCard icon="lock" title="日志脱敏" hint="移除令牌、邮箱、UUID、IP 与家目录后再分享">
@@ -141,7 +159,7 @@ export function LogRedactor(): import("solid-js").JSX.Element {
         value={text()}
         onInput={(event) => setText(event.currentTarget.value)}
         placeholder="粘贴要分享的日志…"
-        rows={5}
+        rows={6}
         aria-label="待脱敏日志"
       />
       <div class="studio-tool__actions">
@@ -157,13 +175,13 @@ export function LogRedactor(): import("solid-js").JSX.Element {
           下载
         </Button>
       </div>
-      <Show when={text().trim()}>
+      <Presence when={text().trim()}>
         <div class="studio-result-line">
           <AppIcon name="shield" size={13} />
           <span>{countLabel()}</span>
         </div>
-        <pre class="studio-code studio-code--log">{result().text}</pre>
-      </Show>
+        <pre class="studio-code studio-code--log">{shown()?.text}</pre>
+      </Presence>
     </ToolCard>
   );
 }
@@ -171,6 +189,8 @@ export function LogRedactor(): import("solid-js").JSX.Element {
 export function ServerAddressTool(): import("solid-js").JSX.Element {
   const [value, setValue] = createSignal("play.example.net");
   const parsed = createMemo(() => parseServerAddress(value()));
+  const valid = retained(() => { const next = parsed(); return "error" in next ? null : next; });
+  const data = () => valid()!;
   return (
     <ToolCard icon="public" title="服务器地址解析" hint="拆分主机与端口，识别 IP、本地与 SRV 场景">
       <TextInput
@@ -182,26 +202,19 @@ export function ServerAddressTool(): import("solid-js").JSX.Element {
       <Show when={"error" in parsed()}>
         <p class="studio-error">{(parsed() as { error: string }).error}</p>
       </Show>
-      <Show when={!("error" in parsed())}>
-        {(() => {
-          const data = parsed() as import("../../lib/toolkit").ParsedServer;
-          return (
-            <>
+      <Presence when={!("error" in parsed())}>
               <dl class="studio-kv">
-                <div><dt>主机</dt><dd>{data.host}</dd></div>
-                <div><dt>端口</dt><dd>{data.port}</dd></div>
-                <div><dt>类型</dt><dd>{data.isLocal ? "本地 / 局域网" : data.isIp ? "直接 IP" : "域名"}</dd></div>
+                <div><dt>主机</dt><dd>{data().host}</dd></div>
+                <div><dt>端口</dt><dd>{data().port}</dd></div>
+                <div><dt>类型</dt><dd>{data().isLocal ? "本地 / 局域网" : data().isIp ? "直接 IP" : "域名"}</dd></div>
               </dl>
               <div class="studio-tool__actions">
-                <Badge size="sm" tone={data.likelySrv ? "accent" : "outline"}>{data.likelySrv ? "可能使用 SRV 记录" : "直接连接"}</Badge>
+                <Badge size="sm" tone={data().likelySrv ? "accent" : "outline"}>{data().likelySrv ? "可能使用 SRV 记录" : "直接连接"}</Badge>
                 <span class="studio-tool__spacer" />
-                <Button size="sm" variant="ghost" onClick={() => void copy("服务器地址", data.display)}>复制地址</Button>
+                <Button size="sm" variant="ghost" onClick={() => void copy("服务器地址", data().display)}>复制地址</Button>
               </div>
-              <p class="studio-hint">在多人游戏中粘贴 <code>{data.display}</code>；若域名配置了 SRV，端口可留空。</p>
-            </>
-          );
-        })()}
-      </Show>
+              <p class="studio-hint">在多人游戏中粘贴 <code>{data().display}</code>；若域名配置了 SRV，端口可留空。</p>
+            </Presence>
     </ToolCard>
   );
 }
@@ -218,27 +231,30 @@ export function ColorCodeTool(): import("solid-js").JSX.Element {
         label="带格式的文本"
         placeholder="&a欢迎来到 &lFLU &r服务器"
       />
-      <div class="studio-color-preview" aria-label="格式预览">
-        <For each={segments()}>
+      <div class="studio-color-preview" aria-label="格式预览" data-no-reveal="">
+        <Index each={segments()}>
           {(segment) => (
             <span
               style={{
-                color: segment.color ?? undefined,
-                "font-weight": segment.bold ? 700 : undefined,
-                "font-style": segment.italic ? "italic" : undefined,
-                "text-decoration": [segment.underline ? "underline" : "", segment.strike ? "line-through" : ""].filter(Boolean).join(" ") || undefined,
-                opacity: segment.obfuscated ? 0.55 : undefined,
+                color: segment().color ?? undefined,
+                "font-weight": segment().bold ? 700 : undefined,
+                "font-style": segment().italic ? "italic" : undefined,
+                "text-decoration": [segment().underline ? "underline" : "", segment().strike ? "line-through" : ""].filter(Boolean).join(" ") || undefined,
+                opacity: segment().obfuscated ? 0.55 : undefined,
               }}
             >
-              {segment.obfuscated ? "█".repeat(Math.min(segment.text.length, 24)) : segment.text}
+              {segment().obfuscated ? "█".repeat(Math.min(segment().text.length, 24)) : segment().text}
             </span>
           )}
-        </For>
+        </Index>
       </div>
       <div class="studio-code-chips" role="group" aria-label="插入格式代码">
         <For each={CODES}>
           {(code) => (
-            <button type="button" class="studio-code-chip" onClick={() => setValue(`${value()}${code}`)}>{code}</button>
+            <button type="button" class="studio-code-chip" onClick={() => setValue(`${value()}${code}`)}>
+              <Show when={swatch(code)}>{(color) => <i style={{ background: color() }} aria-hidden="true" />}</Show>
+              {code}
+            </button>
           )}
         </For>
       </div>
@@ -300,11 +316,12 @@ export function ModConflictTool(props: { instances: InstanceDto[] }): import("so
         <Badge size="sm" tone={conflicts().length ? "danger" : "neutral"}>{conflicts().length} 个问题</Badge>
         <Button size="sm" variant="ghost" onClick={() => void mods.refetch()} loading={mods.isFetching}>重新扫描</Button>
       </div>
-      <Show when={instanceId() && mods.isLoading}><ProgressBar value={null} indeterminate label="正在载入 Mod" /></Show>
+      <Show when={!instanceId()}><NoInstance /></Show>
+      <Show when={instanceId() && mods.isLoading}><ToolSkeleton /></Show>
       <Show when={!mods.isLoading && instanceId() && conflicts().length === 0}>
-        <EmptyState compact icon={<AppIcon name="check_circle" size={22} />} title="没有发现冲突" description="未检测到多版本共存或已知互斥组合。" />
+        <div class="studio-ok" role="status"><AppIcon name="check_circle" size={16} /><span><strong>没有发现冲突</strong><small>未检测到多版本共存或已知互斥组合。</small></span></div>
       </Show>
-      <Show when={conflicts().length > 0}>
+      <Presence when={conflicts().length > 0}>
         <ul class="studio-conflicts">
           <For each={conflicts()}>
             {(conflict) => (
@@ -330,7 +347,7 @@ export function ModConflictTool(props: { instances: InstanceDto[] }): import("so
             )}
           </For>
         </ul>
-      </Show>
+      </Presence>
     </ToolCard>
   );
 }
@@ -359,10 +376,13 @@ export function ManifestTool(props: { instances: InstanceDto[] }): import("solid
         onChange={setInstanceId}
         ariaLabel="选择整合包实例"
         options={props.instances.map((item) => ({ value: item.id, label: item.name }))}
+        placeholder="选择实例"
       />
       <Switch checked={includeDisabled()} onChange={setIncludeDisabled} label="包含已禁用的 Mod" />
-      <Show when={manifest()}>
-        <pre class="studio-code">{manifest()}</pre>
+      <Show when={manifest()} fallback={<NoInstance />}>
+        <Show when={!mods.isLoading} fallback={<ToolSkeleton height={160} />}>
+          <pre class="studio-code">{manifest()}</pre>
+        </Show>
         <div class="studio-tool__actions">
           <Button size="sm" variant="ghost" onClick={() => void copy("清单", manifest())}>复制 JSON</Button>
           <Button size="sm" variant="primary" onClick={() => downloadText(`${instance()?.name ?? "instance"}.manifest.json`, manifest(), "application/json")}>下载清单</Button>
@@ -391,8 +411,9 @@ export function ReportTool(props: { instances: InstanceDto[] }): import("solid-j
         onChange={setInstanceId}
         ariaLabel="选择要生成报告的实例"
         options={props.instances.map((item) => ({ value: item.id, label: item.name }))}
+        placeholder="选择实例"
       />
-      <Show when={report()}>
+      <Show when={report()} fallback={<NoInstance />}>
         <pre class="studio-code studio-code--report">{report()}</pre>
         <div class="studio-tool__actions">
           <Button size="sm" variant="ghost" onClick={() => void copy("实例报告", report())}>复制 Markdown</Button>
@@ -442,10 +463,10 @@ export function DiagnosticsTool(): import("solid-js").JSX.Element {
       <p class="studio-hint">不会包含访问令牌、账户密码或完整日志。生成后请预览再分享。</p>
       <div class="studio-tool__actions">
         <Button size="sm" variant="primary" icon={<AppIcon name="auto_fix" size={14} />} onClick={generate}>生成诊断</Button>
-        <Show when={generated()}>
+        <Presence when={generated()} class="studio-presence--row">
           <Button size="sm" variant="ghost" onClick={() => void copy("诊断信息", generated())}>复制</Button>
           <Button size="sm" variant="ghost" onClick={() => downloadText("flu-diagnostics.json", generated(), "application/json")}>下载</Button>
-        </Show>
+        </Presence>
       </div>
       <Show when={generated()}>
         <pre class="studio-code studio-code--short">{generated()}</pre>
@@ -471,10 +492,7 @@ export function MemoryCalculator(): import("solid-js").JSX.Element {
           label="Minecraft"
           options={["1.21.5", "1.21.4", "1.20.4", "1.20.1", "1.19.4", "1.18.2", "1.16.5"].map((value) => ({ value, label: value }))}
         />
-        <div class="studio-range">
-          <span>Mod 数量 <strong>{mods()}</strong></span>
-          <Slider min={0} max={400} step={10} value={mods()} onChange={setMods} label="Mod 数量" />
-        </div>
+        <Slider min={0} max={400} step={10} value={mods()} onChange={setMods} label="Mod 数量" />
       </div>
       <div class="studio-switch-row">
         <Switch checked={shaders()} onChange={setShaders} label="使用光影" />

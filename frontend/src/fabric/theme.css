@@ -54,15 +54,15 @@
   --fabric-radius-sm: 8px;
   --fabric-roundness: 0.4;
   --fabric-tuck: 15px;
-  --fabric-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --fabric-ease-out-cubic: cubic-bezier(0.33, 1, 0.68, 1);
-  --fabric-ease-in: cubic-bezier(0.5, 0, 0.75, 0);
+  --fabric-ease-out: cubic-bezier(0.32, 0.72, 0, 1);
+  --fabric-ease-out-cubic: cubic-bezier(0.32, 0.72, 0, 1);
+  --fabric-ease-in: cubic-bezier(0.4, 0, 0.6, 1);
   --fabric-ease-in-out: cubic-bezier(0.45, 0, 0.55, 1);
   --fabric-ease-in-out-quick: cubic-bezier(0.45, 0, 0.3, 1);
-  --fabric-ease-settle: cubic-bezier(0.3, 1.4, 0.5, 1);
-  --fabric-ease-spring: cubic-bezier(0.3, 1.5, 0.5, 1);
-  --fabric-ease-pop: cubic-bezier(0.3, 1.6, 0.5, 1);
-  --fabric-ease-chevron: cubic-bezier(0.2, 0.9, 0.2, 1);
+  --fabric-ease-settle: cubic-bezier(0.32, 0.72, 0, 1);
+  --fabric-ease-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --fabric-ease-pop: cubic-bezier(0.32, 0.72, 0, 1);
+  --fabric-ease-chevron: cubic-bezier(0.32, 0.72, 0, 1);
 }
 [data-theme="dark"] {
   color-scheme: dark;

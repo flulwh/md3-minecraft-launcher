@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import yauzl from "yauzl";
+import type yauzl from "yauzl";
 import { ResolvedNativeLibrary } from "../version/types.js";
 
 export interface ExtractionResult {
@@ -41,7 +41,9 @@ export function extractZipFiltered(
   excludePatterns: string[],
 ): Promise<ExtractionResult> {
   return new Promise((resolve, reject) => {
-    yauzl.open(zipPath, { lazyEntries: true, autoClose: true }, (err, zipfile) => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const zipLib = require("yauzl") as typeof yauzl;
+    zipLib.open(zipPath, { lazyEntries: true, autoClose: true }, (err, zipfile) => {
       if (err || !zipfile) {
         reject(err ?? new Error(`Unable to open zip ${zipPath}`));
         return;
@@ -149,8 +151,9 @@ export async function prepareNatives(
   const results: ExtractionResult[] = [];
   for (const lib of nativeLibs) {
     await ensureArtifact(lib.artifact);
-    const targetDir = path.join(nativesDir, lib.targetDirName);
-    results.push(await extractZipFiltered(lib.artifact.file, targetDir, lib.extractExclude));
+    // java.library.path points at nativesDir itself and the JVM does not
+    // search subdirectories, so every archive is extracted flat into it.
+    results.push(await extractZipFiltered(lib.artifact.file, nativesDir, lib.extractExclude));
   }
   return results;
 }

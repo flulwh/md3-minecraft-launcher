@@ -39,7 +39,7 @@ export function StateView(props: StateViewProps) {
         fallback={
           <Alert
             severity="error"
-            icon={<AppIcon name="error" size={22} />}
+            icon={<AppIcon name="error" size={16} />}
             action={
               <Show when={props.onRetry}>
                 <Button color="inherit" size="small" onClick={() => props.onRetry?.()}>
@@ -71,9 +71,9 @@ export function StateView(props: StateViewProps) {
             >
               <Box
                 sx={{
-                  width: 64,
-                  height: 64,
-                  borderRadius: "50%",
+                  width: 32,
+                  height: 32,
+                  borderRadius: "var(--c-r, 8px)",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
@@ -82,7 +82,7 @@ export function StateView(props: StateViewProps) {
                   mb: 1,
                 }}
               >
-                <AppIcon name={props.emptyIcon ?? "inbox"} size={30} />
+                <AppIcon name={props.emptyIcon ?? "inbox"} size={18} />
               </Box>
               <Box sx={{ typography: "h6" }}>{props.emptyTitle ?? "暂无内容"}</Box>
               <Show when={props.emptyDescription}>

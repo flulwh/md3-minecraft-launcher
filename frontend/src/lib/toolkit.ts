@@ -560,6 +560,9 @@ export function sessionDuration(session: { startedAt: string; endedAt: string | 
   return Math.max(0, end - start);
 }
 
+const localDayKey = (date: Date): string =>
+  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+
 export function playtimeStats(
   history: SessionLike[],
   live: LiveSession[],
@@ -592,8 +595,8 @@ export function playtimeStats(
   startOfToday.setHours(0, 0, 0, 0);
   const buckets: DayBucket[] = [];
   for (let offset = days - 1; offset >= 0; offset--) {
-    const date = new Date(startOfToday.getTime() - offset * 86_400_000);
-    const key = date.toISOString().slice(0, 10);
+    const date = new Date(startOfToday.getFullYear(), startOfToday.getMonth(), startOfToday.getDate() - offset);
+    const key = localDayKey(date);
     buckets.push({
       key,
       label: `${date.getMonth() + 1}/${date.getDate()}`,
@@ -613,7 +616,7 @@ export function playtimeStats(
     current.ms += duration;
     current.sessions += 1;
     byInstance.set(session.instanceId, current);
-    const key = new Date(session.startedAt).toISOString().slice(0, 10);
+    const key = localDayKey(new Date(session.startedAt));
     const bucket = dayMap.get(key);
     if (bucket) {
       bucket.ms += duration;

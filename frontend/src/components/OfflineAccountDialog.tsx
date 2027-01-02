@@ -26,6 +26,7 @@ export function OfflineAccountDialog(props: { open: boolean; onClose: () => void
       open={props.open}
       onClose={props.onClose}
       size="sm"
+      class="account-dialog"
       icon={<AppIcon name="person_add" size={19} />}
       title="添加离线账户"
       description="离线账户只在本机使用，适合单人或局域网联机；不会校验皮肤与身份。"
@@ -34,7 +35,7 @@ export function OfflineAccountDialog(props: { open: boolean; onClose: () => void
         <>
           <Button variant="ghost" onClick={props.onClose} disabled={login.isPending}>取消</Button>
           <Button variant="primary" onClick={submit} disabled={!valid()} loading={login.isPending}>
-            {login.isPending ? "创建中…" : "创建账户"}
+            创建账户
           </Button>
         </>
       }
@@ -43,6 +44,8 @@ export function OfflineAccountDialog(props: { open: boolean; onClose: () => void
         label="用户名"
         fullWidth
         autofocus
+        spellcheck={false}
+        autocomplete="off"
         value={username()}
         onInput={(event) => setUsername(event.currentTarget.value)}
         maxLength={16}
@@ -50,7 +53,7 @@ export function OfflineAccountDialog(props: { open: boolean; onClose: () => void
         hint="仅用于离线会话中的玩家名，可随时移除。"
         error={username().length > 0 && !valid() ? "用户名需要 1–16 个字符" : undefined}
         onKeyDown={(event) => {
-          if (event.key === "Enter" && valid() && !login.isPending) submit();
+          if (event.key === "Enter" && !event.isComposing && valid() && !login.isPending) submit();
         }}
       />
     </Dialog>

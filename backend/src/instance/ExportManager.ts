@@ -5,6 +5,7 @@ import { AppConfig } from "../config/env.js";
 import { Logger } from "../config/logger.js";
 import { InstanceService } from "../services/instance-service.js";
 import { assertInside } from "../utils/paths.js";
+import { externalGameDir, isExcludedPath, listGameEntries, nestedLauncherDirs } from "../utils/game-dir.js";
 import { MAX_EXPORT_BYTES, MAX_EXPORT_ENTRIES } from "../utils/zip-safety.js";
 
 export interface ExportManifest {
@@ -132,8 +133,9 @@ export class ExportManager {
     const inst = await this.instances.get(instanceId);
     await this.instances.assertIdle(instanceId);
 
-    const src = path.join(this.config.instancesDir, instanceId);
-    assertInside(this.config.instancesDir, src);
+    const custom = externalGameDir(this.config, instanceId, inst);
+    const src = custom ?? path.join(this.config.instancesDir, instanceId);
+    if (!custom) assertInside(this.config.instancesDir, src);
     if (!fs.existsSync(src)) {
       throw new Error(`Instance directory missing: ${src}`);
     }
@@ -152,7 +154,10 @@ export class ExportManager {
 
     this.logger.info({ instanceId, fileName, includeSaves }, "export starting");
 
-    const collected = await collectFiles(src, includeSaves, maxEntries, maxBytes);
+    const collected = await collectFiles(src, includeSaves, maxEntries, maxBytes, {
+      topLevel: custom ? new Set(listGameEntries(this.config, custom, "export")) : null,
+      excluded: nestedLauncherDirs(this.config, src),
+    });
 
     if (isMrpack) return this.writeMrpack(instanceId, inst, collected, dest, fileName, opts);
 
@@ -261,6 +266,7 @@ async function collectFiles(
   includeSaves: boolean,
   maxEntries: number,
   maxBytes: number,
+  scope: { topLevel: Set<string> | null; excluded: string[] },
 ): Promise<CollectResult> {
   const files: ArchiveFile[] = [];
   const excludedSet = new Set<string>();
@@ -282,6 +288,8 @@ async function collectFiles(
     for (const name of names) {
       const realPath = path.join(dir, name);
       const rel = relDir ? `${relDir}/${name}` : name;
+      if (scope.topLevel && dir === root && !scope.topLevel.has(name)) continue;
+      if (isExcludedPath(scope.excluded, realPath)) continue;
       let stat: fs.Stats;
       try {
         stat = await fs.promises.lstat(realPath);
@@ -317,7 +325,7 @@ async function collectFiles(
     }
   };
 
-  await walk(root, "");
+  await walk(root, scope.topLevel ? ".minecraft" : "");
   return { files, excluded: [...excludedSet].sort(), totalBytes };
 }
 

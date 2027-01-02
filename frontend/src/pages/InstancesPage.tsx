@@ -1,3 +1,4 @@
+import { NAV_NAMES } from "../lib/navNames";
 import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
 import { A, useNavigate } from "@solidjs/router";
 import { usePageSearchParams } from "../layout/KeepAlivePages";
@@ -8,12 +9,12 @@ import { CreateInstanceDialog } from "../components/CreateInstanceDialog";
 import { ImportInstanceDialog } from "../components/ImportInstanceDialog";
 import { InstanceActions } from "../components/InstanceActions";
 import { InstanceCard } from "../components/InstanceCard";
-import { InstanceCover } from "../components/InstanceCover";
+import { FadeShow, InstanceCover } from "../components/InstanceCover";
 import { AppIcon } from "../design-system/AppIcon";
 import { useHistorySessions, useInstances, useUpdateInstance } from "../hooks/queries";
 import { startLaunch, stopSession } from "../lib/actions";
 import { launchStore } from "../stores/launchStore";
-import { fmtRelative, loaderLabel } from "../lib/format";
+import { fmtBytes, fmtRelative, loaderLabel } from "../lib/format";
 import { copyText } from "../lib/toolkit";
 import { workspaceStore } from "../stores/workspaceStore";
 import { toast } from "../stores/toastStore";
@@ -80,7 +81,7 @@ export function InstancesPage() {
   createEffect(() => {
     if (!collectionId()) return;
     if (!collections().some((collection) => collection.id === collectionId())) {
-      setSearchParams({}, { replace: true });
+      setSearchParams({ collection: undefined }, { replace: true });
     }
   });
 
@@ -165,7 +166,7 @@ export function InstancesPage() {
     setLoaderFilter("all");
     setScopeFilter("all");
     setTagFilter("");
-    if (collectionId()) setSearchParams({}, { replace: true });
+    if (collectionId()) setSearchParams({ collection: undefined }, { replace: true });
   };
 
   const selectedInstances = createMemo(() =>
@@ -232,19 +233,18 @@ export function InstancesPage() {
   };
 
   return (
-    <div class="fabric-page page">
+    <div class="fabric-page page page--instances">
       <PageHeader
-        eyebrow="库"
-        title="实例"
+        title={NAV_NAMES.instances}
         description="每个实例都是一套独立的版本、加载器与存档。"
         meta={
           <span class="page-meta">
-            <strong>{total()}</strong> 个实例
+            <span><strong>{total()}</strong> 个实例</span>
             <span class="home-hero__dot" />
-            <strong>{instances.data?.filter((i) => i.favorite).length ?? 0}</strong> 个收藏
+            <span><strong>{instances.data?.filter((i) => i.favorite).length ?? 0}</strong> 个收藏</span>
             <Show when={runningCount() > 0}>
               <span class="home-hero__dot" />
-              <strong>{runningCount()}</strong> 个运行中
+              <span><strong>{runningCount()}</strong> 个运行中</span>
             </Show>
           </span>
         }
@@ -279,6 +279,7 @@ export function InstancesPage() {
           <ChipToggle active={scopeFilter() === "running"} onClick={() => setScopeFilter("running")}>运行中</ChipToggle>
         </div>
         <div class="page-toolbar__spacer" />
+        <div class="instance-toolbar__end">
         <Select
           class="page-toolbar__select"
           size="sm"
@@ -323,12 +324,13 @@ export function InstancesPage() {
             </IconButton>
           </Tip>
         </div>
+        </div>
       </div>
 
       <Show when={collections().length > 0}>
         <div class="instance-collections" role="group" aria-label="按集合筛选">
-          <span class="instance-collections__label"><AppIcon name="group" size={14} />集合</span>
-          <ChipToggle active={!collectionId()} onClick={() => setSearchParams({}, { replace: true })}>全部</ChipToggle>
+          <span class="instance-collections__label"><AppIcon name="collections" size={14} />集合</span>
+          <ChipToggle active={!collectionId()} onClick={() => setSearchParams({ collection: undefined }, { replace: true })}>全部</ChipToggle>
           <For each={collections()}>
             {(collection) => (
               <ChipToggle
@@ -345,7 +347,7 @@ export function InstancesPage() {
         </div>
       </Show>
 
-      <Show when={selectMode()}>
+      <FadeShow when={selectMode()}>
         <div class="instance-bulkbar" role="toolbar" aria-label="批量操作">
           <div class="instance-bulkbar__count">
             <strong>{selectedIds().length}</strong>
@@ -367,7 +369,7 @@ export function InstancesPage() {
           <Button size="sm" variant="primary" disabled={selectedIds().length < 2 || selectedIds().length > 4} onClick={() => setCompareOpen(true)}>比较</Button>
           <IconButton label="退出批量选择" size="sm" onClick={exitSelect}><AppIcon name="close" size={15} /></IconButton>
         </div>
-      </Show>
+      </FadeShow>
 
       <Show when={instances.isLoading}>
         <div class="instance-grid" aria-busy="true" aria-label="正在载入实例">
@@ -375,14 +377,17 @@ export function InstancesPage() {
             {() => (
               <div class="fk-card instance-skeleton">
                 <div class="instance-card__head">
-                  <Skeleton width={62} height={62} radius={18} />
+                  <Skeleton width={40} height={40} radius={6} />
                   <div class="instance-card__loading-lines">
-                    <Skeleton width="55%" height={14} />
-                    <Skeleton width="35%" height={10} />
+                    <Skeleton width="55%" height={12} radius={4} />
+                    <Skeleton width="38%" height={10} radius={4} />
                   </div>
                 </div>
-                <Skeleton width="70%" height={20} radius={999} />
-                <Skeleton width="100%" height={34} radius={10} />
+                <Skeleton width={96} height={22} radius={6} />
+                <div class="instance-card__foot">
+                  <Skeleton width="45%" height={10} radius={4} />
+                  <Skeleton width={60} height={24} radius={6} />
+                </div>
               </div>
             )}
           </For>
@@ -497,7 +502,7 @@ export function InstancesPage() {
         onClose={() => setBulkCollectionOpen(false)}
         title="加入集合"
         description="选择目标集合；已在集合中的实例会自动跳过。"
-        icon={<AppIcon name="group" size={20} />}
+        icon={<AppIcon name="collections" size={20} />}
         size="sm"
         actions={
           <>
@@ -591,6 +596,7 @@ function InstanceRow(props: {
       />
       <Show when={props.selectMode}>
         <Checkbox
+          class="instance-row__check"
           checked={Boolean(props.selected)}
           onChange={() => props.onToggle?.()}
           label={<span class="sr-only">选择 {props.instance.name}</span>}
@@ -609,7 +615,7 @@ function InstanceRow(props: {
           <span class="instance-row__tag">+{props.instance.tags.length - 2}</span>
         </Show>
       </div>
-      <span class="instance-row__memory">{props.instance.memoryMaxMb} MB</span>
+      <span class="instance-row__memory">{fmtBytes((props.instance.memoryMaxMb ?? 0) * 1024 * 1024)}</span>
       <div class="instance-row__tools">
         <IconButton
           label={props.instance.favorite ? "取消收藏" : "收藏"}

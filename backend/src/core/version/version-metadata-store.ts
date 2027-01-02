@@ -63,6 +63,7 @@ export class VersionMetadataStore {
     const json = await this.fetchRemote(entry);
     fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
     fs.writeFileSync(cacheFile, JSON.stringify(json));
+    delete this.cacheIndex;
     return { json, source: "remote" };
   }
 
@@ -75,6 +76,53 @@ export class VersionMetadataStore {
       path.join(dir, `${id}.json`),
       JSON.stringify(json, null, 2),
     );
+  }
+
+  /**
+   * Reads version metadata that is already on disk, without touching the
+   * network. Vanilla metadata is only kept in the sha1-keyed cache, so that
+   * cache is indexed by the id stored inside each file.
+   */
+  readOffline(id: string): VersionJson | null {
+    const localFile = this.localVersionFile(id);
+    if (localFile && fs.existsSync(localFile)) return this.readAndValidate(localFile, id);
+    if (this.isLoaderId(id)) return null;
+    return this.cachedVersions().get(id) ?? null;
+  }
+
+  private cacheIndex?: { stamp: number; byId: Map<string, VersionJson> };
+
+  private cachedVersions(): Map<string, VersionJson> {
+    let stamp: number;
+    try {
+      stamp = fs.statSync(this.config.cacheDir).mtimeMs;
+    } catch {
+      return new Map();
+    }
+    if (this.cacheIndex?.stamp === stamp) return this.cacheIndex.byId;
+    const byId = new Map<string, VersionJson>();
+    const seen = new Map<string, number>();
+    let names: string[] = [];
+    try {
+      names = fs.readdirSync(this.config.cacheDir);
+    } catch {
+      return byId;
+    }
+    for (const name of names) {
+      if (!/^version-.+\.json$/.test(name)) continue;
+      const file = path.join(this.config.cacheDir, name);
+      try {
+        const mtime = fs.statSync(file).mtimeMs;
+        const json = this.readAndValidate(file, "");
+        if ((seen.get(json.id) ?? -1) > mtime) continue;
+        seen.set(json.id, mtime);
+        byId.set(json.id, json);
+      } catch {
+        /* unreadable cache entries are ignored; getRaw() cleans them up */
+      }
+    }
+    this.cacheIndex = { stamp, byId };
+    return byId;
   }
 
   hasLocal(id: string): boolean {

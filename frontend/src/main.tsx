@@ -10,12 +10,21 @@ import "./fabric/interaction.css";
 import "./fabric/unify.css";
 import "./fabric/premium.css";
 import "./fabric/iteration20.css";
-import "@usefluid/motion/theme.css";
 import "./fabric/fluid.css";
 import "./fabric/chrome.css";
+import "./fabric/dusk.css";
+import "./fabric/glass.css";
+import "./fabric/compact.css";
+import "./fabric/polish/index.css";
 import { App } from "./App";
+import { initPersonalize } from "./personalize";
+import { migrateThemeDefaults, syncWindowTheme } from "./theme/migrateDefaults";
 
 const rootEl = document.getElementById("root");
 if (!rootEl) throw new Error("missing #root");
+
+migrateThemeDefaults();
+syncWindowTheme();
+initPersonalize();
 
 render(() => <App />, rootEl);

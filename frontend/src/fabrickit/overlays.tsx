@@ -1,11 +1,9 @@
 import {
-  createEffect, createSignal, createUniqueId, For, onCleanup, onMount, Show, type JSX,
+  createEffect, createSignal, createUniqueId, onCleanup, Show, type JSX,
 } from "solid-js";
 import { Portal } from "solid-js/web";
 import { AppIcon } from "../design-system/AppIcon";
 import { createOverlayPresence } from "../fluid/dialogIsland";
-import { toastMotion } from "../fluid/islandToast";
-import { toastStore, type ToastItem } from "../stores/toastStore";
 import { Button, cx, IconButton } from "./core";
 
 export interface DialogProps {
@@ -45,6 +43,8 @@ export function Dialog(props: DialogProps): JSX.Element {
     document.body.style.overflow = "hidden";
     queueMicrotask(() => {
       const target = panel?.querySelector<HTMLElement>("[data-autofocus]")
+        ?? panel?.querySelector<HTMLElement>(".fk-dialog__body :is(button, input, select, textarea, [href]):not(:disabled, [type=file], [type=hidden])")
+        ?? panel?.querySelector<HTMLElement>(".fk-dialog__actions .fui-btn--primary:not(:disabled)")
         ?? panel?.querySelector<HTMLElement>("button, input, select, textarea, [href]");
       target?.focus();
     });
@@ -181,6 +181,8 @@ export interface MenuProps {
   children: JSX.Element;
   align?: "start" | "end";
   label?: string;
+  /** Size guess used before the panel mounts. */
+  estimate?: { width: number; height: number };
 }
 
 export function Menu(props: MenuProps): JSX.Element {
@@ -192,8 +194,8 @@ export function Menu(props: MenuProps): JSX.Element {
     const anchor = props.anchor;
     if (!anchor) return;
     const box = anchor.getBoundingClientRect();
-    const width = Math.max(panel?.offsetWidth ?? 196, 196);
-    const height = panel?.offsetHeight ?? 180;
+    const width = Math.max(panel?.offsetWidth ?? props.estimate?.width ?? 196, 196);
+    const height = panel?.offsetHeight ?? props.estimate?.height ?? 180;
     const below = window.innerHeight - box.bottom;
     const top = below < height + 12 ? Math.max(8, box.top - height - 6) : box.bottom + 6;
     const left = props.align === "end" ? box.right - width : box.left;
@@ -216,7 +218,7 @@ export function Menu(props: MenuProps): JSX.Element {
     document.addEventListener("mousedown", onPointer);
     document.addEventListener("keydown", onKey);
     window.addEventListener("resize", onScroll);
-    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
     onCleanup(() => {
       document.removeEventListener("mousedown", onPointer);
       document.removeEventListener("keydown", onKey);
@@ -280,54 +282,4 @@ export function MenuSeparator(): JSX.Element {
   return <div class="fk-menu__separator" role="separator" />;
 }
 
-const TOAST_ICON = {
-  success: "check_circle",
-  error: "error",
-  warning: "warning",
-  info: "info",
-} as const;
 
-function ToastCard(props: { item: ToastItem }): JSX.Element {
-  let node!: HTMLDivElement;
-  let animation: Animation | undefined;
-  let closing = false;
-  const dismiss = () => {
-    if (closing) return;
-    closing = true;
-    animation?.cancel();
-    animation = toastMotion(node, true);
-    const remove = () => { if (node.isConnected) toastStore.getState().dismiss(props.item.id); };
-    if (animation) animation.finished.then(remove, remove);
-    else remove();
-  };
-  onMount(() => {
-    animation = toastMotion(node);
-    const timer = window.setTimeout(dismiss, 5200);
-    onCleanup(() => {
-      window.clearTimeout(timer);
-      animation?.cancel();
-    });
-  });
-  return (
-    <div ref={node} class="fk-toast" data-kind={props.item.severity} role={props.item.severity === "error" ? "alert" : "status"}>
-      <span class="fk-toast__icon" aria-hidden="true">
-        <AppIcon name={TOAST_ICON[props.item.severity] ?? "info"} size={18} />
-      </span>
-      <span class="fk-toast__text">{props.item.message}</span>
-      <button type="button" class="fk-toast__close" aria-label="关闭通知" onClick={dismiss}>
-        <AppIcon name="close" size={14} />
-      </button>
-    </div>
-  );
-}
-
-export function Toaster(): JSX.Element {
-  const toasts = toastStore((state) => state.toasts);
-  return (
-    <Portal>
-      <div class="fk-toaster" aria-live="polite" aria-label="通知">
-        <For each={toasts()}>{(item) => <ToastCard item={item} />}</For>
-      </div>
-    </Portal>
-  );
-}

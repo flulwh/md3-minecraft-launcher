@@ -1,4 +1,6 @@
-import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { NAV_NAMES } from "../lib/navNames";
+import { For, Show, createEffect, createMemo, createSignal, on, onCleanup } from "solid-js";
+import { animateSurface } from "../fluid/compositor";
 import { useNavigate } from "@solidjs/router";
 import { AppIcon } from "../design-system/AppIcon";
 import { DownloadTaskRow, type DownloadControlAction } from "../components/DownloadTaskRow";
@@ -6,6 +8,7 @@ import {
   computeScrollAnchorDelta,
   computeVirtualRange,
   createRowLayout,
+  settledData,
   type HeightUpdate,
   type RowLayout,
 } from "../components/downloadListLayout";
@@ -43,6 +46,8 @@ const FILTERS: Array<{ key: StatusFilter; label: string; hint: string }> = [
   { key: "failed", label: "失败", hint: "仅显示失败的历史任务" },
   { key: "cancelled", label: "已取消", hint: "仅显示已取消的历史任务" },
 ];
+
+const FILTER_OPTIONS = FILTERS.map((f) => ({ value: f.key, label: f.label }));
 
 // Only the rows intersecting the scroll viewport (plus a small overscan) exist
 // in the DOM. A large asset install can produce thousands of tasks, and
@@ -86,7 +91,8 @@ export function DownloadsPage() {
     control.mutate({ taskId, action });
   };
 
-  const tasksWithStatus = (statuses: string[]) => (downloads.data?.tasks ?? []).filter((task) => statuses.includes(task.status));
+  const data = () => settledData(downloads);
+  const tasksWithStatus = (statuses: string[]) => (data()?.tasks ?? []).filter((task) => statuses.includes(task.status));
   const bulkControl = async (action: DownloadControlAction, statuses: string[], label: string): Promise<void> => {
     const targets = tasksWithStatus(statuses);
     if (targets.length === 0) return;
@@ -123,8 +129,9 @@ export function DownloadsPage() {
   };
 
   const tasks = createMemo(() => {
-    if (!downloads.data) return [];
-    return downloads.data.tasks
+    const current = data();
+    if (!current) return [];
+    return current.tasks
       .slice()
       .sort((a, b) => {
         const rank = (t: { status: string }): number =>
@@ -133,7 +140,7 @@ export function DownloadsPage() {
       });
   });
 
-  const stats = () => downloads.data?.stats;
+  const stats = () => data()?.stats;
 
   const filtered = createMemo(() => {
     let list = tasks();
@@ -175,16 +182,19 @@ export function DownloadsPage() {
     pendingHeightChanges.clear();
     const el = listRef;
     if (!previous || !el) return;
-    const delta = computeScrollAnchorDelta(previous, updates, el.scrollTop);
+    const current = el.scrollTop;
+    const delta = computeScrollAnchorDelta(previous, updates, current);
     if (delta === 0) return;
-    const nextScrollTop = Math.max(0, el.scrollTop + delta);
+    const nextScrollTop = Math.max(0, current + delta);
     el.scrollTop = nextScrollTop;
     setScrollTop(nextScrollTop);
   });
 
+  const hasRows = createMemo(() => filtered().length > 0);
+
   // Measure the scroll viewport so the window adapts to resized windows.
   createEffect(() => {
-    void filtered().length;
+    void hasRows();
     void downloads.isLoading;
     void downloads.error;
     const el = listRef;
@@ -207,6 +217,11 @@ export function DownloadsPage() {
     setScrollTop(0);
   });
 
+  // The virtual list is excluded from the shared reveal motion.
+  createEffect(on(statusFilter, () => {
+    if (listRef) animateSurface(listRef, { opacity: 0.4 }, { opacity: 1 }, "glide", 220);
+  }, { defer: true }));
+
   const virtual = createMemo(() => {
     const currentLayout = layout();
     const maxScrollTop = Math.max(0, currentLayout.totalHeight - viewportHeight());
@@ -221,8 +236,7 @@ export function DownloadsPage() {
   return (
     <div class="fabric-page page page--downloads">
       <PageHeader
-        eyebrow="任务"
-        title="下载"
+        title={NAV_NAMES.downloads}
         description="游戏文件、组件库与资源文件的实时任务；历史记录不会丢失。"
         meta={
           <span class="page-meta">
@@ -242,21 +256,22 @@ export function DownloadsPage() {
       />
 
       <dl class="dl-stats" aria-label="下载概况">
-        <Stat icon="downloading" label="进行中 / 排队" value={stats() ? String(stats()!.active + stats()!.queued) : "—"} tone="accent" />
-        <Stat icon="speed" label="总速度" value={stats() ? fmtSpeed(stats()!.aggregateSpeedBps) : "—"} />
-        <Stat icon="check_circle" label="已完成" value={stats() ? String(stats()!.completedTotal) : "—"} />
-        <Stat icon="error" label="失败" value={stats() ? String(stats()!.failedTotal) : "—"} tone={stats()?.failedTotal ? "danger" : undefined} />
+        <Stat label="进行中 / 排队" value={stats() ? String(stats()!.active + stats()!.queued) : "—"} tone="accent" />
+        <Stat label="总速度" value={stats() ? fmtSpeed(stats()!.aggregateSpeedBps) : "—"} />
+        <Stat label="已完成" value={stats() ? String(stats()!.completedTotal) : "—"} />
+        <Stat label="失败" value={stats() ? String(stats()!.failedTotal) : "—"} tone={stats()?.failedTotal ? "danger" : undefined} />
       </dl>
 
-      <ActiveInstalls installs={installs()} instances={instances.data ?? []} navigate={navigate} />
+      <ActiveInstalls installs={installs()} instances={settledData(instances) ?? []} navigate={navigate} />
 
       <div class="dl-controls">
         <div class="dl-filters" role="group" aria-label="按状态筛选">
-          <Segmented options={FILTERS.map((f) => ({ value: f.key, label: f.label }))} value={statusFilter()} onChange={setStatusFilter} ariaLabel="按状态筛选" size="sm" />
+          <Segmented options={FILTER_OPTIONS} value={statusFilter()} onChange={setStatusFilter} ariaLabel="按状态筛选" size="sm" />
         </div>
         <SearchInput value={query()} onInput={setQuery} placeholder="筛选文件或类型…" label="筛选下载任务" size="sm" class="dl-search" />
       </div>
 
+      <Show when={tasks().length > 0 || bulkBusy()}>
       <div class="dl-bulk" role="toolbar" aria-label="批量任务操作">
         <span class="dl-bulk__label"><AppIcon name="list_alt" size={14} />批量</span>
         <Button
@@ -284,20 +299,21 @@ export function DownloadsPage() {
         >
           取消进行中
         </Button>
-        <span class="dl-bulk__spacer" />
-        <Button size="sm" variant="ghost" disabled={tasksWithStatus(["failed"]).length === 0} onClick={copyErrors}>复制失败原因</Button>
-        <Button size="sm" variant="ghost" icon={<AppIcon name="download" size={14} />} disabled={filtered().length === 0} onClick={exportTasks}>导出列表</Button>
         <Show when={query() || statusFilter() !== "all"}>
           <Button size="sm" variant="link" onClick={() => { setQuery(""); setStatusFilter("all"); }}>清除筛选</Button>
         </Show>
+        <span class="dl-bulk__spacer" />
+        <Button size="sm" variant="ghost" disabled={tasksWithStatus(["failed"]).length === 0} onClick={copyErrors}>复制失败原因</Button>
+        <Button size="sm" variant="ghost" icon={<AppIcon name="download" size={14} />} disabled={filtered().length === 0} onClick={exportTasks}>导出列表</Button>
       </div>
+      </Show>
 
       <Show when={downloads.isLoading}>
         <div class="fk-card dl-skeleton" aria-busy="true">
           <For each={[0, 1, 2, 3]}>
             {() => (
               <div class="dl-skeleton__row">
-                <Skeleton width={34} height={34} radius={10} />
+                <Skeleton width={28} height={28} radius={6} />
                 <div class="dl-skeleton__lines"><Skeleton width="32%" height={11} /><Skeleton width="100%" height={5} radius={999} /></div>
               </div>
             )}
@@ -389,10 +405,9 @@ export function DownloadsPage() {
   );
 }
 
-function Stat(props: { icon: string; label: string; value: string; tone?: "accent" | "danger" }) {
+function Stat(props: { label: string; value: string; tone?: "accent" | "danger" }) {
   return (
     <div class="dl-stat" data-tone={props.tone}>
-      <div class="dl-stat__icon" aria-hidden="true"><AppIcon name={props.icon} size={15} /></div>
       <div>
         <dt>{props.label}</dt>
         <dd>{props.value}</dd>
@@ -425,7 +440,7 @@ function ActiveInstalls(props: {
         <For each={live()}>
           {(s) => {
             const inst = () => props.instances.find((i) => i.id === s.instanceId);
-            const determinate = () => (s.phase === "DOWNLOADING" && s.totalBytes > 0) || (s.phase === "PREPARING" && s.totalBytes > 0);
+            const determinate = () => (["DOWNLOADING", "PAUSED"].includes(s.phase) && s.totalBytes > 0) || (s.phase === "PREPARING" && s.totalBytes > 0);
             const tone = () => {
               const color = installPhaseColor(s.phase);
               return color === "error" ? "danger" as const : color === "warning" ? "warning" as const : color === "success" ? "success" as const : "accent" as const;

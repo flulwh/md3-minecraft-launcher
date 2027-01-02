@@ -10,6 +10,7 @@ const STICKY_PATHS = new Set([
   "/settings",
   "/help",
   "/multiplayer",
+  "/versions",
 ]);
 
 /** Evicts the least recently used pages. The newest path in `recency` is on screen and always stays. */

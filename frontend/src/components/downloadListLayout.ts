@@ -126,3 +126,13 @@ export function computeScrollAnchorDelta(
   }
   return delta;
 }
+
+/**
+ * Reads query data without suspending. solid-query backs `.data` with a Solid
+ * resource, so reading it while nothing has loaded triggers the route-level
+ * Suspense and replaces the whole page.
+ */
+export function settledData<T>(query: { readonly data: T | undefined; readonly isPending?: boolean; readonly isLoading?: boolean; readonly dataUpdatedAt?: number }): T | undefined {
+  if (query.isPending || query.isLoading || query.dataUpdatedAt === 0) return undefined;
+  return query.data;
+}

@@ -27,6 +27,7 @@ vi.mock("../src/hooks/queries", () => ({
     query.searchParams = params();
     return { data: { items: [], total: query.total, offset: 0, limit: 30, hasMore: false }, isLoading: false, error: null, isFetching: false, refetch: vi.fn() };
   },
+  useChineseMarket: () => ({ data: undefined, error: null, isFetching: false, refetch: vi.fn() }),
   useMarketProviders: () => ({ data: query.providers }),
   useMarketHome: () => ({
     data: { featured: [], popular: [], updated: [] },

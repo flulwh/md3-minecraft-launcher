@@ -93,6 +93,17 @@ export function verifyApiToken(expected: string, candidate: string | null | unde
   return crypto.timingSafeEqual(expectedHash, candidateHash);
 }
 
+/** Verifier bound to one expected token; hashes that token only once. */
+export function createApiTokenVerifier(expected: string): (candidate: string | null | undefined) => boolean {
+  if (expected.length === 0) return () => false;
+  const expectedHash = crypto.createHash("sha256").update(expected, "utf8").digest();
+  return (candidate) => {
+    if (!candidate) return false;
+    const candidateHash = crypto.createHash("sha256").update(candidate, "utf8").digest();
+    return crypto.timingSafeEqual(expectedHash, candidateHash);
+  };
+}
+
 type HeaderValue = string | string[] | undefined;
 type HeaderBag = Record<string, HeaderValue>;
 

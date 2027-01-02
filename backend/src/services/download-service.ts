@@ -7,10 +7,11 @@ import { EventBus, Events, DownloadProgressData } from "../websocket/events.js";
 import { DownloadManager, TaskOutcome } from "../core/download/download-manager.js";
 import { DownloadRequest, DownloadTaskSnapshot } from "../core/download/types.js";
 import { ResolvedLibrary, ResolvedNativeLibrary, ResolvedVersion } from "../core/version/types.js";
-import { AssetService, AssetIndexContent } from "../core/assets/asset-service.js";
+import { AssetService, AssetIndexContent, EnsureAssetsOptions } from "../core/assets/asset-service.js";
 import { LibraryResolver } from "../core/libraries/library-resolver.js";
 import { currentRuntime } from "../utils/runtime-env.js";
 import { prepareNatives } from "../core/natives/native-extractor.js";
+import { withNeoForgeMirror } from "../core/loaders/installer-adapters.js";
 import { urlCandidates, clientJarMirrorUrls, MirrorConfig, MirrorMode } from "../infrastructure/mirror/mirrors.js";
 import { assertInside } from "../utils/paths.js";
 import type { SettingsService } from "./settings-service.js";
@@ -187,7 +188,7 @@ export class DownloadService {
     const requests: DownloadRequest[] = libraries
       .filter((lib) => lib.artifact.urls.length > 0)
       .map((lib) => ({
-        urls: lib.artifact.urls.flatMap((u) => urlCandidates(u, mirror)),
+        urls: withNeoForgeMirror(lib.artifact.urls.flatMap((u) => urlCandidates(u, mirror))),
         dest: lib.artifact.file,
         ...(lib.artifact.sha1 !== undefined ? { sha1: lib.artifact.sha1 } : {}),
         ...(lib.artifact.size !== undefined ? { size: lib.artifact.size } : {}),
@@ -237,15 +238,21 @@ export class DownloadService {
   async ensureAssets(
     index: AssetIndexContent,
     indexId: string,
-    opts?: { deepVerify?: boolean },
-  ): Promise<{ completed: number; failed: number; paused: number }> {
+    opts?: EnsureAssetsOptions,
+  ): Promise<{ completed: number; failed: number; paused: number; cancelled?: number }> {
     return this.assets.ensureAssets(index, indexId, opts);
   }
 
   /** Full provisioning pipeline used by launch + repair. */
   async provision(
     resolved: ResolvedVersion,
-    opts: { nativesDir: string; deepVerifyAssets?: boolean; mirrorVersionId?: string },
+    opts: {
+      nativesDir: string;
+      deepVerifyAssets?: boolean;
+      mirrorVersionId?: string;
+      onAssetsPlanned?: (requests: DownloadRequest[]) => void;
+      shouldStop?: () => boolean;
+    },
   ): Promise<ProvisionResult> {
     const resolver = new LibraryResolver(this.config);
     const resolution = resolver.resolve(resolved.libraries, currentRuntime());
@@ -262,23 +269,23 @@ export class DownloadService {
     const client = await this.ensureClientJarResult(resolved, {
       mirrorVersionId: opts.mirrorVersionId ?? resolved.id,
     });
-    if (client.paused > 0) return pausedResult(client.path, client.paused);
+    if (client.paused > 0 || opts.shouldStop?.()) return pausedResult(client.path, client.paused);
 
     const libraryPaused = await this.ensureLibraries(resolution.classpath);
-    if (libraryPaused > 0) return pausedResult(client.path, libraryPaused);
+    if (libraryPaused > 0 || opts.shouldStop?.()) return pausedResult(client.path, libraryPaused);
     const nativePaused = await this.ensureNativeJars(resolution.natives);
-    if (nativePaused > 0) return pausedResult(client.path, nativePaused);
+    if (nativePaused > 0 || opts.shouldStop?.()) return pausedResult(client.path, nativePaused);
     await this.extractNatives(resolution.natives, opts.nativesDir);
 
     const assetIndex = await this.ensureAssetIndex(resolved);
+    if (opts.shouldStop?.()) return pausedResult(client.path, 0);
     const indexId = resolved.assetIndex?.id ?? "legacy";
-    const assetStats =
+    const assetStats: { completed: number; failed: number; paused: number; cancelled?: number } =
       Object.keys(assetIndex.objects).length > 0
-        ? await this.ensureAssets(
-            assetIndex,
-            indexId,
-            opts.deepVerifyAssets === true ? { deepVerify: true } : {},
-          )
+        ? await this.ensureAssets(assetIndex, indexId, {
+            ...(opts.deepVerifyAssets === true ? { deepVerify: true } : {}),
+            ...(opts.onAssetsPlanned ? { onPlanned: opts.onAssetsPlanned } : {}),
+          })
         : { completed: 0, failed: 0, paused: 0 };
 
     return {
@@ -288,7 +295,7 @@ export class DownloadService {
       nativesDir: opts.nativesDir,
       assetIndex,
       downloaded: assetStats.completed,
-      failed: assetStats.failed,
+      failed: assetStats.failed + (assetStats.cancelled ?? 0),
       paused: assetStats.paused,
     };
   }
@@ -320,7 +327,10 @@ export class DownloadService {
    */
   private async runBatch(requests: DownloadRequest[]): Promise<number> {
     if (requests.length === 0) return 0;
-    const outcomes = requests.map((r) => this.downloads.enqueue(r).outcome);
+    const outcomes = requests.map((r) => {
+      const handle = this.downloads.enqueue(r);
+      return handle.batchOutcome ?? handle.outcome;
+    });
     const results = await Promise.all(outcomes);
     const failures = results.filter((r: TaskOutcome) => r.status === "failed");
     const paused = results.filter((r: TaskOutcome) => r.status === "paused").length;
@@ -379,6 +389,7 @@ export function wireDownloadEvents(manager: DownloadManager, bus: EventBus): voi
   };
 
   manager.events.on("progress", (snap: DownloadTaskSnapshot) => {
+    if (snap.progressPct >= 100) return;
     const data: DownloadProgressData = {
       taskId: snap.taskId,
       kind: snap.kind,
@@ -388,14 +399,19 @@ export function wireDownloadEvents(manager: DownloadManager, bus: EventBus): voi
       speedBps: Math.round(snap.speedBps),
       etaSec: snap.etaSec,
     };
-    if (snap.progressPct >= 100) return;
     progresses.set(snap.taskId, data);
-    if (!progressTimer) progressTimer = setTimeout(flushProgresses, PROGRESS_FLUSH_MS);
+    if (!progressTimer) {
+      progressTimer = setTimeout(flushProgresses, PROGRESS_FLUSH_MS);
+      progressTimer.unref?.();
+    }
   });
   manager.events.on("task-completed", (snap: DownloadTaskSnapshot) => {
     progresses.delete(snap.taskId);
     completed.push({ taskId: snap.taskId, kind: snap.kind, dest: snap.dest });
-    if (!flushTimer) flushTimer = setTimeout(flushCompletions, COMPLETION_FLUSH_MS);
+    if (!flushTimer) {
+      flushTimer = setTimeout(flushCompletions, COMPLETION_FLUSH_MS);
+      flushTimer.unref?.();
+    }
   });
   manager.events.on("task-failed", (snap: DownloadTaskSnapshot) => {
     progresses.delete(snap.taskId);

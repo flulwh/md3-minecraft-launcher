@@ -19,6 +19,11 @@ export interface AssetObject {
   size: number;
 }
 
+export interface EnsureAssetsOptions {
+  deepVerify?: boolean;
+  onPlanned?: (requests: DownloadRequest[]) => void;
+}
+
 export interface AssetIndexContent {
   objects: Record<string, AssetObject>;
   virtual?: boolean;
@@ -81,14 +86,14 @@ export class AssetService {
       fs.mkdirSync(path.dirname(indexPath), { recursive: true });
       this.logger.debug({ indexId: indexMeta.id }, "downloading asset index");
       const mirror = await this.getMirrorConfig();
-      const outcome = await this.downloads.enqueue({
+      const handle = this.downloads.enqueue({
         urls: urlCandidates(indexMeta.url, mirror),
         dest: indexPath,
         sha1: indexMeta.sha1,
         size: indexMeta.size,
         kind: "asset-index",
-      }).outcome;
-      const result = await outcome;
+      });
+      const result = await (handle.batchOutcome ?? handle.outcome);
       if (result.status !== "completed") {
         throw new Error(`Failed to download asset index ${indexMeta.id}: ${result.snapshot.error ?? "unknown"}`);
       }
@@ -174,16 +179,20 @@ export class AssetService {
   async ensureAssets(
     index: AssetIndexContent,
     indexId: string,
-    opts?: { deepVerify?: boolean },
-  ): Promise<{ completed: number; failed: number; paused: number }> {
+    opts?: EnsureAssetsOptions,
+  ): Promise<{ completed: number; failed: number; paused: number; cancelled?: number }> {
     // Optional full integrity pass (used by repair).
     if (opts?.deepVerify) {
       await this.deepVerifyAndPrune(index);
-      return this.ensureAssets(index, indexId);
+      return this.ensureAssets(index, indexId, { ...opts, deepVerify: false });
     }
 
     const planned = await this.plan(index);
-    const batch = await this.downloads.enqueueAll(planned.requests);
+    const running = this.downloads.enqueueAll(planned.requests);
+    // Reported after enqueueing so a caller that already asked to stop can
+    // pause or cancel the freshly created tasks.
+    opts?.onPlanned?.(planned.requests);
+    const batch = await running;
 
     if (batch.failed === 0 && batch.cancelled === 0 && batch.paused === 0 && this.needsVirtualLayout(index)) {
       await this.materializeVirtual(index, indexId);
@@ -199,7 +208,12 @@ export class AssetService {
       );
     }
 
-    return { completed: batch.completed, failed: batch.failed, paused: batch.paused };
+    return {
+      completed: batch.completed,
+      failed: batch.failed,
+      paused: batch.paused,
+      ...(batch.cancelled > 0 ? { cancelled: batch.cancelled } : {}),
+    };
   }
 
   private needsVirtualLayout(index: AssetIndexContent): boolean {

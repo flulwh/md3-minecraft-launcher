@@ -1,8 +1,8 @@
 import { For, Show, createMemo, createSignal } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import { AppIcon } from "../design-system/AppIcon";
-import { Avatar, Menu, MenuItem, MenuSeparator, Tip } from "../fabrickit";
-import { useAccounts, useUpdateInstance } from "../hooks/queries";
+import { Avatar, Menu, MenuItem, MenuSeparator, Skeleton, Spinner, Tip } from "../fabrickit";
+import { useAccounts, useInstances, useUpdateInstance } from "../hooks/queries";
 import { resolveAccount } from "../lib/actions";
 import { toast } from "../stores/toastStore";
 import { uiStore } from "../stores/uiStore";
@@ -16,12 +16,15 @@ import { uiStore } from "../stores/uiStore";
 export function AccountChip(props: { instanceId: string }) {
   const navigate = useNavigate();
   const accounts = useAccounts();
+  const instances = useInstances();
   const update = useUpdateInstance(() => props.instanceId);
   const [anchor, setAnchor] = createSignal<HTMLElement | null>(null);
   const currentAccountId = uiStore((s) => s.currentAccountId);
 
   const account = createMemo(() => {
     void accounts.data;
+    // resolveAccount reads the cache directly; track the pinned account here.
+    void instances.data?.find((item) => item.id === props.instanceId)?.preferredAccountId;
     void currentAccountId();
     return resolveAccount(props.instanceId);
   });
@@ -48,8 +51,11 @@ export function AccountChip(props: { instanceId: string }) {
           class="fk-account-chip"
           aria-haspopup="menu"
           aria-expanded={open()}
+          aria-label={account() ? undefined : "添加账户"}
+          aria-busy={accounts.isLoading || update.isPending || undefined}
           onClick={(event) => {
             event.stopPropagation();
+            if (accounts.isLoading) return;
             if (!accounts.data || accounts.data.length === 0) {
               navigate("/accounts");
               return;
@@ -57,7 +63,14 @@ export function AccountChip(props: { instanceId: string }) {
             setAnchor(event.currentTarget);
           }}
         >
-          <Show when={account()} fallback={<AppIcon name="account_circle" size={14} />}>
+          <Show
+            when={account()}
+            fallback={
+              <Show when={accounts.isLoading} fallback={<AppIcon name="account_circle" size={14} />}>
+                <Skeleton width={44} height={10} radius="var(--c-r-xs)" />
+              </Show>
+            }
+          >
             {(a) => (
               <>
                 <Avatar
@@ -65,18 +78,20 @@ export function AccountChip(props: { instanceId: string }) {
                   src={a().profiles.find((profile) => profile.isActive)?.avatarUrl ?? a().profiles[0]?.avatarUrl}
                   size="sm"
                 />
-                <span class="fk-account-chip__name">{a().username}</span>
+                <Show when={a().username} keyed>{(name) => <span class="fk-account-chip__name">{name}</span>}</Show>
               </>
             )}
           </Show>
-          <AppIcon name="expand_more" size={12} />
+          <Show when={update.isPending} fallback={<AppIcon name="expand_more" size={12} />}>
+            <Spinner size={12} />
+          </Show>
         </button>
       </Tip>
       <Menu anchor={anchor()} open={open()} onClose={() => setAnchor(null)} label="选择启动账户">
         <For each={accounts.data ?? []}>
           {(a) => (
             <MenuItem
-              icon={<AppIcon name="account_circle" size={16} />}
+              icon={<AppIcon name={account()?.id === a.id ? "check" : "account_circle"} size={16} />}
               active={account()?.id === a.id}
               onClick={() => selectAccount(a.id)}
             >

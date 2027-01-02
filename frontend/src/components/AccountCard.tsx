@@ -1,4 +1,4 @@
-import { For, Show, createMemo } from "solid-js";
+import { For, Show, createMemo, createSignal, createUniqueId } from "solid-js";
 import type { MinecraftProfileInfo, ProfileTexture, PublicAccount } from "../api/types";
 import { uiStore } from "../stores/uiStore";
 import { AppIcon } from "../design-system/AppIcon";
@@ -42,6 +42,8 @@ function TextureDetail(props: { label: string; texture?: ProfileTexture; kind: "
                 src={texture().url}
                 alt=""
                 draggable={false}
+                loading="lazy"
+                decoding="async"
                 referrerPolicy="no-referrer"
               />
               <a
@@ -86,7 +88,6 @@ function ProfileDetails(props: { profile: MinecraftProfileInfo; index: number })
               <Badge size="sm" tone="outline">主角色</Badge>
             </Show>
           </div>
-          <code class="account-profile__uuid">{dashedUuid(props.profile.id)}</code>
         </div>
       </div>
       <dl class="account-profile__facts">
@@ -116,7 +117,7 @@ function ProfileDetails(props: { profile: MinecraftProfileInfo; index: number })
         </Show>
         <div class="account-detail">
           <dt>皮肤模型</dt>
-          <dd>{model()}</dd>
+          <dd class={model() === "未提供" ? "account-detail__muted" : undefined}>{model()}</dd>
         </div>
         <TextureDetail label="皮肤纹理" texture={skin()} kind="skin" />
         <TextureDetail label="披风纹理" texture={cape()} kind="cape" />
@@ -146,6 +147,8 @@ export function AccountCard(props: {
   const isMicrosoft = () => props.account.type === "microsoft";
   const isOnline = () => isYggdrasil() || isMicrosoft();
   const primaryProfile = () => props.account.profiles.find((p) => p.isActive) ?? props.account.profiles[0];
+  const [expanded, setExpanded] = createSignal(false);
+  const detailsId = createUniqueId();
   const uuid = () => primaryProfile()?.id ?? props.account.id;
 
   return (
@@ -166,9 +169,16 @@ export function AccountCard(props: {
           </div>
           <span class="account-card__uuid" title={uuid()}>{dashedUuid(uuid())}</span>
         </div>
-        <span class="account-card__type" data-online={isOnline() || undefined} title={isMicrosoft() ? "微软正版账户" : isYggdrasil() ? "LittleSkin 在线账户" : "离线账户"}>
-          <AppIcon name={isOnline() ? "cloud" : "wifi_off"} size={13} />
-        </span>
+        <button
+          type="button"
+          class="account-card__toggle"
+          aria-expanded={expanded()}
+          aria-controls={detailsId}
+          onClick={() => setExpanded((open) => !open)}
+        >
+          <span>{expanded() ? "收起" : "详情"}</span>
+          <AppIcon name="expand_more" size={14} />
+        </button>
       </header>
 
       <div class="account-card__badges">
@@ -187,6 +197,8 @@ export function AccountCard(props: {
         </Show>
       </div>
 
+      <div class="d-fold account-card__fold" id={detailsId} data-open={expanded() ? "" : undefined} inert={!expanded()} aria-hidden={!expanded() || undefined}>
+      <div class="d-fold__inner">
       <section class="account-details" aria-label="账户与角色资料">
         <h4 class="account-details__title">账户信息</h4>
         <dl class="account-details__facts">
@@ -202,6 +214,7 @@ export function AccountCard(props: {
             <dt>本地凭据</dt>
             <dd>{props.account.hasStoredCredentials ? "已保存" : "未保存"}</dd>
           </div>
+          <Show when={props.account.authServer}>
           <div class="account-detail">
             <dt>认证服务器</dt>
             <dd>
@@ -218,6 +231,7 @@ export function AccountCard(props: {
               </a>
             </dd>
           </div>
+          </Show>
         </dl>
 
         <Show when={props.account.profiles.length > 0}>
@@ -232,11 +246,13 @@ export function AccountCard(props: {
           </p>
         </Show>
       </section>
+      </div>
+      </div>
 
       <footer class="account-card__foot">
         <Show
           when={!isCurrent()}
-          fallback={<span class="account-card__current"><AppIcon name="check_circle" size={13} />当前启动账户</span>}
+          fallback={<span class="account-card__current"><AppIcon name="check_circle" size={14} />当前启动账户</span>}
         >
           <Button size="sm" variant="soft" icon={<AppIcon name="swap_horiz" size={14} />} onClick={() => props.onSwitch()}>
             设为当前
@@ -247,11 +263,12 @@ export function AccountCard(props: {
             <Button
               size="sm"
               variant="ghost"
+              loading={props.refreshing}
               disabled={props.refreshing}
               icon={<AppIcon name="refresh" size={14} />}
               onClick={() => props.onRefresh?.()}
             >
-              {props.refreshing ? "刷新中…" : "刷新皮肤"}
+              刷新皮肤
             </Button>
           </Show>
           <Button size="sm" variant="ghost" class="account-card__remove" icon={<AppIcon name="delete" size={14} />} onClick={() => props.onRemove()}>

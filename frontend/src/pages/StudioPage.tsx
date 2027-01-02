@@ -1,4 +1,5 @@
-import { For, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
+import { NAV_NAMES } from "../lib/navNames";
+import { For, Index, Show, createEffect, createMemo, createSignal, onCleanup } from "solid-js";
 import { A, useNavigate } from "@solidjs/router";
 import { usePageActive, usePageSearchParams } from "../layout/KeepAlivePages";
 import type { Collection, JvmPreset } from "../stores/workspaceStore";
@@ -11,6 +12,7 @@ import {
 import type { InstanceDto } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
 import { StudioTools } from "../components/studio/StudioTools";
+import { retained } from "../components/studio/presence";
 import {
   useDownloads,
   useHistorySessions,
@@ -34,13 +36,13 @@ import {
   Badge,
   Button,
   Checkbox,
-  ChipToggle,
   Confirm,
   Dialog,
   EmptyState,
   IconButton,
   PageHeader,
   ProgressBar,
+  Segmented,
   Select,
   Skeleton,
   Slider,
@@ -55,11 +57,23 @@ type StudioTab = "overview" | "collections" | "insights" | "tools" | "presets";
 
 const TABS: TabItem<StudioTab>[] = [
   { value: "overview", label: "概览", icon: <AppIcon name="space_dashboard" size={15} /> },
-  { value: "collections", label: "集合", icon: <AppIcon name="group" size={15} /> },
-  { value: "insights", label: "统计", icon: <AppIcon name="schedule" size={15} /> },
-  { value: "tools", label: "工具箱", icon: <AppIcon name="auto_fix" size={15} /> },
+  { value: "collections", label: "集合", icon: <AppIcon name="collections" size={15} /> },
+  { value: "insights", label: NAV_NAMES.insights, icon: <AppIcon name="schedule" size={15} /> },
+  { value: "tools", label: NAV_NAMES.tools, icon: <AppIcon name="toolbox" size={15} /> },
   { value: "presets", label: "JVM 预设", icon: <AppIcon name="memory" size={15} /> },
 ];
+
+const TYPE_LABELS: Record<string, string> = { mod: "Mod", modpack: "整合包", resourcepack: "资源包", shader: "光影包", world: "地图", datapack: "数据包" };
+
+function RowsSkeleton(props: { rows?: number }) {
+  return (
+    <div class="studio-rows-skeleton" aria-hidden="true">
+      <For each={Array.from({ length: props.rows ?? 3 })}>
+        {(_, index) => <Skeleton width={`${88 - (index() % 3) * 16}%`} height={12} radius="var(--c-r-xs)" />}
+      </For>
+    </div>
+  );
+}
 
 function parseTab(value: string | undefined): StudioTab {
   return value === "collections" || value === "insights" || value === "tools" || value === "presets" ? value : "overview";
@@ -88,7 +102,9 @@ export function StudioPage() {
 
   createEffect(() => {
     if (!pageActive()) return;
-    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    setNow(Date.now());
+    // Only a live session needs a per-second clock; otherwise lists would rebuild every second.
+    const timer = window.setInterval(() => setNow(Date.now()), activeSessions().length > 0 ? 1000 : 60_000);
     onCleanup(() => window.clearInterval(timer));
   });
 
@@ -127,8 +143,7 @@ export function StudioPage() {
   return (
     <div class="fabric-page page page--studio">
       <PageHeader
-        eyebrow="实验室"
-        title="工作室"
+        title={NAV_NAMES.studio}
         description="用集合组织实例、回看游玩时长，并在本地运行诊断、清单与 JVM 工具。"
         meta={
           <span class="page-meta">
@@ -151,12 +166,21 @@ export function StudioPage() {
         }
       />
 
-      <Tabs class="studio-tabs" items={TABS} value={tab()} onChange={changeTab} ariaLabel="工作室分区" />
+      <Tabs class="studio-tabs" variant="pill" items={TABS} value={tab()} onChange={changeTab} ariaLabel="工作室分区" />
 
       <Show when={instances.isLoading}>
-        <div class="studio-skeleton" aria-busy="true">
-          <Skeleton width="100%" height={160} radius={16} />
-          <Skeleton width="100%" height={160} radius={16} />
+        <div class="studio-skeleton" aria-busy="true" aria-label="正在载入工作室">
+          <Skeleton width="100%" height={76} radius="var(--c-r)" />
+          <div class="studio-skeleton__grid">
+            <For each={[0, 1]}>
+              {() => (
+                <div class="fk-card studio-skeleton__card">
+                  <Skeleton width="36%" height={16} radius="var(--c-r-xs)" />
+                  <RowsSkeleton />
+                </div>
+              )}
+            </For>
+          </div>
         </div>
       </Show>
 
@@ -220,13 +244,13 @@ function OverviewTab(props: {
   const healthTips = createMemo(() => {
     const tips: Array<{ icon: string; text: string; action?: () => void; actionLabel?: string }> = [];
     if (props.collections.length === 0) {
-      tips.push({ icon: "group", text: "还没有集合。把常玩的整合包放在一起，可从实例页一键筛选。", action: () => props.changeTab("collections"), actionLabel: "创建集合" });
+      tips.push({ icon: "collections", text: "还没有集合。把常玩的整合包放在一起，可从实例页一键筛选。", action: () => props.changeTab("collections"), actionLabel: "创建集合" });
     }
     if (props.notesCount === 0) {
-      tips.push({ icon: "description", text: "给实例补充备注，记录版本变更、服务器地址或待办。", action: () => props.navigate("/instances"), actionLabel: "打开实例" });
+      tips.push({ icon: "notebook", text: "给实例补充备注，记录版本变更、服务器地址或待办。", action: () => props.navigate("/instances"), actionLabel: "打开实例" });
     }
     if (props.failedDownloads > 0) {
-      tips.push({ icon: "error", text: `有 ${props.failedDownloads} 个下载任务失败，可在下载页重试。`, action: () => props.navigate("/downloads"), actionLabel: "查看下载" });
+      tips.push({ icon: "error", text: `有 ${props.failedDownloads} 个下载任务失败，可在下载任务页重试。`, action: () => props.navigate("/downloads"), actionLabel: "打开下载任务" });
     }
     if (props.instances.some((instance) => instance.memoryMaxMb > 10240)) {
       tips.push({ icon: "memory", text: "有实例分配了超过 10 GB 内存，建议用内存估算器复核。", action: () => props.changeTab("tools"), actionLabel: "打开工具" });
@@ -284,9 +308,9 @@ function OverviewTab(props: {
               <For each={props.marketFavorites.slice(0, 6)}>
                 {(item) => (
                   <A class="studio-favorite" href={`/marketplace/item/${encodeURIComponent(item.id)}`}>
-                    <span>{item.iconUrl ? <img src={item.iconUrl} alt="" /> : (item.name[0] ?? "M")}</span>
+                    <span>{(() => { const [broken, setBroken] = createSignal(false); return <Show when={!broken() && item.iconUrl} fallback={item.name[0] ?? "M"}><img src={item.iconUrl!} alt="" loading="lazy" decoding="async" onError={() => setBroken(true)} /></Show>; })()}</span>
                     <strong>{item.name}</strong>
-                    <small>{item.type}</small>
+                    <small>{TYPE_LABELS[item.type] ?? item.type}</small>
                   </A>
                 )}
               </For>
@@ -299,10 +323,10 @@ function OverviewTab(props: {
         <section class="fk-card studio-card" aria-label="最近打开">
           <header class="studio-card__head">
             <div><span class="studio-card__icon"><AppIcon name="schedule" size={16} /></span><h2>最近打开</h2></div>
-            <Button variant="link" size="sm" onClick={() => props.navigate("/instances")}>全部实例</Button>
+            <Button variant="link" size="sm" onClick={() => props.navigate("/instances")}>{NAV_NAMES.instances}</Button>
           </header>
           <div class="studio-mini-list">
-            <For each={props.recentList}>
+            <For each={props.recentList} fallback={<p class="studio-muted studio-empty">还没有实例。新建或导入一个后会出现在这里。</p>}>
               {(instance) => (
                 <A class="studio-mini-row" href={`/instances/${instance.id}`}>
                   <span class="studio-mini-row__dot" data-loader={instance.loader} />
@@ -339,7 +363,7 @@ function OverviewTab(props: {
       <section class="fk-card studio-card studio-shortcuts" aria-label="快捷入口">
         <header class="studio-card__head">
           <div><span class="studio-card__icon"><AppIcon name="auto_fix" size={16} /></span><h2>快捷入口</h2></div>
-          <span class="studio-muted-inline">命令面板 <kbd>Ctrl K</kbd></span>
+          <span class="studio-muted-inline">命令面板 <kbd class="fk-kbd">Ctrl K</kbd></span>
         </header>
         <div class="studio-shortcut-grid">
           <button type="button" onClick={() => props.changeTab("tools")}><AppIcon name="fact_check" size={17} /><span><strong>崩溃分析</strong><small>粘贴日志找根因</small></span></button>
@@ -359,6 +383,8 @@ function CollectionsTab(props: { instances: InstanceDto[]; collections: Collecti
   const [editing, setEditing] = createSignal<Collection | null>(null);
   const [managing, setManaging] = createSignal<Collection | null>(null);
   const [deleting, setDeleting] = createSignal<Collection | null>(null);
+  const shownManaging = retained(managing);
+  const shownDeleting = retained(deleting);
   const [editName, setEditName] = createSignal("");
   const [editDescription, setEditDescription] = createSignal("");
 
@@ -400,12 +426,12 @@ function CollectionsTab(props: { instances: InstanceDto[]; collections: Collecti
     <div class="studio-collections">
       <section class="fk-card studio-create" aria-label="创建集合">
         <header class="studio-card__head">
-          <div><span class="studio-card__icon"><AppIcon name="group" size={16} /></span><h2>新建集合</h2></div>
+          <div><span class="studio-card__icon"><AppIcon name="collections" size={16} /></span><h2>新建集合</h2></div>
           <span class="studio-muted-inline">集合只保存在本机</span>
         </header>
         <div class="studio-create__grid">
-          <TextInput value={name()} onInput={(event) => setName(event.currentTarget.value)} label="名称" placeholder="例如：周末联机" maxlength={32} />
-          <TextInput value={description()} onInput={(event) => setDescription(event.currentTarget.value)} label="描述（可选）" placeholder="一行说明这个集合" maxlength={80} />
+          <TextInput value={name()} onInput={(event) => setName(event.currentTarget.value)} label="名称" placeholder="例如：周末联机" maxlength={32} onKeyDown={(event) => { if (event.key === "Enter" && !event.isComposing) create(); }} />
+          <TextInput value={description()} onInput={(event) => setDescription(event.currentTarget.value)} label="描述（可选）" placeholder="一行说明这个集合" maxlength={80} onKeyDown={(event) => { if (event.key === "Enter" && !event.isComposing) create(); }} />
           <div class="studio-color-picker" role="group" aria-label="集合颜色">
             <For each={COLLECTION_COLORS}>
               {(option) => (
@@ -428,7 +454,7 @@ function CollectionsTab(props: { instances: InstanceDto[]; collections: Collecti
 
       <Show when={props.collections.length > 0} fallback={
         <EmptyState
-          icon={<AppIcon name="group" size={26} />}
+          icon={<AppIcon name="collections" size={26} />}
           title="还没有集合"
           description="集合可以跨版本与加载器组织实例，例如「周末联机」「整合包测试」「光影截图」。"
         />
@@ -458,7 +484,7 @@ function CollectionsTab(props: { instances: InstanceDto[]; collections: Collecti
                   <Button size="sm" variant="ghost" onClick={() => props.navigate(`/instances?collection=${encodeURIComponent(collection.id)}`)}>在实例页筛选</Button>
                   <span class="studio-collection__spacer" />
                   <Tip label="编辑名称与描述">
-                    <IconButton label="编辑集合" size="sm" onClick={() => openEdit(collection)}><AppIcon name="tune" size={15} /></IconButton>
+                    <IconButton label="编辑集合" size="sm" onClick={() => openEdit(collection)}><AppIcon name="edit" size={15} /></IconButton>
                   </Tip>
                   <Tip label="复制成员列表">
                     <IconButton label="复制成员列表" size="sm" onClick={() => { void copyText(memberNames(collection).map((instance) => instance.name).join("\n")).then((ok) => ok ? toast.success("成员列表已复制") : toast.error("复制失败")); }}>
@@ -475,6 +501,7 @@ function CollectionsTab(props: { instances: InstanceDto[]; collections: Collecti
         </div>
       </Show>
 
+      <Show when={props.instances.length > 0}>
       <section class="fk-card studio-quick-collection" aria-label="从实例快速创建集合">
         <header class="studio-card__head">
           <div><span class="studio-card__icon"><AppIcon name="add" size={16} /></span><h2>快速收纳</h2></div>
@@ -482,17 +509,18 @@ function CollectionsTab(props: { instances: InstanceDto[]; collections: Collecti
         <p class="studio-muted">点一个实例，立刻创建包含它的集合。</p>
         <div class="studio-chip-row">
           <For each={props.instances.slice(0, 8)}>
-            {(instance) => <button type="button" class="studio-instance-chip" onClick={() => quickCreate(instance.id)}>+ {instance.name}</button>}
+            {(instance) => <button type="button" class="studio-instance-chip" onClick={() => quickCreate(instance.id)}><AppIcon name="add" size={13} />{instance.name}</button>}
           </For>
         </div>
       </section>
+      </Show>
 
       <Dialog
         open={Boolean(managing())}
         onClose={() => setManaging(null)}
-        title={`管理「${managing()?.name ?? ""}」成员`}
+        title={`管理「${shownManaging()?.name ?? ""}」成员`}
         description="勾选要加入集合的实例；取消勾选即移出。"
-        icon={<AppIcon name="group" size={20} />}
+        icon={<AppIcon name="collections" size={20} />}
         size="md"
         actions={<Button variant="primary" onClick={() => setManaging(null)}>完成</Button>}
       >
@@ -500,7 +528,7 @@ function CollectionsTab(props: { instances: InstanceDto[]; collections: Collecti
           <For each={props.instances}>
             {(instance) => (
               <Checkbox
-                checked={Boolean(managing()?.instanceIds.includes(instance.id))}
+                checked={Boolean(shownManaging()?.instanceIds.includes(instance.id))}
                 onChange={(checked) => {
                   const current = managing();
                   if (!current) return;
@@ -519,7 +547,7 @@ function CollectionsTab(props: { instances: InstanceDto[]; collections: Collecti
         open={Boolean(editing())}
         onClose={() => setEditing(null)}
         title="编辑集合"
-        icon={<AppIcon name="tune" size={20} />}
+        icon={<AppIcon name="edit" size={20} />}
         actions={
           <>
             <Button variant="ghost" onClick={() => setEditing(null)}>取消</Button>
@@ -528,7 +556,7 @@ function CollectionsTab(props: { instances: InstanceDto[]; collections: Collecti
         }
       >
         <div class="studio-form-stack">
-          <TextInput value={editName()} onInput={(event) => setEditName(event.currentTarget.value)} label="名称" maxlength={32} />
+          <TextInput value={editName()} onInput={(event) => setEditName(event.currentTarget.value)} label="名称" maxlength={32} onKeyDown={(event) => { if (event.key === "Enter" && !event.isComposing) saveEdit(); }} />
           <TextArea value={editDescription()} onInput={(event) => setEditDescription(event.currentTarget.value)} label="描述" rows={3} maxlength={120} />
         </div>
       </Dialog>
@@ -536,7 +564,7 @@ function CollectionsTab(props: { instances: InstanceDto[]; collections: Collecti
       <Confirm
         open={Boolean(deleting())}
         onClose={() => setDeleting(null)}
-        title={`删除集合「${deleting()?.name ?? ""}」？`}
+        title={`删除集合「${shownDeleting()?.name ?? ""}」？`}
         message={<p>只会删除集合本身，不会删除其中的实例、存档或 Mod。</p>}
         danger
         confirmText="删除集合"
@@ -562,7 +590,7 @@ function InsightsTab(props: {
   const filteredHistory = createMemo(() => {
     const cutoff = props.now - range() * 86_400_000;
     return props.history.filter((session) => new Date(session.startedAt).getTime() >= cutoff);
-  });
+  }, [], { equals: (a, b) => a.length === b.length && a.every((item, index) => item === b[index]) });
   const stats = createMemo(() => playtimeStats(filteredHistory(), props.live, props.now, range()));
   const nameOf = (id: string): string => props.instances.find((instance) => instance.id === id)?.name ?? "实例";
   const maxDay = createMemo(() => Math.max(1, ...stats().days.map((day) => day.ms)));
@@ -594,10 +622,10 @@ function InsightsTab(props: {
         <Button size="sm" variant="ghost" icon={<AppIcon name="download" size={14} />} onClick={exportCsv} disabled={filteredHistory().length === 0}>导出 CSV</Button>
       </div>
 
-      <dl class="studio-stats studio-stats--insights">
+      <dl class="studio-stats studio-stats--insights" data-loading={props.loading || undefined} aria-busy={props.loading}>
         <div><dt>总时长</dt><dd>{fmtDuration(stats().totalMs)}</dd><span>{range()} 天窗口</span></div>
         <div><dt>会话</dt><dd>{stats().sessions}</dd><span>平均 {fmtDuration(stats().averageMs)}</span></div>
-        <div><dt>最长会话</dt><dd>{fmtDuration(stats().longestMs)}</dd><span>最活跃 {bestDay()?.label ?? "—"}</span></div>
+        <div><dt>最长会话</dt><dd>{fmtDuration(stats().longestMs)}</dd><span>最活跃 {bestDay()?.ms ? bestDay()!.label : "—"}</span></div>
         <div><dt>活跃天数</dt><dd>{activeDays().size}</dd><span>共 {range()} 天</span></div>
       </dl>
 
@@ -606,19 +634,19 @@ function InsightsTab(props: {
           <div><span class="studio-card__icon"><AppIcon name="schedule" size={16} /></span><h2>每日游玩时长</h2></div>
           <span class="studio-muted-inline">按会话开始时间归入日期</span>
         </header>
-        <div class="studio-chart" style={{ "--days": String(stats().days.length) }}>
-          <For each={stats().days}>
-            {(day) => (
-              <div class="studio-chart__col" title={`${day.label} · ${fmtDuration(day.ms)} · ${day.sessions} 次`}>
+        <div class="studio-chart" data-no-reveal="" data-dense={range() === 30 || undefined} data-loading={props.loading || undefined} style={{ "--days": String(stats().days.length) }}>
+          <Index each={stats().days}>
+            {(day, index) => (
+              <div class="studio-chart__col" title={`${day().label} · ${fmtDuration(day().ms)} · ${day().sessions} 次`} style={{ "--i": String(index) }}>
                 <div class="studio-chart__track">
-                  <div class="studio-chart__bar" style={{ height: `${Math.max(day.ms > 0 ? 4 : 0, (day.ms / maxDay()) * 100)}%` }} data-empty={day.ms === 0 || undefined} />
+                  <div class="studio-chart__bar" style={{ height: `${Math.max(day().ms > 0 ? 4 : 0, (day().ms / maxDay()) * 100)}%` }} data-empty={day().ms === 0 || undefined} />
                 </div>
-                <span class="studio-chart__label">{day.label}</span>
+                <span class="studio-chart__label">{day().label}</span>
               </div>
             )}
-          </For>
+          </Index>
         </div>
-        <Show when={stats().totalMs === 0}>
+        <Show when={!props.loading && stats().totalMs === 0}>
           <p class="studio-chart-empty">这个时间窗口还没有游玩记录。启动一次游戏后，会话结束时会出现在这里。</p>
         </Show>
       </section>
@@ -628,23 +656,23 @@ function InsightsTab(props: {
           <header class="studio-card__head">
             <div><span class="studio-card__icon"><AppIcon name="view_in_ar" size={16} /></span><h2>实例时长排行</h2></div>
           </header>
-          <Show when={stats().byInstance.length > 0} fallback={<p class="studio-muted studio-empty">暂无数据。</p>}>
+          <Show when={stats().byInstance.length > 0} fallback={props.loading ? <RowsSkeleton /> : <p class="studio-muted studio-empty">暂无数据。</p>}>
             <ul class="studio-rank">
-              <For each={stats().byInstance.slice(0, 8)}>
+              <Index each={stats().byInstance.slice(0, 8)}>
                 {(item, index) => (
                   <li>
-                    <span class="studio-rank__index">{index() + 1}</span>
+                    <span class="studio-rank__index">{index + 1}</span>
                     <div class="studio-rank__body">
                       <div class="studio-rank__top">
-                        <A href={`/instances/${item.instanceId}`}>{nameOf(item.instanceId)}</A>
-                        <span>{fmtDuration(item.ms)}</span>
+                        <A href={`/instances/${item().instanceId}`}>{nameOf(item().instanceId)}</A>
+                        <span>{fmtDuration(item().ms)}</span>
                       </div>
-                      <ProgressBar value={(item.ms / maxInstance()) * 100} size="sm" label={`${nameOf(item.instanceId)} 游玩占比`} />
-                      <small>{item.sessions} 次会话</small>
+                      <ProgressBar value={(item().ms / maxInstance()) * 100} size="sm" label={`${nameOf(item().instanceId)} 游玩占比`} />
+                      <small>{item().sessions} 次会话</small>
                     </div>
                   </li>
                 )}
-              </For>
+              </Index>
             </ul>
           </Show>
         </section>
@@ -653,7 +681,7 @@ function InsightsTab(props: {
           <header class="studio-card__head">
             <div><span class="studio-card__icon"><AppIcon name="history" size={16} /></span><h2>最近会话</h2></div>
           </header>
-          <Show when={filteredHistory().length > 0} fallback={<p class="studio-muted studio-empty">暂无历史会话。</p>}>
+          <Show when={filteredHistory().length > 0} fallback={props.loading ? <RowsSkeleton /> : <p class="studio-muted studio-empty">暂无历史会话。</p>}>
             <ul class="studio-session-list">
               <For each={[...filteredHistory()].sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, 10)}>
                 {(session) => (
@@ -673,15 +701,11 @@ function InsightsTab(props: {
   );
 }
 
+const RANGES = ([7, 14, 30] as const).map((value) => ({ value, label: `${value} 天` }));
+
 function SegmentedRange(props: { value: 7 | 14 | 30; onChange: (value: 7 | 14 | 30) => void }) {
   return (
-    <div class="studio-range" role="group" aria-label="统计时间范围">
-      <For each={[7, 14, 30] as const}>
-        {(days) => (
-          <ChipToggle active={props.value === days} onClick={() => props.onChange(days)}>{days} 天</ChipToggle>
-        )}
-      </For>
-    </div>
+    <Segmented class="studio-range-switch" ariaLabel="统计时间范围" value={props.value} onChange={props.onChange} options={RANGES} />
   );
 }
 
@@ -698,6 +722,8 @@ function PresetsTab(props: { instances: InstanceDto[] }) {
   const [extra, setExtra] = createSignal("");
   const [pendingApply, setPendingApply] = createSignal<JvmPreset | null>(null);
   const [deleting, setDeleting] = createSignal<JvmPreset | null>(null);
+  const shownApply = retained(pendingApply);
+  const shownDeleting = retained(deleting);
   const selected = createMemo(() => props.instances.find((instance) => instance.id === selectedId()));
 
   const save = (): void => {
@@ -806,16 +832,10 @@ function PresetsTab(props: { instances: InstanceDto[] }) {
         }
       >
         <div class="studio-form-stack">
-          <TextInput value={name()} onInput={(event) => setName(event.currentTarget.value)} label="名称" placeholder="例如：Create 整合包 6G" maxlength={40} />
+          <TextInput value={name()} onInput={(event) => setName(event.currentTarget.value)} label="名称" placeholder="例如：Create 整合包 6G" maxlength={40} onKeyDown={(event) => { if (event.key === "Enter" && !event.isComposing) save(); }} />
           <TextInput value={description()} onInput={(event) => setDescription(event.currentTarget.value)} label="说明" placeholder="用途或适用整合包" maxlength={100} />
-          <div class="studio-range-field">
-            <span>最小内存 <strong>{minMb()} MB</strong></span>
-            <Slider min={512} max={16384} step={512} value={minMb()} onChange={setMinMb} label="最小内存" />
-          </div>
-          <div class="studio-range-field">
-            <span>最大内存 <strong>{maxMb()} MB</strong></span>
-            <Slider min={1024} max={16384} step={512} value={maxMb()} onChange={setMaxMb} label="最大内存" />
-          </div>
+          <Slider min={512} max={16384} step={512} value={minMb()} onChange={setMinMb} label="最小内存" format={(value) => `${value} MB`} />
+          <Slider min={1024} max={16384} step={512} value={maxMb()} onChange={setMaxMb} label="最大内存" format={(value) => `${value} MB`} />
           <Select
             label="垃圾回收器"
             value={gc()}
@@ -830,10 +850,10 @@ function PresetsTab(props: { instances: InstanceDto[] }) {
       <Confirm
         open={Boolean(pendingApply())}
         onClose={() => setPendingApply(null)}
-        title={`应用「${pendingApply()?.name ?? ""}」？`}
+        title={`应用「${shownApply()?.name ?? ""}」？`}
         message={
           <p>
-            将把 <strong>{selected()?.name ?? "所选实例"}</strong> 的内存改为 {pendingApply()?.minMb}–{pendingApply()?.maxMb} MB，并替换其 JVM 参数。其他设置不受影响。
+            将把 <strong>{selected()?.name ?? "所选实例"}</strong> 的内存改为 {shownApply()?.minMb}–{shownApply()?.maxMb} MB，并替换其 JVM 参数。其他设置不受影响。
           </p>
         }
         confirmText="应用"
@@ -844,7 +864,7 @@ function PresetsTab(props: { instances: InstanceDto[] }) {
       <Confirm
         open={Boolean(deleting())}
         onClose={() => setDeleting(null)}
-        title={`删除预设「${deleting()?.name ?? ""}」？`}
+        title={`删除预设「${shownDeleting()?.name ?? ""}」？`}
         message={<p>已应用到实例的参数不会回滚。</p>}
         danger
         confirmText="删除"

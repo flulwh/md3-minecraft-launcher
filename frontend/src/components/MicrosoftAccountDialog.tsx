@@ -2,7 +2,7 @@ import { Show, createSignal, onCleanup } from "solid-js";
 import { AppIcon } from "../design-system/AppIcon";
 import { accountsApi } from "../api/accountsApi";
 import type { MicrosoftDeviceStart, PublicAccount } from "../api/types";
-import { Button, Dialog } from "../fabrickit";
+import { Button, Dialog, Skeleton, Spinner } from "../fabrickit";
 import { toast } from "../stores/toastStore";
 import { useQueryClient } from "@tanstack/solid-query";
 import { qk } from "../hooks/queries";
@@ -31,6 +31,17 @@ export function MicrosoftAccountDialog(props: { open: boolean; onClose: () => vo
     if (!uri) return;
     if (window.launcher?.openExternal) void window.launcher.openExternal(uri);
     else window.open(uri, "_blank", "noopener");
+  };
+
+  const copyCode = async (): Promise<void> => {
+    const code = start()?.userCode;
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      toast.success("设备代码已复制");
+    } catch {
+      toast.error("复制失败，请手动选中代码");
+    }
   };
 
   const poll = async (deviceCode: string, intervalMs: number, deadline: number): Promise<void> => {
@@ -77,6 +88,7 @@ export function MicrosoftAccountDialog(props: { open: boolean; onClose: () => vo
       open={props.open}
       onClose={() => { stop(); props.onClose(); }}
       size="sm"
+      class="account-dialog"
       icon={<AppIcon name="login" size={19} />}
       title="登录微软正版"
       description="使用设备代码登录。可在设置里填写自己的 Azure Client ID；留空则使用启动器默认应用。"
@@ -90,19 +102,43 @@ export function MicrosoftAccountDialog(props: { open: boolean; onClose: () => vo
         </>
       }
     >
-      <Show when={start()} fallback={<p class="import-note">登录后会读取 Minecraft Java 档案，并保存刷新令牌以便下次启动。</p>}>
-        {(session) => (
-          <div class="microsoft-login">
-            <p>在浏览器打开验证页，并输入下面的代码：</p>
-            <strong class="microsoft-login__code">{session().userCode}</strong>
-            <Button size="sm" variant="soft" icon={<AppIcon name="open_in_new" size={14} />} onClick={openLogin}>
-              打开验证页
-            </Button>
-            <Show when={waiting()}>
-              <p class="import-note">正在等待微软确认…</p>
-            </Show>
+      <Show
+        when={!busy()}
+        fallback={
+          <div class="microsoft-login" aria-busy="true" aria-label="正在获取设备代码">
+            <Skeleton width="70%" height={12} radius="var(--c-r-xs)" />
+            <Skeleton width="100%" height={44} radius="var(--c-r-sm)" />
+            <Skeleton width={180} height={24} radius="var(--c-r-sm)" />
           </div>
-        )}
+        }
+      >
+        <Show
+          when={start()}
+          fallback={
+            <p class="login-note">
+              <AppIcon name="lock" size={13} />
+              <span>登录后会读取 Minecraft Java 档案，并保存刷新令牌以便下次启动。</span>
+            </p>
+          }
+        >
+          {(session) => (
+            <div class="microsoft-login">
+              <p>在浏览器打开验证页，并输入下面的代码：</p>
+              <strong class="microsoft-login__code" data-stale={props.open && !waiting() || undefined}>{session().userCode}</strong>
+              <div class="microsoft-login__actions">
+                <Button size="sm" variant="soft" icon={<AppIcon name="content_copy" size={14} />} onClick={() => void copyCode()}>
+                  复制代码
+                </Button>
+                <Button size="sm" variant="soft" icon={<AppIcon name="open_in_new" size={14} />} onClick={openLogin}>
+                  打开验证页
+                </Button>
+              </div>
+              <Show when={waiting() || !props.open} fallback={<p class="microsoft-login__wait">代码已失效，请重新开始登录。</p>}>
+                <p class="microsoft-login__wait" role="status"><Spinner size={12} />正在等待微软确认…</p>
+              </Show>
+            </div>
+          )}
+        </Show>
       </Show>
     </Dialog>
   );

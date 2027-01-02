@@ -7,7 +7,7 @@ export function observeFluidNodes(bindings: Record<string, Mount>): Dispose {
   const selector = Object.keys(bindings).join(",");
   const mounted = new Map<HTMLElement, Dispose | void>();
   const visit = (root: Node, fn: (node: HTMLElement) => void): void => {
-    if (!(root instanceof HTMLElement)) return;
+    if (!(root instanceof HTMLElement) || root.hasAttribute("data-motion-ghost")) return;
     if (root.matches(selector)) fn(root);
     root.querySelectorAll<HTMLElement>(selector).forEach(fn);
   };

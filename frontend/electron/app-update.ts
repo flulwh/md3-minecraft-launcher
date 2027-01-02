@@ -2,8 +2,10 @@ import { app, BrowserWindow, shell } from "electron";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import http from "node:http";
-import https from "node:https";
+import type https from "node:https";
 import path from "node:path";
+import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { stopPackagedBackend } from "./backend-host";
 
 export interface DesktopUpdateInfo {
@@ -59,9 +61,14 @@ function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-function getJson<T>(url: string): Promise<T> {
+/** node:https pulls in TLS, so it loads only when an update request needs it. */
+async function transport(url: string): Promise<typeof http | typeof https> {
+  return url.startsWith("https:") ? (await import("node:https")).default : http;
+}
+
+async function getJson<T>(url: string): Promise<T> {
+  const lib = await transport(url);
   return new Promise((resolve, reject) => {
-    const lib = url.startsWith("https:") ? https : http;
     const req = lib.get(url, { headers: { accept: "application/json", "user-agent": "flu-launcher" } }, (res) => {
       if ((res.statusCode ?? 500) >= 400) {
         res.resume();
@@ -144,57 +151,86 @@ export async function checkDesktopUpdate(currentVersion = app.getVersion()): Pro
   }
 }
 
-export function downloadDesktopUpdate(
+/** Longest silence tolerated while connecting or between chunks. */
+const DOWNLOAD_IDLE_MS = 30_000;
+
+async function openDownload(current: string, idleMs: number, redirects = 0): Promise<http.IncomingMessage> {
+  if (redirects > 5) throw new Error("更新下载重定向过多");
+  const lib = await transport(current);
+  return new Promise((resolve, reject) => {
+    let response: http.IncomingMessage | undefined;
+    const req = lib.get(current, { headers: { "user-agent": "flu-launcher" } }, (res) => {
+      response = res;
+      const status = res.statusCode ?? 500;
+      const location = res.headers.location;
+      if (status >= 300 && status < 400 && location) {
+        res.destroy();
+        let next: string;
+        try {
+          next = new URL(location, current).toString();
+        } catch {
+          reject(new Error("更新下载重定向地址无效"));
+          return;
+        }
+        resolve(openDownload(next, idleMs, redirects + 1));
+        return;
+      }
+      if (status >= 400) {
+        res.destroy();
+        reject(new Error(`下载失败（${status}）`));
+        return;
+      }
+      resolve(res);
+    });
+    req.on("error", reject);
+    req.setTimeout(idleMs, () => {
+      const timeout = new Error("下载超时，请检查网络后重试");
+      response?.destroy(timeout);
+      req.destroy(timeout);
+    });
+  });
+}
+
+export async function downloadDesktopUpdate(
   url: string,
   assetName: string | null,
   onProgress: (progress: UpdateProgress) => void,
+  idleMs = DOWNLOAD_IDLE_MS,
 ): Promise<string> {
-  if (!isAllowedDownloadUrl(url)) return Promise.reject(new Error("更新下载地址不受信任"));
+  if (!isAllowedDownloadUrl(url)) throw new Error("更新下载地址不受信任");
   const dir = path.join(app.getPath("temp"), "flu-update");
   fs.mkdirSync(dir, { recursive: true });
   const fileName = (assetName && /^[\w.\-]+\.(?:exe|zip)$/i.test(assetName) ? assetName : "flu-setup.zip");
   const filePath = path.join(dir, fileName);
+  const partial = `${filePath}.${process.pid}-${Date.now()}.part`;
 
-  return new Promise((resolve, reject) => {
-    const visit = (current: string, redirects: number): void => {
-      if (redirects > 5) {
-        reject(new Error("更新下载重定向过多"));
-        return;
+  const res = await openDownload(url, idleMs);
+  const totalHeader = Number(res.headers["content-length"]);
+  const total = Number.isFinite(totalHeader) && totalHeader > 0 ? totalHeader : null;
+  let received = 0;
+  const counter = new Transform({
+    transform(chunk: Buffer, _encoding, callback) {
+      received += chunk.length;
+      try {
+        onProgress({ received, total, filePath });
+        callback(null, chunk);
+      } catch (err) {
+        callback(err as Error);
       }
-      const lib = current.startsWith("https:") ? https : http;
-      const req = lib.get(current, { headers: { "user-agent": "flu-launcher" } }, (res) => {
-        const status = res.statusCode ?? 500;
-        const location = res.headers.location;
-        if (status >= 300 && status < 400 && location) {
-          res.resume();
-          visit(new URL(location, current).toString(), redirects + 1);
-          return;
-        }
-        if (status >= 400) {
-          res.resume();
-          reject(new Error(`下载失败（${status}）`));
-          return;
-        }
-        const totalHeader = res.headers["content-length"];
-        const total = totalHeader ? Number(totalHeader) : null;
-        let received = 0;
-        const out = fs.createWriteStream(filePath);
-        res.on("data", (chunk: Buffer) => {
-          received += chunk.length;
-          onProgress({ received, total: Number.isFinite(total) ? total : null, filePath });
-        });
-        res.pipe(out);
-        out.on("finish", () => {
-          out.close();
-          onProgress({ received, total: Number.isFinite(total) ? total : received, filePath });
-          resolve(filePath);
-        });
-        out.on("error", reject);
-      });
-      req.on("error", reject);
-    };
-    visit(url, 0);
+    },
   });
+  try {
+    await pipeline(res, counter, fs.createWriteStream(partial));
+    if (received === 0 || (total !== null && received !== total)) throw new Error("更新包下载不完整，请重试");
+    await fs.promises.rename(partial, filePath);
+  } catch (err) {
+    await fs.promises.rm(partial, { force: true }).catch(() => undefined);
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ECONNRESET" || code === "ERR_STREAM_PREMATURE_CLOSE") throw new Error("下载中断，请检查网络后重试");
+    throw err;
+  }
+  onProgress({ received, total: total ?? received, filePath });
+  return filePath;
 }
 
 function findSetupExe(root: string): string | null {
@@ -233,7 +269,7 @@ export async function installDesktopUpdate(filePath: string): Promise<void> {
   if (!resolved.toLowerCase().startsWith(tempRoot.toLowerCase() + path.sep) || !allowed || !fs.existsSync(resolved)) {
     throw new Error("找不到已下载的安装程序");
   }
-  stopPackagedBackend();
+  await stopPackagedBackend();
   launchDownloadedInstaller(resolved);
   for (const win of BrowserWindow.getAllWindows()) win.close();
   app.quit();

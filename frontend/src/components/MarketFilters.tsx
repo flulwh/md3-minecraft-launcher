@@ -1,4 +1,5 @@
-import { For, Show, createMemo, createSignal } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal, on } from "solid-js";
+import { settledData } from "./downloadListLayout";
 import type { MarketContentType, MarketProviderId, MarketShaderLoader, MarketSortIndex } from "../api/types";
 import { useInstances } from "../hooks/queries";
 import { marketStore } from "../stores/marketStore";
@@ -22,6 +23,8 @@ const LOADER_CATEGORIES: { value: string; label: string }[] = [
   { value: "quilt", label: "Quilt" },
   { value: "neoforge", label: "NeoForge" },
 ];
+
+const loaderName = (value: string): string => LOADER_CATEGORIES.find((loader) => loader.value === value)?.label ?? value;
 
 export type MarketCategory = { value: string; label: string };
 
@@ -130,27 +133,28 @@ const SORT_OPTIONS: { value: MarketSortIndex; label: string }[] = [
  * manual overrides. `type` gates whether the loader facet applies (mods/modpacks
  * carry a loader; resource/shader packs do not).
  */
-export function useMarketFilters(type?: MarketContentType | "all"): EffectiveMarketFilters {
+export function useMarketFilters(typeOrAccessor?: MarketContentType | "all" | (() => MarketContentType | "all" | undefined)): EffectiveMarketFilters {
+  const type = () => (typeof typeOrAccessor === "function" ? typeOrAccessor() : typeOrAccessor);
   const st = marketStore();
   const instancesQuery = useInstances();
 
-  const instance = () => instancesQuery.data?.find((i) => i.id === st.instanceId);
+  const instance = () => settledData(instancesQuery)?.find((i) => i.id === st.instanceId);
 
   // Only mods/modpacks carry loader facets; applying a loader to a mixed
   // result set would silently hide resource packs and shaders.
-  const loaderDriven = type === "mod" || type === "modpack";
+  const loaderDriven = () => type() === "mod" || type() === "modpack";
   const autoLoader = () => {
     const inst = instance();
     return inst && inst.loader !== "vanilla" ? inst.loader : undefined;
   };
-  const loader = (): string => (loaderDriven ? (st.loader !== "" ? st.loader : autoLoader() ?? "") : "");
+  const loader = (): string => (loaderDriven() ? (st.loader !== "" ? st.loader : autoLoader() ?? "") : "");
 
   const mcVersion = (): string | undefined => {
     if (st.clearVersion) return st.version || undefined;
     return st.version || instance()?.minecraftVersion || undefined;
   };
   const shaderLoader = (): MarketShaderLoader | undefined =>
-    type === "shader" && st.shaderLoader ? st.shaderLoader : undefined;
+    type() === "shader" && st.shaderLoader ? st.shaderLoader : undefined;
 
   return {
     get instanceId() {
@@ -178,8 +182,8 @@ export function useMarketFilters(type?: MarketContentType | "all"): EffectiveMar
 export function MarketAdapterBar(props: { type?: MarketContentType | "all" }) {
   const st = marketStore();
   const instancesQuery = useInstances();
-  const filters = useMarketFilters(props.type);
-  const selected = () => instancesQuery.data?.find((i) => i.id === st.instanceId);
+  const filters = useMarketFilters(() => props.type);
+  const selected = () => settledData(instancesQuery)?.find((i) => i.id === st.instanceId);
   const scoped = () => Boolean(filters.loader || filters.mcVersion || st.categories.length > 0);
 
   return (
@@ -194,7 +198,7 @@ export function MarketAdapterBar(props: { type?: MarketContentType | "all" }) {
           ariaLabel="选择适配实例"
           options={[
             { value: "", label: "不关联实例（浏览全部）" },
-            ...(instancesQuery.data ?? []).map((i) => ({ value: i.id, label: i.name })),
+            ...(settledData(instancesQuery) ?? []).map((i) => ({ value: i.id, label: i.name })),
           ]}
         />
       </div>
@@ -319,6 +323,8 @@ export function ShaderLoaderChips() {
   );
 }
 
+const ALL_PROVIDERS: MarketProviderId[] = ["modrinth", "curseforge"];
+
 export function MarketProviderChips(props: {
   providers: MarketProviderId[];
   value: MarketProviderId;
@@ -326,7 +332,7 @@ export function MarketProviderChips(props: {
   /** Restrict the visible sources when a content type only exists upstream. */
   allowed?: MarketProviderId[];
 }) {
-  const all = (): MarketProviderId[] => props.allowed ?? ["modrinth", "curseforge"];
+  const all = (): MarketProviderId[] => props.allowed ?? ALL_PROVIDERS;
   return (
     <div class="market-chips" role="group" aria-label="内容来源">
       <For each={all()}>
@@ -388,7 +394,7 @@ export function CategoryChips(props: { type?: MarketContentType | "all" }) {
  */
 export function ActiveFilterChips(props: { type?: MarketContentType | "all" }) {
   const st = marketStore();
-  const filters = useMarketFilters(props.type);
+  const filters = useMarketFilters(() => props.type);
 
   const tags = createMemo<{ key: string; label: string; onDelete?: () => void }[]>(() => {
     const list: { key: string; label: string; onDelete?: () => void }[] = [];
@@ -405,8 +411,8 @@ export function ActiveFilterChips(props: { type?: MarketContentType | "all" }) {
     // instance loader as a passive (non-removable) tag. Resource packs and shaders
     // have no loader facet, so never surface a stale tag there.
     const loaderDriven = props.type === "mod" || props.type === "modpack";
-    if (loaderDriven && st.loader !== "") list.push({ key: "loader", label: `加载器 · ${st.loader}`, onDelete: () => st.setLoader("") });
-    else if (loaderDriven && filters.loader) list.push({ key: "loader-auto", label: `随实例 · ${filters.loader}` });
+    if (loaderDriven && st.loader !== "") list.push({ key: "loader", label: `加载器 · ${loaderName(st.loader)}`, onDelete: () => st.setLoader("") });
+    else if (loaderDriven && filters.loader) list.push({ key: "loader-auto", label: `随实例 · ${loaderName(filters.loader)}` });
     for (const category of st.categories)
       list.push({
         key: `cat-${category}`,
@@ -448,6 +454,39 @@ export function ActiveFilterChips(props: { type?: MarketContentType | "all" }) {
       </div>
     </Show>
   );
+}
+
+/** Always mounted so the loading hint fades in and out without moving its row. */
+export function MarketLoadingHint(props: { active: boolean }) {
+  return (
+    <span class="market-loading-hint" data-on={props.active || undefined} role="status" aria-hidden={props.active ? undefined : "true"}>
+      <span class="market-loading-hint__spin" aria-hidden="true" />
+      正在载入
+    </span>
+  );
+}
+
+/**
+ * Brings the top of the results back into view after a page change. The
+ * position is applied again once the next page renders, because the browser
+ * may shift the scroll offset when placeholders are replaced.
+ */
+export function useResultsScroll(el: () => HTMLElement | undefined, settled: () => unknown): () => void {
+  let pending = false;
+  const align = (): void => {
+    requestAnimationFrame(() => el()?.scrollIntoView?.({ block: "start", behavior: "instant" }));
+  };
+  createEffect(on(settled, (done) => {
+    if (!done || !pending) return;
+    pending = false;
+    align();
+  }, { defer: true }));
+  return () => {
+    const node = el();
+    if (!node?.scrollIntoView || node.getBoundingClientRect().top >= 0) return;
+    pending = true;
+    align();
+  };
 }
 
 /** Real server-side pagination controls driven by offset/total from the provider. */

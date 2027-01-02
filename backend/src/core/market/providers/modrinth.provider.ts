@@ -14,6 +14,12 @@ import {
 
 const BASE = "https://api.modrinth.com/v2";
 
+/** Loaders that make a project a mod even when it also ships a data pack. */
+const MOD_LOADERS = new Set([
+  "fabric", "forge", "neoforge", "quilt", "liteloader", "rift", "modloader",
+  "babric", "bta-babric", "legacy-fabric", "ornithe", "nilloader", "java-agent", "risugami",
+]);
+
 /** Market content type → Modrinth project_type (the provider's only search facet). */
 const TYPE_MAP: Record<MarketContentType, string> = {
   mod: "mod",
@@ -236,7 +242,7 @@ export class ModrinthProvider implements MarketProvider {
 
   private mapType(projectType: string, categories?: string[], loaders?: string[]): MarketContentType {
     const tags = [...(categories ?? []), ...(loaders ?? [])].map((tag) => tag.toLowerCase());
-    if (tags.includes("datapack")) return "datapack";
+    if (tags.includes("datapack") && !tags.some((tag) => MOD_LOADERS.has(tag))) return "datapack";
     return (Object.keys(TYPE_MAP) as MarketContentType[]).find((t) => TYPE_MAP[t] === projectType) ?? "mod";
   }
 }

@@ -47,7 +47,7 @@ export interface SectionHeaderProps {
 export function SectionHeader(props: SectionHeaderProps) {
   return (
     <Box class="fabric-section-header" sx={{ display: "flex", alignItems: "center", gap: 1, mb: 1.5 }}>
-      <Show when={props.icon}>{(icon) => <AppIcon name={icon()} size={18} />}</Show>
+      <Show when={props.icon}>{(icon) => <AppIcon name={icon()} size={14} />}</Show>
       <Box sx={{ typography: "subtitle2", color: "text.secondary" }}>{props.title}</Box>
       <Show when={props.trailing}>
         <Box sx={{ ml: "auto" }}>{props.trailing}</Box>

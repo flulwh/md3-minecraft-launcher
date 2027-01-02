@@ -1,0 +1,335 @@
+/* glass.css — all glass material lives here; layout stays in dusk.css.
+   Highlight and refraction model adapted from Glisse (https://github.com/0kzh/glisse).
+   MIT License, Copyright (c) 2026 Kelvin Zhang. Full text: public/licenses/GLISSE_LICENSE.txt */
+
+html:root {
+  --glass-fill: var(--pz-glass-bg, var(--dusk-glass-default));
+  --glass-edge: var(--pz-glass-border, var(--dusk-border-default));
+  --glass-filter: blur(var(--pz-glass-blur, 20px)) saturate(var(--pz-glass-saturate, 120%));
+  --glass-shadow: var(--pz-shadow, var(--dusk-shadow-default));
+  --glass-sheen: linear-gradient(180deg, rgb(255 255 255 / 0.06), rgb(255 255 255 / 0) 60%);
+  --glass-float: color-mix(in srgb, var(--glass-fill) 40%, var(--dusk-solid));
+  --glass-card: color-mix(in srgb, var(--glass-fill) 72%, var(--dusk-solid));
+  --glass-side: color-mix(in srgb, var(--glass-fill) 92%, var(--dusk-solid));
+  --glass-card-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 6px 18px rgb(0 0 0 / 0.16);
+}
+html:root[data-theme="light"] {
+  --glass-sheen: linear-gradient(160deg, rgb(255 255 255 / 0.35), rgb(255 255 255 / 0) 55%);
+  --glass-float: color-mix(in srgb, var(--glass-fill) 55%, #fff);
+  --glass-card: color-mix(in srgb, var(--glass-fill) 85%, #fff);
+  --glass-side: color-mix(in srgb, var(--glass-fill) 88%, transparent);
+  --glass-card-shadow: 0 0 0 0.5px rgb(0 0 0 / 0.1), inset 0 1px 0 rgb(255 255 255 / 0.7), 0 4px 16px rgb(0 0 0 / 0.07);
+}
+html:root[data-pz-glass="off"] { --glass-filter: none; --glass-card: var(--glass-fill); --glass-float: var(--glass-fill); --glass-side: var(--glass-fill); }
+html:root[data-pz-glass="subtle"] { --glass-card: var(--glass-fill); }
+html:root[data-pz-glass="crystal"] { --glass-card: color-mix(in srgb, var(--glass-fill) 88%, var(--dusk-solid)); }
+html:root[data-pz-perf="lite"] { --glass-filter: none; --glass-sheen: linear-gradient(transparent, transparent); }
+html:root[data-contrast="high"] { --glass-card: var(--dusk-solid); --glass-float: var(--dusk-solid); --glass-side: var(--dusk-solid); --glass-sheen: linear-gradient(transparent, transparent); }
+
+/* Aliases read by dusk.css and the personalization preview. */
+html:root:root {
+  --dusk-glass: var(--glass-fill);
+  --dusk-border: var(--glass-edge);
+  --dusk-blur: var(--glass-filter);
+  --dusk-shadow: var(--glass-shadow);
+  --dusk-overlay: var(--glass-float);
+  --dusk-card: var(--glass-card);
+}
+
+
+html:root {
+  --lq-bg: var(--pz-glass-bg, var(--dusk-glass-default, rgb(32 32 34 / 0.62)));
+  --lq-edge: var(--pz-glass-border, rgb(255 255 255 / 0.14));
+  --lq-blur: var(--pz-glass-blur, 20px);
+  --lq-sat: var(--pz-glass-saturate, 120%);
+  --lq-r: var(--pz-radius, 8px);
+  --lq-drop: var(--pz-shadow, 0 7px 20px rgb(0 0 0 / 0.2));
+  --lq-accent: var(--pz-accent, var(--dusk-accent-default, #c4c2ec));
+  --lq-accent-2: var(--pz-accent-2, var(--dusk-accent-2-default, #c3c7dc));
+  --lq-on-accent: var(--pz-on-accent, var(--dusk-on-accent, #1c1640));
+  --lq-solid: var(--dusk-solid, #202022);
+  --lq-ink: var(--fl-ink, #f4f2ff);
+  --lq-ink-2: var(--fl-ink-2, #d0cbea);
+  --lq-speed: var(--pz-anim-speed, 1);
+
+  --lq-gain: 1;
+  --lq-shine: 0.22;        /* 高光强度 */
+  --lq-tint: 8%;           /* 白色高光的强度 */
+  --lq-wash: rgb(255 255 255 / 0.08);
+  --lq-wash-on: rgb(255 255 255 / 0.14);
+  --lq-outline: rgb(0 0 0 / 0.2);
+  --lq-press: rgb(255 255 255 / 0.12);
+  --lq-ease: var(--dusk-ease, cubic-bezier(0.32, 0.72, 0, 1));
+  --lq-t: calc(300ms / var(--lq-speed));
+}
+html:root[data-theme="light"] {
+  --lq-solid: var(--dusk-solid, #fff);
+  --lq-ink: var(--fl-ink, #1d1d1f);
+  --lq-ink-2: var(--fl-ink-2, #3f3f44);
+  --lq-on-accent: var(--pz-on-accent, var(--dusk-on-accent, #fff));
+  --lq-shine: 0.75;
+  --lq-tint: 22%;
+  --lq-wash: rgb(255 255 255 / 0.3);
+  --lq-wash-on: rgb(0 0 0 / 0.05);
+  --lq-outline: rgb(0 0 0 / 0.1);
+  --lq-press: rgb(0 0 0 / 0.05);
+}
+html:root[data-pz-glass="subtle"]  { --lq-shine: 0.14; --lq-tint: 5%; }
+html:root[data-pz-glass="crystal"] { --lq-shine: 0.36; --lq-tint: 12%; }
+html:root[data-theme="light"][data-pz-glass="subtle"]  { --lq-shine: 0.4; --lq-tint: 20%; }
+html:root[data-theme="light"][data-pz-glass="crystal"] { --lq-shine: 0.9; --lq-tint: 36%; }
+
+/* ---------- 基础材质 ---------- */
+:where(.lq) { position: relative; }
+.lq {
+  --lq-fill: var(--lq-bg);
+  --lq-b: var(--lq-blur);
+  --lq-state: transparent;
+  --lq-finish: brightness(var(--lq-gain)) saturate(var(--lq-sat));
+  --lq-sheen: linear-gradient(160deg,
+    color-mix(in srgb, #fff var(--lq-tint), transparent),
+    transparent 55%);
+  box-sizing: border-box;
+  color: var(--lq-ink);
+  border: 1px solid var(--lq-edge);
+  border-radius: var(--lq-r);
+  background-color: var(--lq-fill);
+  background-image: linear-gradient(var(--lq-state), var(--lq-state)), var(--lq-sheen);
+  backdrop-filter: blur(var(--lq-b)) var(--lq-finish);
+  /* 单独使用：--pz-shadow 可能是 none，拼接会让整条声明失效。 */
+  box-shadow: var(--lq-drop);
+}
+/* 对角高光：左上主光 + 右下回光，近似 Glisse 的 rimMap。 */
+.lq::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: 3;
+  border-radius: inherit;
+  pointer-events: none;
+  padding: 1px;
+  background: linear-gradient(135deg,
+    rgb(255 255 255 / var(--lq-shine)),
+    transparent 38%, transparent 62%,
+    rgb(255 255 255 / calc(var(--lq-shine) * 0.6)));
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+
+/* ---------- 通高侧栏：贴边、无圆角、只留右侧边线 ---------- */
+.lq-sidebar {
+  --lq-fill: var(--glass-side);
+  --lq-b: min(calc(var(--lq-blur) * 1.25), 28px);
+  --lq-sheen: linear-gradient(180deg,
+    color-mix(in srgb, #fff var(--lq-tint), transparent),
+    transparent 55%);
+  height: 100%;
+  border-width: 0 1px 0 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+html[data-theme="light"] .lq-sidebar { border-right-color: rgb(0 0 0 / 0.1); box-shadow: inset -1px 0 0 rgb(255 255 255 / 0.5); }
+.lq-sidebar::before {
+  inset: 0 -1px 0 auto;
+  width: 1px;
+  padding: 0;
+  mask: none;
+  background: linear-gradient(180deg, transparent, rgb(255 255 255 / calc(var(--lq-shine) * 0.7)) 25%, transparent 70%);
+}
+/* ---------- 搜索胶囊 ---------- */
+.lq-search {
+  --lq-b: calc(var(--lq-blur) * 0.6);
+  border-radius: var(--dusk-radius-sm, 6px);
+}
+.lq-search:hover { --lq-state: var(--lq-wash); }
+.lq-search:focus-within { border-color: var(--lq-accent); --lq-state: var(--lq-wash); }
+
+/* ---------- 启动按钮 ---------- */
+.lq-launch {
+  --lq-fill: var(--lq-bg);
+  --lq-b: calc(var(--lq-blur) * 0.6);
+  --lq-sheen: linear-gradient(180deg, color-mix(in srgb, #fff var(--lq-tint), transparent), transparent 70%);
+  --lq-drop: 0 0 0 0.5px rgb(0 0 0 / 0.08), 0 2px 10px rgb(0 0 0 / 0.12);
+  border-radius: var(--lq-r);
+  color: var(--lq-ink);
+}
+/* Custom presets keep a faint trace of their accent. */
+html[data-pz-accent="custom"] .lq-launch { --lq-fill: color-mix(in srgb, var(--lq-accent) 12%, var(--lq-bg)); }
+.lq-launch:hover { --lq-state: var(--lq-wash); }
+.lq-launch:active { --lq-state: rgb(0 0 0 / 0.06); }
+
+/* 小控件：上下沿高光，近似 Glisse 的 alongRimMap。 */
+:is(.lq-search, .lq-launch)::before {
+  background: linear-gradient(180deg,
+    rgb(255 255 255 / var(--lq-shine)),
+    transparent 35%, transparent 65%,
+    rgb(255 255 255 / calc(var(--lq-shine) * 0.4)));
+}
+/* 折射生效时降低模糊，否则折射看不出来。 */
+.lq.lq[data-lq-refract] {
+  backdrop-filter: blur(min(calc(var(--lq-blur) * 0.25), 4px)) var(--lq-filter) var(--lq-finish);
+}
+.lq.lq-launch[data-lq-refract] {
+  backdrop-filter: blur(min(calc(var(--lq-blur) * 0.4), 8px)) var(--lq-filter) var(--lq-finish);
+}
+
+/* ---------- 实例卡片 ---------- */
+.lq-card {
+  --lq-fill: color-mix(in srgb, var(--lq-bg) 90%, var(--lq-solid));
+}
+.lq-card:hover { --lq-state: var(--lq-wash); }
+.lq-card:active { --lq-state: var(--lq-wash-on); }
+.lq-card[aria-selected="true"], .lq-card[data-selected] { border-color: var(--lq-accent); }
+
+/* ---------- 底部卡片 / 启动坞 ---------- */
+.lq-dock {
+  --lq-fill: color-mix(in srgb, var(--lq-bg) 82%, var(--lq-solid));
+  --lq-sheen: linear-gradient(160deg,
+    color-mix(in srgb, #fff var(--lq-tint), transparent),
+    transparent 55%);
+}
+/* Artwork cards are opaque, so only the rim applies. */
+.lq.lq-art { backdrop-filter: none !important; background: #1c1b3a; color: #fff; }
+html[data-theme="light"] .lq.lq-art { background: #e8e8ec; color: var(--lq-ink); }
+.lq-art::before { z-index: 3; }
+
+/* ---------- 菜单：挂到 body（Portal），保证可读性 ---------- */
+.lq-menu {
+  --lq-fill: var(--dusk-overlay, color-mix(in srgb, var(--lq-bg) 45%, var(--lq-solid)));
+  --lq-b: max(var(--lq-blur), 12px);
+  border-radius: var(--lq-r);
+}
+/* 玻璃套玻璃：内层不再模糊。 */
+.lq .lq:not(.lq-menu) { backdrop-filter: none !important; }
+.lq .lq:not(.lq-menu, .lq-launch) { --lq-fill: var(--lq-wash); box-shadow: none; }
+.lq .lq-launch { --lq-fill: var(--lq-solid); }
+
+/* ---------- 动效：只用 2D 位移与缩放 ---------- */
+:where(.lq) { transition: scale var(--lq-t) var(--lq-ease), translate var(--lq-t) var(--lq-ease), border-color 180ms var(--lq-ease), background-color 180ms var(--lq-ease); }
+.lq-pressable::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(circle 180px at 50% 50%, var(--lq-press), transparent);
+  opacity: 0; transition: opacity 220ms var(--lq-ease);
+}
+.lq-pressable:active:not(:disabled)::after { opacity: 1; transition-duration: 0s; }
+html:not([data-pz-anim="off"], [data-pz-anim="fade"], [data-pz-hover="none"]) {
+  & .lq-launch:active { scale: 0.98; transition-duration: 120ms; }
+  & .lq-card:active { scale: 0.99; transition-duration: 120ms; }
+}
+html[data-pz-hover="glow"] :is(.lq-card, .lq-launch):hover {
+  border-color: var(--lq-accent);
+  --lq-state: color-mix(in srgb, var(--lq-accent) 16%, transparent);
+}
+html:is([data-pz-anim="off"], [data-motion="reduced"], [data-motion="off"]) :is(.lq, .lq::after) {
+  animation: none; transition: none; scale: none; translate: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.lq, .lq::after) { animation: none !important; transition: none !important; scale: none !important; translate: none !important; }
+}
+
+/* ---------- 分级降级 ---------- */
+/* subtle 与 balanced：成批出现的实例卡片不做实时模糊，用更实的底色补偿。 */
+html[data-pz-glass="subtle"] .lq-card {
+  backdrop-filter: none;
+  --lq-fill: color-mix(in srgb, var(--lq-bg) 50%, var(--lq-solid));
+}
+html[data-pz-perf="balanced"] .lq { --lq-finish: saturate(var(--lq-sat)); }
+html[data-pz-perf="balanced"] :is(.lq-sidebar, .lq-dock) { --lq-b: min(var(--lq-blur), 20px); }
+html[data-pz-glass="subtle"] .lq-sidebar { backdrop-filter: none; --lq-fill: color-mix(in srgb, var(--lq-bg) 50%, var(--lq-solid)); }
+
+/* 运行时掉帧或游戏进行中：由脚本在 <html> 上设置 data-lq-low。 */
+html[data-lq-low] .lq { backdrop-filter: none; --lq-fill: color-mix(in srgb, var(--lq-bg) 30%, var(--lq-solid)); }
+
+/* 关闭 / lite / 高对比：实色。 */
+html:is([data-pz-glass="off"], [data-pz-perf="lite"], [data-contrast="high"]) .lq {
+  backdrop-filter: none;
+  --lq-fill: var(--pz-glass-bg, var(--lq-solid));
+  --lq-sheen: linear-gradient(transparent, transparent);
+}
+html:is([data-pz-glass="off"], [data-pz-perf="lite"], [data-contrast="high"]) .lq::before { display: none; }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .lq { backdrop-filter: none !important; background-color: var(--lq-solid) !important; }
+}
+
+/* ---------- Existing kit surfaces ---------- */
+html:root :is(.memory-banner, .fk-dialog, .fk-command, .fk-menu, .fk-select__panel, .account-profile-panel, .fk-toast, .update-banner) { backdrop-filter: var(--glass-filter); }
+html[data-lq-low] :is(.memory-banner, .fk-dialog, .fk-command, .fk-menu, .fk-select__panel, .account-profile-panel, .fk-toast, .update-banner) { backdrop-filter: none; }
+html:root :is(.fk-dialog, .fk-command, .fk-menu, .fk-select__panel, .account-profile-panel, .fk-toast, .update-banner) {
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+}
+html[data-pz-perf="balanced"] .dusk-side::before { -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-pz-perf="balanced"]:not([data-pz-glass="off"], [data-contrast="high"]) { --glass-side: color-mix(in srgb, var(--glass-fill) 78%, var(--dusk-solid)); }
+html[data-theme="light"][data-pz-perf="balanced"]:not([data-pz-glass="off"], [data-contrast="high"]) { --glass-side: color-mix(in srgb, var(--glass-fill) 88%, transparent); }
+
+.dusk-glass {
+  position: relative;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--dusk-radius);
+  background: var(--glass-sheen), var(--glass-fill);
+  box-shadow: var(--glass-shadow);
+  color: var(--fl-ink);
+}
+/* Specular rim, kept on a pseudo element because --pz-shadow may be "none". */
+.dusk-glass::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: 3;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(140deg, var(--glass-rim), transparent 34%, transparent 66%, var(--glass-rim-low));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+}
+html[data-pz-glass="off"] .dusk-glass::after { display: none; }
+
+.dusk-side::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.04), transparent 40%), var(--glass-side);
+  border-right: 1px solid var(--glass-edge);
+  box-shadow: inset -1px 0 0 rgb(255 255 255 / 0.04);
+}
+
+.dusk-pop {
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--dusk-radius);
+  background: var(--glass-sheen), var(--glass-float);
+  box-shadow: var(--glass-shadow);
+  color: var(--fl-ink);
+}
+.dusk-window {
+  border: 1px solid var(--glass-edge);
+  background: var(--glass-fill);
+}
+
+html:root :is(.fk-dialog, .fk-command, .fk-menu, .fk-select__panel, .account-profile-panel, .fk-toast, .update-banner) {
+  border: 1px solid var(--glass-edge) !important;
+  border-radius: var(--dusk-radius) !important;
+  background: var(--glass-sheen), var(--glass-float) !important;
+  color: var(--fl-ink) !important;
+  box-shadow: var(--glass-shadow) !important;
+}
+
+/* Page cards are numerous, so they use the translucent fill without blur. */
+html:root :is(.fk-card, .fui-card, .fui-paper, .board-card, .instance-card, .market-card, .market-item-card, .account-card, .help-card, .studio-card,
+  .home-library, .home-servers, .home-transfer, .home-quick, .set-section, .detail-hero, .market-detail-hero,
+  .page-toolbar, .instance-list, .dl-list, .java-list, .market-rail, .market-filter-panel, .settings-nav,
+  .versions-list, .versions-side, .lan-rooms__card, .official-more) {
+  border: 1px solid var(--glass-edge) !important;
+  border-radius: var(--dusk-radius) !important;
+  background: var(--glass-sheen), var(--glass-card) !important;
+  box-shadow: var(--glass-card-shadow) !important;
+}
+html:root :is(.fk-card, .board-card, .set-section, .studio-card) :is(.fk-card, .fui-card, .fui-paper, .board-card, .market-item-card) {
+  background: var(--dusk-control) !important;
+  box-shadow: none !important;
+}
+
+/* Text on glass needs no halo. */
+html[data-theme="light"] :is(.fk-card, .board-card, .set-section, .studio-card, .detail-hero, .market-detail-hero, .fk-dialog) * { text-shadow: none; }
+html[data-theme="light"] .lq:not(.lq-art) { text-shadow: none; }

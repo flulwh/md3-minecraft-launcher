@@ -52,6 +52,11 @@ export class VersionService {
     return this.resolver.resolve(versionId);
   }
 
+  /** Like {@link resolve}, but never uses the network. */
+  resolveOffline(versionId: string): Promise<ResolvedVersion | null> {
+    return this.resolver.resolveOffline(versionId);
+  }
+
   /** Whether a version profile is present in the local versions store. */
   hasLocal(id: string): boolean {
     return this.store.hasLocal(id);

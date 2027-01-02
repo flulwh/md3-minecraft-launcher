@@ -1,90 +1,84 @@
 import { useLocation, useNavigate, useParams, useSearchParams, type Params, type SetParams } from "@solidjs/router";
 import {
-  createContext,
   createEffect,
   createSelector,
   createSignal,
+  ErrorBoundary,
   For,
-  lazy,
   onCleanup,
-  Suspense,
   useContext,
-  type Accessor,
-  type Component,
   type JSX,
 } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { HomePage } from "../pages/HomePage";
-import { enterPage, flipDirection, leavePage } from "../fluid/pageFlow";
-import { motionAllows } from "../fluid/prefs";
+import { enterPage, leaveDuration, leavePage } from "../fluid/pageFlow";
+import { ErrorState } from "../fabrickit";
+import { pageSource, StablePage, type PageSource } from "../motion/StablePage";
 import { MAX_CACHED_PAGES, trimCachedPaths } from "./pageCache";
 import { PagePending } from "./PagePending";
+import { KeepAlivePageContext, type KeepAlivePageValue } from "./pageActivity";
 
-const loadAccountsPage = () => import("../pages/AccountsPage");
-const loadDownloadsPage = () => import("../pages/DownloadsPage");
-const loadHelpPage = () => import("../pages/HelpPage");
-const loadInstanceDetailPage = () => import("../pages/InstanceDetailPage");
-const loadInstancesPage = () => import("../pages/InstancesPage");
-const loadMarketDetailPage = () => import("../pages/MarketDetailPage");
-const loadMarketplacePage = () => import("../pages/MarketplacePage");
-const loadMarketSearchPage = () => import("../pages/MarketSearchPage");
-const loadSettingsPage = () => import("../pages/SettingsPage");
-const loadStudioPage = () => import("../pages/StudioPage");
-const loadMultiplayerPage = () => import("../pages/MultiplayerPage");
+export { usePageActive } from "./pageActivity";
 
-const AccountsPage = lazy(() => loadAccountsPage().then((mod) => ({ default: mod.AccountsPage })));
-const DownloadsPage = lazy(() => loadDownloadsPage().then((mod) => ({ default: mod.DownloadsPage })));
-const HelpPage = lazy(() => loadHelpPage().then((mod) => ({ default: mod.HelpPage })));
-const InstanceDetailPage = lazy(() => loadInstanceDetailPage().then((mod) => ({ default: mod.InstanceDetailPage })));
-const InstancesPage = lazy(() => loadInstancesPage().then((mod) => ({ default: mod.InstancesPage })));
-const MarketDetailPage = lazy(() => loadMarketDetailPage().then((mod) => ({ default: mod.MarketDetailPage })));
-const MarketplacePage = lazy(() => loadMarketplacePage().then((mod) => ({ default: mod.MarketplacePage })));
-const MarketSearchPage = lazy(() => loadMarketSearchPage().then((mod) => ({ default: mod.MarketSearchPage })));
-const SettingsPage = lazy(() => loadSettingsPage().then((mod) => ({ default: mod.SettingsPage })));
-const StudioPage = lazy(() => loadStudioPage().then((mod) => ({ default: mod.StudioPage })));
-const MultiplayerPage = lazy(() => loadMultiplayerPage().then((mod) => ({ default: mod.MultiplayerPage })));
+const AccountsPage = pageSource(() => import("../pages/AccountsPage").then((mod) => mod.AccountsPage));
+const DownloadsPage = pageSource(() => import("../pages/DownloadsPage").then((mod) => mod.DownloadsPage));
+const HelpPage = pageSource(() => import("../pages/HelpPage").then((mod) => mod.HelpPage));
+const InstanceDetailPage = pageSource(() => import("../pages/InstanceDetailPage").then((mod) => mod.InstanceDetailPage));
+const InstancesPage = pageSource(() => import("../pages/InstancesPage").then((mod) => mod.InstancesPage));
+const MarketDetailPage = pageSource(() => import("../pages/MarketDetailPage").then((mod) => mod.MarketDetailPage));
+const MarketplacePage = pageSource(() => import("../pages/MarketplacePage").then((mod) => mod.MarketplacePage));
+const MarketSearchPage = pageSource(() => import("../pages/MarketSearchPage").then((mod) => mod.MarketSearchPage));
+const SettingsPage = pageSource(() => import("../pages/SettingsPage").then((mod) => mod.SettingsPage));
+const StudioPage = pageSource(() => import("../pages/StudioPage").then((mod) => mod.StudioPage));
+const MultiplayerPage = pageSource(() => import("../pages/MultiplayerPage").then((mod) => mod.MultiplayerPage));
+const VersionsPage = pageSource(() => import("../pages/VersionsPage").then((mod) => mod.VersionsPage));
 
 const PAGE_LOADERS = [
-  loadInstancesPage,
-  loadMarketplacePage,
-  loadHelpPage,
-  loadSettingsPage,
-  loadInstanceDetailPage,
-  loadStudioPage,
-  loadAccountsPage,
-  loadDownloadsPage,
-  loadMarketSearchPage,
-  loadMarketDetailPage,
-  loadMultiplayerPage,
+  InstancesPage,
+  VersionsPage,
+  MarketplacePage,
+  MultiplayerPage,
+  DownloadsPage,
+  SettingsPage,
+  StudioPage,
+  InstanceDetailPage,
+  AccountsPage,
+  HelpPage,
+  MarketSearchPage,
+  MarketDetailPage,
 ];
 
 /** Warm lazy route chunks after the first screen is idle so startup stays cheap. */
-export function prefetchKeepAlivePages(): void {
-  if (typeof window === "undefined") return;
+export function prefetchKeepAlivePages(): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  let cancelled = false;
+  let cancelScheduled: () => void = () => undefined;
   const schedule = (cb: () => void): void => {
+    if (cancelled) return;
     if (typeof window.requestIdleCallback === "function") {
-      window.requestIdleCallback(() => cb(), { timeout: 1600 });
+      const id = window.requestIdleCallback(() => cb(), { timeout: 1600 });
+      cancelScheduled = () => window.cancelIdleCallback?.(id);
       return;
     }
-    window.setTimeout(cb, 240);
+    const id = window.setTimeout(cb, 240);
+    cancelScheduled = () => window.clearTimeout(id);
   };
   const run = (index: number): void => {
     const load = PAGE_LOADERS[index];
-    if (!load) return;
-    void load().finally(() => schedule(() => run(index + 1)));
+    if (!load || cancelled) return;
+    void load.load().catch(() => undefined).finally(() => schedule(() => run(index + 1)));
   };
   schedule(() => run(0));
+  return () => {
+    cancelled = true;
+    cancelScheduled();
+  };
 }
 
-interface KeepAlivePageValue {
-  path: string;
-  active: Accessor<boolean>;
-}
+const homeSource = pageSource(() => Promise.resolve(HomePage));
 
-const KeepAlivePageContext = createContext<KeepAlivePageValue>();
-
-function resolvePage(pathname: string): Component | null {
-  if (pathname === "/") return HomePage;
+function resolvePage(pathname: string): PageSource | null {
+  if (pathname === "/") return homeSource;
   if (pathname === "/instances") return InstancesPage;
   if (/^\/instances\/[^/]+$/.test(pathname)) return InstanceDetailPage;
   if (pathname === "/marketplace") return MarketplacePage;
@@ -96,6 +90,7 @@ function resolvePage(pathname: string): Component | null {
   if (pathname === "/settings") return SettingsPage;
   if (pathname === "/help") return HelpPage;
   if (pathname === "/multiplayer") return MultiplayerPage;
+  if (pathname === "/versions") return VersionsPage;
   return null;
 }
 
@@ -112,12 +107,6 @@ function parseParams(pathname: string): Params {
   const market = pathname.match(/^\/marketplace\/item\/([^/]+)$/);
   if (market?.[1]) return { id: decodeURIComponent(market[1]) };
   return {};
-}
-
-/** True while this cached page is the visible route. Pages outside the cache stay active. */
-export function usePageActive(): Accessor<boolean> {
-  const page = useContext(KeepAlivePageContext);
-  return () => page?.active() ?? true;
 }
 
 /**
@@ -170,19 +159,19 @@ export function usePageSearchParams<T extends Record<string, string | undefined>
   return [params, setParams];
 }
 
-function KeepAlivePage(props: { path: string; active: boolean; leaving: boolean; direction: number; children: JSX.Element }): JSX.Element {
+function KeepAlivePage(props: { path: string; active: boolean; leaving: boolean; children: JSX.Element }): JSX.Element {
   let content!: HTMLDivElement;
   let pageEl!: HTMLDivElement;
   let visited = false;
   createEffect(() => {
     if (!props.active) return;
-    const stop = enterPage(content, props.path, visited, props.direction);
+    const stop = enterPage(content, visited);
     visited = true;
     onCleanup(stop);
   });
   createEffect(() => {
     if (!props.leaving) return;
-    const animation = leavePage(pageEl, props.direction);
+    const animation = leavePage(pageEl);
     onCleanup(() => animation?.cancel());
   });
   const value: KeepAlivePageValue = {
@@ -207,13 +196,16 @@ function KeepAlivePage(props: { path: string; active: boolean; leaving: boolean;
 }
 
 function CachedRoute(props: { path: string }): JSX.Element {
-  const page = resolvePage(props.path);
-  if (!page) return null;
-  const Page = page;
+  const source = resolvePage(props.path);
+  if (!source) return null;
+  const failure = (error: unknown, retry: () => void): JSX.Element => (
+    <div class="page-pending"><ErrorState error={error} onRetry={retry} title="无法载入页面" /></div>
+  );
+  // A render error stays inside its page, so navigation keeps working.
   return (
-    <Suspense fallback={<PagePending />}>
-      <Page />
-    </Suspense>
+    <ErrorBoundary fallback={failure}>
+      {source === homeSource ? <HomePage /> : <StablePage source={source} fallback={() => <PagePending />} error={failure} />}
+    </ErrorBoundary>
   );
 }
 
@@ -227,7 +219,6 @@ export function KeepAliveOutlet(): JSX.Element {
   const initial = resolvePage(location.pathname) ? [location.pathname] : [];
   const [paths, setPaths] = createSignal<string[]>(initial);
   const [leaving, setLeaving] = createSignal<string | null>(null);
-  const [direction, setDirection] = createSignal(1);
   let recency = [...initial];
   let previous = initial[0] ?? "/";
   let leaveTimer = 0;
@@ -243,10 +234,10 @@ export function KeepAliveOutlet(): JSX.Element {
       return;
     }
     if (previous !== pathname) {
-      setDirection(flipDirection(previous, pathname));
-      setLeaving(previous);
+      const exitMs = leaveDuration();
+      setLeaving(exitMs > 0 ? previous : null);
       window.clearTimeout(leaveTimer);
-      leaveTimer = window.setTimeout(() => setLeaving(null), motionAllows() ? 320 : 0);
+      if (exitMs > 0) leaveTimer = window.setTimeout(() => setLeaving(null), exitMs);
       previous = pathname;
     }
     recency = [...recency.filter((path) => path !== pathname), pathname];
@@ -265,7 +256,7 @@ export function KeepAliveOutlet(): JSX.Element {
   return (
     <For each={paths()}>
       {(path) => (
-        <KeepAlivePage path={path} active={isActive(path)} leaving={leaving() === path} direction={direction()}>
+        <KeepAlivePage path={path} active={isActive(path)} leaving={leaving() === path}>
           <CachedRoute path={path} />
         </KeepAlivePage>
       )}

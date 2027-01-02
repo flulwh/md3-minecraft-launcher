@@ -17,9 +17,9 @@ export type FeatureSlot =
 export const SLOT_LABEL: Record<FeatureSlot, string> = {
   dock: "启动栏",
   top: "顶部栏",
-  home: "启动工作区",
-  instances: "游戏库",
-  marketplace: "下载市场",
+  home: "主页",
+  instances: "实例",
+  marketplace: "市场",
   downloads: "下载任务",
   multiplayer: "联机",
   settings: "设置",

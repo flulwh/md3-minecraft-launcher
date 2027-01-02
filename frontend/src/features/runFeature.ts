@@ -5,6 +5,9 @@ import { javaApi, logsApi } from "../api/systemApi";
 import { toolkitApi } from "../api/toolkitApi";
 import { copyText, downloadText } from "../lib/toolkit";
 import { startLaunch } from "../lib/actions";
+import { confirmAction, type ConfirmActionOptions } from "../lib/confirmAction";
+import { getQueryCache } from "../lib/queryCache";
+import type { SettingsPayload } from "../api/types";
 import { uiStore } from "../stores/uiStore";
 import { workspaceStore, ACCENTS } from "../stores/workspaceStore";
 import { launchStore } from "../stores/launchStore";
@@ -14,11 +17,13 @@ import { FEATURES, type FeatureDef } from "./catalog";
 export interface FeatureRunResult {
   message: string;
   detail?: string;
+  /** The user declined a confirmation; nothing was changed. */
+  cancelled?: boolean;
 }
 
 function currentInstanceId(): string {
   const id = uiStore.getState().currentInstanceId;
-  if (!id) throw new Error("请先在底部启动条选择一个实例");
+  if (!id) throw new Error("请先在主页右上角选择一个实例");
   return id;
 }
 
@@ -39,6 +44,33 @@ function joinGame(gameDir: string, child: string): string {
   return `${gameDir.replace(/[\\/]+$/, "")}\\${child}`;
 }
 
+const CANCELLED: FeatureRunResult = { message: "已取消", cancelled: true };
+
+const DESTRUCTIVE_TOOLKIT: Record<string, ConfirmActionOptions> = {
+  "downloads.clearTemp": { title: "清理临时下载文件？", message: "将删除 .part 和其他未完成的临时下载文件，此操作无法撤销。", confirmText: "清理" },
+  "downloads.cancelAll": { title: "取消全部下载？", message: "所有未完成的下载任务都会被取消。", confirmText: "全部取消" },
+  "cache.cleanLibraries": { title: "清空共享库缓存？", message: "将删除共享 libraries 目录中的全部文件，之后启动游戏需要重新下载。", confirmText: "清空" },
+  "cache.cleanOldVersions": { title: "清理旧版本文件？", message: "将删除未被实例使用的版本目录，此操作无法撤销。", confirmText: "清理" },
+  "launch.stopAll": { title: "停止全部游戏？", message: "将请求停止所有正在运行的游戏实例。", confirmText: "全部停止" },
+  "instances.batchMemory": { title: "批量修改实例内存？", message: "将覆盖全部实例当前的最大内存设置。", confirmText: "全部修改" },
+};
+
+/** Writes settings and keeps the cached copy read by the settings page in sync. */
+async function updateSettings(patch: SettingsPayload): Promise<void> {
+  const saved = await settingsApi.update(patch);
+  getQueryCache()?.setQueryData(["settings"], saved);
+}
+
+/** Opens the selected instance's game directory, or the instances root when none is selected. */
+export async function openSelectedGameDir(id: string | null | undefined = uiStore.getState().currentInstanceId): Promise<string> {
+  const instance = id ? await instancesApi.get(id).catch(() => null) : null;
+  if (instance?.gameDir) return openDir(instance.gameDir);
+  const info = await toolkitApi.run("data.info");
+  const dir = (info.data as { instancesDir?: string } | undefined)?.instancesDir;
+  if (!dir) throw new Error("找不到实例目录");
+  return openDir(dir);
+}
+
 export async function runFeature(feature: FeatureDef, navigate: (to: string) => void): Promise<FeatureRunResult> {
   void toolkitApi.run("feature.used", { id: feature.id }).catch(() => undefined);
   const run = feature.run;
@@ -49,7 +81,10 @@ export async function runFeature(feature: FeatureDef, navigate: (to: string) => 
   if (run.type === "toolkit") {
     const params = { ...(run.params ?? {}) };
     if (!params.instanceId && needsInstance(run.action)) params.instanceId = currentInstanceId();
+    const guard = DESTRUCTIVE_TOOLKIT[run.action];
+    if (guard && !(await confirmAction(run.action === "instances.batchMemory" ? { ...guard, message: `${feature.summary} ${guard.message}` } : guard))) return CANCELLED;
     const result = await toolkitApi.run(run.action, params);
+    if (run.action === "downloads.speedLimit") void getQueryCache()?.invalidateQueries({ queryKey: ["settings"] });
     return { message: result.message, detail: summarize(result.data) };
   }
   if (run.type === "ui") return runUi(run.action, run.value);
@@ -74,8 +109,8 @@ function summarize(data: unknown): string | undefined {
 
 async function runUi(action: string, value?: string | number | boolean): Promise<FeatureRunResult> {
   if (action === "sidebar" || action === "toggleSidebar") {
-    document.querySelector<HTMLElement>(".fk-topnav")?.focus();
-    return { message: "主导航在顶部栏" };
+    document.querySelector<HTMLElement>(".dusk-nav")?.focus();
+    return { message: "主导航在左侧栏" };
   }
   if (action === "groupNotifications") {
     document.documentElement.dataset.notifyGroup = "on";
@@ -90,6 +125,7 @@ async function runUi(action: string, value?: string | number | boolean): Promise
     return { message: "已打开高对比主题" };
   }
   if (action === "resetUi") {
+    if (!(await confirmAction({ title: "重置界面偏好？", message: "密度、对比度、操作提示、动效和字体大小都会恢复默认。", confirmText: "重置" }))) return CANCELLED;
     workspaceStore.getState().setDensity("comfortable");
     workspaceStore.getState().setContrast("normal");
     workspaceStore.getState().setShowHints(true);
@@ -257,6 +293,7 @@ async function runLocal(action: string, navigate: (to: string) => void): Promise
   if (action === "migrateData") {
     const target = window.launcher?.pickFolder ? await window.launcher.pickFolder() : null;
     if (!target) return { message: "请在桌面版中选择迁移目标目录" };
+    if (!(await confirmAction({ title: "迁移启动器数据？", message: `将把启动器数据复制到 ${target}，目标目录中的同名文件会被覆盖。`, confirmText: "迁移" }))) return CANCELLED;
     return wrap(await toolkitApi.run("data.migrate", { target }));
   }
   if (action === "copyLaunch" || action === "previewJvm") {
@@ -293,7 +330,11 @@ async function runLocal(action: string, navigate: (to: string) => void): Promise
     return { message: pinned.length ? `启动队列：${pinned.join("、")}` : "还没有固定实例，已记录队列偏好" };
   }
   if (action === "favoriteCurrent") return wrap(await toolkitApi.run("instances.favorite", { instanceId: currentInstanceId() }));
-  if (action === "noteCurrent") return wrap(await toolkitApi.run("instances.note", { instanceId: currentInstanceId(), note: `备注于 ${new Date().toLocaleString()}` }));
+  if (action === "noteCurrent") {
+    const instance = await currentInstance();
+    if (instance.notes?.trim() && !(await confirmAction({ title: "覆盖实例备注？", message: `「${instance.name}」已有备注，继续会用当前时间替换原内容。`, confirmText: "覆盖" }))) return CANCELLED;
+    return wrap(await toolkitApi.run("instances.note", { instanceId: instance.id, note: `备注于 ${new Date().toLocaleString()}` }));
+  }
   if (action === "tagCurrent") return wrap(await toolkitApi.run("instances.tag", { instanceId: currentInstanceId(), tag: "常用" }));
   if (action === "copyInstanceId") {
     await copyText(currentInstanceId());
@@ -318,11 +359,11 @@ async function runLocal(action: string, navigate: (to: string) => void): Promise
   }
   if (action === "diskCurrent") return wrap(await toolkitApi.run("instances.disk", { instanceId: currentInstanceId() }));
   if (action === "mirrorOfficial") {
-    await settingsApi.update({ mirrorMode: "official" });
+    await updateSettings({ mirrorMode: "official" });
     return { message: "已切换到官方源" };
   }
   if (action === "mirrorBmcl") {
-    await settingsApi.update({ mirrorMode: "bmclapi" });
+    await updateSettings({ mirrorMode: "bmclapi" });
     return { message: "已切换到 BMCLAPI" };
   }
   if (action === "copyDownloadError") {
@@ -334,7 +375,7 @@ async function runLocal(action: string, navigate: (to: string) => void): Promise
   }
   if (action === "concurrency4" || action === "concurrency8") {
     const n = action === "concurrency4" ? 4 : 8;
-    await settingsApi.update({ downloadConcurrency: n });
+    await updateSettings({ downloadConcurrency: n });
     return { message: `下载并发已改为 ${n}` };
   }
   if (action === "copyServer") {
@@ -377,6 +418,7 @@ async function runLocal(action: string, navigate: (to: string) => void): Promise
     return { message: `后端 ${health.status}，版本 ${health.version}` };
   }
   if (action === "clearSysLogs") {
+    if (!(await confirmAction({ title: "清空系统日志？", message: "将清空后端内存中的系统日志，此操作无法撤销。", confirmText: "清空" }))) return CANCELLED;
     await logsApi.clear();
     return { message: "系统日志已清空" };
   }
@@ -475,13 +517,24 @@ async function runLocal(action: string, navigate: (to: string) => void): Promise
     return { message: `共 ${list.length} 份备份`, detail: list.map((item) => item.fileName).join("、") };
   }
   if (action === "restoreLatest") {
-    const list = await instancesApi.backups(currentInstanceId());
+    const instance = await currentInstance();
+    const list = await instancesApi.backups(instance.id);
     const latest = list[0];
     if (!latest) return { message: "当前实例还没有备份" };
-    await instancesApi.restoreBackup(currentInstanceId(), latest.id);
+    const accepted = await confirmAction({
+      title: "从备份还原？",
+      message: `将用备份「${latest.label ?? latest.fileName}」覆盖「${instance.name}」当前游戏目录中的文件，现有更改可能丢失。建议先创建一个新备份。`,
+      confirmText: "还原",
+    });
+    if (!accepted) return CANCELLED;
+    await instancesApi.restoreBackup(instance.id, latest.id);
     return { message: `已恢复 ${latest.fileName}` };
   }
-  if (action === "pruneBackups") return wrap(await toolkitApi.run("backup.prune", { instanceId: currentInstanceId() }));
+  if (action === "pruneBackups") {
+    const instance = await currentInstance();
+    if (!(await confirmAction({ title: "删除过期备份？", message: `将按保留份数永久删除「${instance.name}」的旧备份，此操作无法撤销。`, confirmText: "删除" }))) return CANCELLED;
+    return wrap(await toolkitApi.run("backup.prune", { instanceId: instance.id }));
+  }
   if (action === "countFeatures") return { message: `已实现 ${FEATURES.length} 项新功能` };
   return { message: `未识别的本地动作 ${action}` };
 }

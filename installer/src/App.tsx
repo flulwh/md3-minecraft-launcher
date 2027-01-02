@@ -12,7 +12,7 @@ interface UpdateInfo {
 }
 
 const preview = {
-  version: "1.2.2",
+  version: "1.3.0",
   defaultDir: "C:\\\\Users\\\\you\\\\AppData\\\\Local\\\\Programs\\\\flu",
   existing: false,
 };
@@ -20,7 +20,7 @@ const preview = {
 export function App() {
   const api = window.setup;
   const [step, setStep] = createSignal<Step>("boot");
-  const [version, setVersion] = createSignal("1.2.2");
+  const [version, setVersion] = createSignal("1.3.0");
   const [dir, setDir] = createSignal(preview.defaultDir);
   const [desktopShortcut, setDesktopShortcut] = createSignal(true);
   const [update, setUpdate] = createSignal<UpdateInfo | null>(null);

@@ -1,7 +1,8 @@
 import { create, persist } from "../lib/zustandShim";
 import type { MarketItemSummary } from "../api/types";
 
-export type AccentId = "sage" | "blue" | "amber" | "rose" | "violet";
+export type AccentId = "sage" | "blue" | "amber" | "rose" | "violet" | "azure";
+export const DEFAULT_ACCENT: AccentId = "azure";
 export type Density = "comfortable" | "compact";
 export type Contrast = "normal" | "high";
 export type GarbageCollector = "g1" | "zgc" | "shenandoah" | "parallel" | "serial";
@@ -27,14 +28,15 @@ export interface JvmPreset {
 }
 
 export const ACCENTS: Array<{ id: AccentId; label: string; swatch: string; hint: string }> = [
-  { id: "sage", label: "苔绿", swatch: "#4d7945", hint: "默认的森林绿" },
+  { id: "azure", label: "天青", swatch: "#0060c8", hint: "默认的系统蓝" },
+  { id: "sage", label: "苔绿", swatch: "#4d7945", hint: "沉静的森林绿" },
   { id: "blue", label: "群青", swatch: "#426b8c", hint: "冷静的蓝灰" },
   { id: "amber", label: "琥珀", swatch: "#96652c", hint: "温暖的铜金" },
   { id: "rose", label: "玫瑰", swatch: "#965064", hint: "柔和的红粉" },
-  { id: "violet", label: "紫藤", swatch: "#6f5c9e", hint: "低饱和的紫" },
+  { id: DEFAULT_ACCENT, label: "紫藤", swatch: "#6f5c9e", hint: "柔和的暮色紫" },
 ];
 
-export const COLLECTION_COLORS = ACCENTS;
+export const COLLECTION_COLORS = ACCENTS.filter((accent) => accent.id !== "azure");
 
 export const GARBAGE_COLLECTORS: Array<{ id: GarbageCollector; label: string; args: string[]; hint: string }> = [
   { id: "g1", label: "G1", args: ["-XX:+UseG1GC", "-XX:+ParallelRefProcEnabled", "-XX:MaxGCPauseMillis=200"], hint: "通用首选，低延迟与吞吐平衡" },
@@ -145,7 +147,7 @@ export const workspaceStore = create<WorkspaceState>()(
       recentSearches: [],
       presets: BUILTIN_PRESETS,
       density: "comfortable",
-      accent: "sage",
+      accent: DEFAULT_ACCENT,
       contrast: "normal",
       showHints: true,
       paletteRecent: [],
@@ -288,7 +290,7 @@ export const workspaceStore = create<WorkspaceState>()(
             marketFavorites: Array.isArray(parsed.marketFavorites) ? parsed.marketFavorites : [],
             presets: [...BUILTIN_PRESETS, ...importedCustom],
             density: parsed.density === "compact" ? "compact" : "comfortable",
-            accent: ACCENTS.some((accent) => accent.id === parsed.accent) ? (parsed.accent as AccentId) : "sage",
+            accent: ACCENTS.some((accent) => accent.id === parsed.accent) ? (parsed.accent as AccentId) : "violet",
             contrast: parsed.contrast === "high" ? "high" : "normal",
             showHints: parsed.showHints !== false,
             recentInstances: [],
@@ -309,7 +311,7 @@ export const workspaceStore = create<WorkspaceState>()(
           recentSearches: [],
           presets: BUILTIN_PRESETS,
           density: "comfortable",
-          accent: "sage",
+          accent: DEFAULT_ACCENT,
           contrast: "normal",
           showHints: true,
           paletteRecent: [],

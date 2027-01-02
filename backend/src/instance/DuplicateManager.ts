@@ -6,6 +6,8 @@ import { Logger } from "../config/logger.js";
 import { EventBus, Events } from "../websocket/events.js";
 import { InstanceService, InstanceDto, instanceCreateSchema } from "../services/instance-service.js";
 import { assertInside } from "../utils/paths.js";
+import { NotFoundError } from "../errors/index.js";
+import { externalGameDir, isExcludedPath, listGameEntries, nestedLauncherDirs } from "../utils/game-dir.js";
 
 type LoaderType = z.infer<typeof instanceCreateSchema>["loader"];
 
@@ -30,6 +32,8 @@ export class DuplicateManager {
   async duplicate(id: string, opts: DuplicateOptions = {}): Promise<InstanceDto> {
     const src = await this.instances.get(id);
     await this.instances.assertIdle(id);
+    const custom = externalGameDir(this.config, id, src);
+    if (custom && !fs.existsSync(custom)) throw new NotFoundError("Instance directory", id);
 
     const created = await this.instances.create({
       name: (opts.name?.trim() || `${src.name} - 副本`),
@@ -55,7 +59,18 @@ export class DuplicateManager {
 
     this.logger.info({ from: id, to: created.id }, "duplicating instance");
     try {
-      fs.cpSync(srcDir, dstDir, { recursive: true });
+      if (custom) {
+        // The copy is independent: game data moves into its own default directory.
+        const excluded = nestedLauncherDirs(this.config, custom);
+        for (const name of listGameEntries(this.config, custom, "duplicate")) {
+          await fs.promises.cp(path.join(custom, name), path.join(dstDir, ".minecraft", name), {
+            recursive: true,
+            filter: async (from) => !isExcludedPath(excluded, from) && !(await fs.promises.lstat(from)).isSymbolicLink(),
+          });
+        }
+      } else {
+        fs.cpSync(srcDir, dstDir, { recursive: true });
+      }
     } catch (err) {
       // Keep the partial copy visible for inspection instead of reporting it as ready.
       const message = err instanceof Error ? err.message : String(err);

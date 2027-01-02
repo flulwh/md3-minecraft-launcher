@@ -112,17 +112,16 @@ export function InstanceCard(props: InstanceCardProps) {
               <Button
                 size="sm"
                 variant={phase() === "crashed" ? "soft" : "primary"}
+                icon={<AppIcon name={phase() === "crashed" ? "build" : "play_arrow"} size={14} filled={phase() !== "crashed"} />}
                 onClick={() =>
                   phase() === "crashed" ? navigate(detailHref()) : void startLaunch(props.instance.id)
                 }
               >
-                <AppIcon name={phase() === "crashed" ? "build" : "play_arrow"} size={14} filled={phase() !== "crashed"} />
                 {phase() === "crashed" ? "查看诊断" : "启动"}
               </Button>
             }
           >
-            <Button size="sm" variant="danger" onClick={() => void stopSession(props.instance.id)}>
-              <AppIcon name="stop" size={13} filled />
+            <Button size="sm" variant="danger" icon={<AppIcon name="stop" size={13} filled />} loading={phase() === "stopping"} disabled={phase() === "stopping"} onClick={() => void stopSession(props.instance.id)}>
               停止
             </Button>
           </Show>

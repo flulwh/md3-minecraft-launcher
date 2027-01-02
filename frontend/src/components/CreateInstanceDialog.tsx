@@ -2,7 +2,7 @@ import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import type { LoaderId, ManifestVersion } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
 import {
-  Badge, Button, ChipToggle, Dialog, Select, Slider, Switch, TextArea, TextInput,
+  Badge, Button, ChipToggle, Dialog, Select, Skeleton, Slider, Spinner, Switch, TextArea, TextInput,
 } from "../fabrickit";
 import {
   useCreateInstance,
@@ -15,6 +15,8 @@ import {
 } from "../hooks/queries";
 import { toast } from "../stores/toastStore";
 import { MemoryStatusCard } from "./MemoryStatusCard";
+import { FadeShow } from "./InstanceCover";
+import { loaderLabel } from "../lib/format";
 import { formatMemoryMb, sliderMarks, sliderMaxMb } from "../lib/memory";
 
 /** Memory flags configured via the dedicated slider; reject them in free-text JVM args (#5). */
@@ -193,7 +195,7 @@ export function CreateInstanceDialog(props: CreateInstanceDialogProps) {
                   <span>Minecraft {v().id}</span>
                   <Show when={loader() !== "vanilla" && loaderVersion()}>
                     <span class="create-foot__dot" aria-hidden="true">·</span>
-                    <span>{loader()} {loaderVersion()}</span>
+                    <span>{loaderLabel(loader())} {loaderVersion()}</span>
                   </Show>
                   <span class="create-foot__dot" aria-hidden="true">·</span>
                   <span>{(memory() / 1024).toFixed(memory() % 1024 === 0 ? 0 : 1)} GB</span>
@@ -234,7 +236,15 @@ export function CreateInstanceDialog(props: CreateInstanceDialogProps) {
               </div>
               <Show
                 when={filteredVersions().length > 0}
-                fallback={<div class="create-picker__empty">没有匹配的版本，换个关键词试试。</div>}
+                fallback={
+                  <Show when={releases.isLoading} fallback={<div class="create-picker__empty">没有匹配的版本，换个关键词试试。</div>}>
+                    <div class="create-picker__list" aria-busy="true">
+                      <For each={[64, 52, 72, 58, 66]}>
+                        {(width) => <div class="create-version-row" aria-hidden="true"><Skeleton width={width} height={10} radius={4} /></div>}
+                      </For>
+                    </div>
+                  </Show>
+                }
               >
                 <div class="create-picker__list" role="listbox" aria-label="Minecraft 版本">
                   <For each={filteredVersions()}>
@@ -314,11 +324,11 @@ export function CreateInstanceDialog(props: CreateInstanceDialogProps) {
           </section>
         </div>
 
-        <Show when={loader() !== "vanilla"}>
+        <FadeShow when={loader() !== "vanilla"}>
           <section class="create-field">
             <div class="create-field__head">
               <label class="create-field__label">加载器版本</label>
-              <Show when={loaderVersions.data}>
+              <Show when={!loaderVersions.isPending && loaderVersions.data}>
                 <span class="create-field__hint">{loaderVersions.data?.versions.length ?? 0} 个可用版本</span>
               </Show>
             </div>
@@ -328,13 +338,13 @@ export function CreateInstanceDialog(props: CreateInstanceDialogProps) {
             >
               <Show
                 when={!loaderVersions.isPending}
-                fallback={<div class="create-note">正在获取 {loader()} 版本列表…</div>}
+                fallback={<div class="create-note instance-inline-busy"><Spinner size={12} />正在获取 {loaderLabel(loader())} 版本列表…</div>}
               >
                 <Show
                   when={(loaderVersions.data?.versions.length ?? 0) > 0}
                   fallback={
                     <div class="create-note create-note--warn">
-                      未找到适用于 {version()?.id} 的 {loader()} 版本，请更换 Minecraft 版本或加载器。
+                      未找到适用于 {version()?.id} 的 {loaderLabel(loader())} 版本，请更换 Minecraft 版本或加载器。
                     </div>
                   }
                 >
@@ -352,14 +362,14 @@ export function CreateInstanceDialog(props: CreateInstanceDialogProps) {
               </Show>
             </Show>
           </section>
-        </Show>
+        </FadeShow>
 
         <section class="create-field">
           <div class="create-field__head">
             <label class="create-field__label">最大内存</label>
             <span class="create-field__hint">{memoryAuto() ? "已开启自动分配，启动时按本机内存计算" : "最小内存将自动设为其一半"}</span>
           </div>
-          <MemoryStatusCard
+          <MemoryStatusCard failed={systemMemory.isError}
             snapshot={systemMemory.data}
             auto={memoryAuto()}
             recommendedMb={systemMemory.data?.recommendedMb}
@@ -381,7 +391,7 @@ export function CreateInstanceDialog(props: CreateInstanceDialogProps) {
           <div class="create-field__head">
             <label class="create-field__label">Java 运行时</label>
             <Show when={java.isPending}>
-              <span class="create-field__hint">正在扫描已安装的 Java…</span>
+              <span class="create-field__hint instance-inline-busy"><Spinner size={11} />正在扫描已安装的 Java…</span>
             </Show>
           </div>
           <Select
@@ -410,7 +420,7 @@ export function CreateInstanceDialog(props: CreateInstanceDialogProps) {
             <span class="create-advanced__note">窗口尺寸、服务器与 JVM 参数</span>
             <AppIcon name="expand_more" size={15} class="create-advanced__chev" data-open={advanced() || undefined} />
           </button>
-          <Show when={advanced()}>
+          <FadeShow when={advanced()}>
             <div class="create-advanced__body">
               <section class="create-field">
                 <div class="create-field__head">
@@ -476,7 +486,7 @@ export function CreateInstanceDialog(props: CreateInstanceDialogProps) {
                 />
               </section>
             </div>
-          </Show>
+          </FadeShow>
         </section>
       </div>
       <p class="create-tip">创建后会在后台安装所选版本与加载器，可在下载页查看进度。</p>

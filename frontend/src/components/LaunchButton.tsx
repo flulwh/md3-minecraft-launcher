@@ -1,12 +1,23 @@
 import { createEffect, createSignal, onCleanup, Show, type JSX } from "solid-js";
+import { usePageActive } from "../layout/pageActivity";
 import { AppIcon } from "../design-system/AppIcon";
 import { Button, cx, Menu, MenuItem, Spinner } from "../fabrickit";
 import { launchStore } from "../stores/launchStore";
+import { toast } from "../stores/toastStore";
+import { openSelectedGameDir } from "../features/lazyFeatures";
 import { forceStopSession, previewLaunch, startLaunch, stopElapsedMs, stopSession } from "../lib/actions";
 
 export interface LaunchButtonProps {
   instanceId: string;
   size?: "small" | "medium" | "large";
+  /** Hide the dropdown, e.g. when nested inside another menu. */
+  compact?: boolean;
+  moreIcon?: string;
+  icon?: JSX.Element;
+  clusterClass?: string;
+  clusterRef?: (el: HTMLDivElement) => void;
+  /** Extra menu content shown above the default actions. */
+  extra?: (close: () => void) => JSX.Element;
 }
 
 const PHASE_LABEL: Record<string, string> = {
@@ -29,8 +40,11 @@ export function LaunchButton(props: LaunchButtonProps): JSX.Element {
   const [anchor, setAnchor] = createSignal<HTMLElement | null>(null);
   const [tick, setTick] = createSignal(0);
 
+  const pageActive = usePageActive();
+
   createEffect(() => {
-    if (phase() !== "stopping") return;
+    if (phase() !== "stopping" || !pageActive()) return;
+    setTick((value) => value + 1);
     const timer = window.setInterval(() => setTick((value) => value + 1), 1000);
     onCleanup(() => window.clearInterval(timer));
   });
@@ -50,31 +64,34 @@ export function LaunchButton(props: LaunchButtonProps): JSX.Element {
     <Show
       when={runningLike() || phase() === "stopping"}
       fallback={
-        <div class="launch-cluster">
+        <div class={cx("launch-cluster", !crashed() && props.clusterClass)} ref={(el) => { if (!crashed()) props.clusterRef?.(el); }}>
           <Button
             variant={crashed() ? "danger" : "primary"}
             size={size()}
             class={cx("launch-btn", busy() && "is-busy")}
             disabled={busy()}
             loading={busy()}
-            icon={<AppIcon name={crashed() ? "build" : "play_arrow"} size={17} filled />}
+            icon={!crashed() && props.icon ? props.icon : <AppIcon name={crashed() ? "build" : "play_arrow"} size={17} filled />}
             onClick={() => void startLaunch(props.instanceId)}
             aria-label={crashed() ? "修复并重新启动" : "启动游戏"}
           >
             {PHASE_LABEL[phase()] ?? (crashed() ? "重新启动" : "启动游戏")}
           </Button>
-          <Show when={!busy()}>
+          <Show when={(!busy() || props.clusterClass) && !props.compact}>
             <button
               type="button"
               class="fk-icon-btn fk-icon-btn--sm launch-cluster__more"
+              disabled={busy()}
               aria-label="更多启动操作"
               aria-haspopup="menu"
-              onClick={(event) => setAnchor(event.currentTarget)}
+              aria-expanded={anchor() !== null}
+              onClick={(event) => setAnchor(anchor() ? null : event.currentTarget)}
             >
-              <AppIcon name="more_vert" size={17} />
+              <AppIcon name={props.moreIcon ?? "more_vert"} size={17} />
             </button>
           </Show>
-          <Menu open={anchor() !== null} anchor={anchor()} onClose={() => setAnchor(null)} align="start" label="启动操作">
+          <Menu open={anchor() !== null} anchor={anchor()} onClose={() => setAnchor(null)} align="start" label="启动操作" estimate={props.extra ? { width: 380, height: 300 } : undefined}>
+            {props.extra?.(() => setAnchor(null))}
             <MenuItem
               icon={<AppIcon name="fact_check" size={16} />}
               onSelect={() => { setAnchor(null); void previewLaunch(props.instanceId); }}
@@ -84,7 +101,10 @@ export function LaunchButton(props: LaunchButtonProps): JSX.Element {
             </MenuItem>
             <MenuItem
               icon={<AppIcon name="folder_open" size={16} />}
-              onSelect={() => { setAnchor(null); void window.launcher?.openPath?.("."); }}
+              onSelect={() => {
+                setAnchor(null);
+                void openSelectedGameDir(props.instanceId).catch((err: unknown) => toast.error(err instanceof Error ? err.message : "无法打开游戏目录"));
+              }}
             >
               打开游戏目录
             </MenuItem>
@@ -92,9 +112,10 @@ export function LaunchButton(props: LaunchButtonProps): JSX.Element {
         </div>
       }
     >
-      <div class="launch-cluster">
+      <div class="launch-cluster" data-phase={phase()}>
         <Button
           variant="danger"
+          class="launch-stop"
           size={size()}
           disabled={phase() === "stopping"}
           icon={<AppIcon name="stop" size={15} filled />}
@@ -107,6 +128,7 @@ export function LaunchButton(props: LaunchButtonProps): JSX.Element {
             type="button"
             class="fk-icon-btn fk-icon-btn--sm"
             aria-label="强制停止"
+            title="强制停止"
             onClick={() => void forceStopSession(props.instanceId)}
           >
             <AppIcon name="power_settings_new" size={16} />

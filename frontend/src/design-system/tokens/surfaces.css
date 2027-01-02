@@ -12,7 +12,3 @@
   --flu-z-overlay: 1300;
 }
 /* Opt-in, only for small overlays; callers can keep the solid fallback. */
-@supports (backdrop-filter: blur(12px)) {
-  .flu-glass { background: color-mix(in srgb, var(--flu-surface-glass) 88%, transparent); backdrop-filter: blur(12px); }
-}
-@media (prefers-reduced-transparency: reduce) { .flu-glass { background: var(--flu-surface-glass); backdrop-filter: none; } }

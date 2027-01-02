@@ -1,7 +1,8 @@
 import { Show, createSignal, onCleanup, onMount } from "solid-js";
 import { http } from "../api/http";
 import { Events, type EventEnvelope } from "../api/types";
-import { motionAllows } from "../fluid/prefs";
+import { motionAllows, motionDuration } from "../fluid/prefs";
+import { settingsNavVisible } from "../layout/pageActivity";
 import { wsClient } from "../ws/wsClient";
 
 interface MachineMemorySnapshot {
@@ -24,14 +25,14 @@ interface TrimPayload {
   };
 }
 
-function formatGb(mb: number): string {
-  return `${(mb / 1024).toFixed(2)} GB`;
+function gb(mb: number): string {
+  return (mb / 1024).toFixed(1);
 }
 
 function machineSummary(machine: NonNullable<TrimPayload["machine"]>): string {
   const before = machine.before;
   const after = machine.after;
-  return `整机 ${formatGb(before.totalMb)} · 可用 ${formatGb(before.availableMb)} → ${formatGb(after.availableMb)} · 已用 ${before.usedPct}% → ${after.usedPct}%`;
+  return `可用 ${gb(before.availableMb)} → ${gb(after.availableMb)} GB · 已用 ${Math.round(before.usedPct)}% → ${Math.round(after.usedPct)}%`;
 }
 
 type BannerPhase = "hidden" | "in" | "run" | "done" | "out";
@@ -44,6 +45,7 @@ export function MemoryCleanBanner() {
   const [progress, setProgress] = createSignal(0);
   const [label, setLabel] = createSignal("正在清理内存");
   const [detail, setDetail] = createSignal("");
+  const [failed, setFailed] = createSignal(false);
   let hideTimer: number | null = null;
   let enterTimer: number | null = null;
   let lastRun = 0;
@@ -67,7 +69,7 @@ export function MemoryCleanBanner() {
     hideTimer = window.setTimeout(() => {
       setPhase("hidden");
       hideTimer = null;
-    }, 520);
+    }, motionDuration(200));
   };
 
   const present = (next: BannerPhase): void => {
@@ -76,7 +78,7 @@ export function MemoryCleanBanner() {
       enterTimer = window.setTimeout(() => {
         enterTimer = null;
         if (phase() === "in") setPhase(next);
-      }, motionAllows() ? 480 : 0);
+      }, motionAllows() ? motionDuration(280) : 0);
       return;
     }
     setPhase(next);
@@ -84,6 +86,7 @@ export function MemoryCleanBanner() {
 
   const showRun = (nextProgress: number, nextLabel: string): void => {
     clearTimers();
+    setFailed(false);
     setProgress(Math.max(0, Math.min(100, nextProgress)));
     setLabel(nextLabel);
     if (nextProgress < 100) setDetail("");
@@ -91,6 +94,8 @@ export function MemoryCleanBanner() {
   };
 
   const finish = (payload: TrimPayload): void => {
+    clearTimers();
+    setFailed(false);
     if (payload.machine?.before && payload.machine.after) {
       setDetail(machineSummary(payload.machine));
     } else {
@@ -128,6 +133,8 @@ export function MemoryCleanBanner() {
     showRun(8, "正在清理内存");
     try {
       const pending = http.post<TrimPayload>("/api/v1/system/memory/trim", {});
+      // The rejection is handled below; this keeps it from surfacing as unhandled meanwhile.
+      pending.catch(() => undefined);
       try {
         await window.launcher?.trimMemory?.();
       } catch {
@@ -140,6 +147,8 @@ export function MemoryCleanBanner() {
       const result = await pending;
       finish({ phase: "done", ...result });
     } catch {
+      clearTimers();
+      setFailed(true);
       setLabel("内存清理未完成");
       setDetail("稍后会再试一次");
       setProgress(100);
@@ -154,8 +163,8 @@ export function MemoryCleanBanner() {
     const bump = (): void => {
       lastActive = Date.now();
     };
-    window.addEventListener("pointerdown", bump);
-    window.addEventListener("keydown", bump);
+    window.addEventListener("pointerdown", bump, { passive: true });
+    window.addEventListener("keydown", bump, { passive: true });
     window.addEventListener("wheel", bump, { passive: true });
 
     const offWs = wsClient.on((env: EventEnvelope) => {
@@ -167,11 +176,19 @@ export function MemoryCleanBanner() {
       if (!running) apply({ phase: "done", progress: 100, label: "内存已清理" });
     });
 
-    const idle = window.setInterval(() => {
+    let idle: number | undefined;
+    const syncIdle = (): void => {
+      document.removeEventListener("visibilitychange", syncIdle);
+      window.clearInterval(idle);
+      idle = undefined;
       if (document.hidden) return;
-      if (Date.now() - lastActive < IDLE_MS) return;
-      void runTrim();
-    }, 2000);
+      idle = window.setInterval(() => {
+        if (Date.now() - lastActive < IDLE_MS) return;
+        void runTrim();
+      }, 2000);
+    };
+    syncIdle();
+    document.addEventListener("visibilitychange", syncIdle);
 
     onCleanup(() => {
       window.removeEventListener("pointerdown", bump);
@@ -189,21 +206,19 @@ export function MemoryCleanBanner() {
       <aside
         class="memory-banner"
         data-phase={phase()}
+        data-failed={failed() ? "" : undefined}
+        data-beside-nav={settingsNavVisible() ? "" : undefined}
         role="status"
         aria-live="polite"
-        style={{ "--memory-progress": `${progress()}%` }}
       >
-        <span class="memory-banner__ripple" aria-hidden="true" />
-        <span class="memory-banner__ripple memory-banner__ripple--late" aria-hidden="true" />
-        <span class="memory-banner__spark" aria-hidden="true" />
         <div class="memory-banner__body">
           <strong>{label()}</strong>
-          <span>{detail() || (phase() === "done" ? "可以继续使用" : "正在释放缓存和空闲缓冲")}</span>
-          <div class="memory-banner__track" aria-hidden="true">
+          <span title={detail() || undefined}>{detail() || (phase() === "done" ? "可以继续使用" : "正在释放缓存和空闲缓冲")}</span>
+          <div class="memory-banner__track" aria-hidden="true" style={{ "--memory-progress": `${progress()}%` }}>
             <i />
           </div>
         </div>
-        <em>{Math.round(progress())}%</em>
+        <em>{failed() ? "" : `${Math.round(progress())}%`}</em>
       </aside>
     </Show>
   );

@@ -12,6 +12,7 @@ import { downloadPublicPack, isPackArchiveName, parsePackSource } from "./pack-s
 import { assertPublicHttpsUrl } from "../../utils/public-url.js";
 import { fetchFtbPack, fetchFtbVersion, fetchSolderBuild, fetchTechnicPack } from "./legacy-packs.js";
 import { resolveInside } from "../../utils/paths.js";
+import { detectTechnicLoader } from "./technic-loader.js";
 
 export interface ModpackInstallResult extends ImportResult {
   provider: MarketProviderId | "technic" | "ftb";
@@ -146,7 +147,7 @@ export class ModpackInstaller {
       try {
         const archive = path.join(staging, "technic.zip");
         await this.downloadTo(pack.downloadUrl, archive, "technic");
-        try {
+        if (await this.imports.isStandardPack(archive)) {
           const imported = await this.imports.importFrom(archive, "technic.zip", {
             ...(opts.name ? { name: opts.name } : {}),
             cleanupOnFailure: true,
@@ -154,13 +155,19 @@ export class ModpackInstaller {
           });
           this.installs.start(imported.instance.id);
           return { ...imported, provider: "technic", projectId: pack.slug, versionId: pack.version, installStarted: true };
-        } catch {
-          if (!pack.minecraft) throw new ValidationError("Technic 压缩包无法按标准整合包解析，且缺少 Minecraft 版本");
-          const instance = await this.imports.createLegacyInstance(opts.name || pack.name, pack.minecraft, "vanilla", null);
-          const fileCount = await this.imports.extractArchiveIntoInstance(instance.id, archive);
-          this.installs.start(instance.id);
-          return { instance, format: "technic", fileCount, pendingInstall: true, provider: "technic", projectId: pack.slug, versionId: pack.version, installStarted: true };
         }
+        if (!pack.minecraft) throw new ValidationError("Technic 压缩包无法按标准整合包解析，且缺少 Minecraft 版本");
+        const detected = await detectTechnicLoader(archive, pack.minecraft);
+        const instance = await this.imports.createLegacyInstance(opts.name || pack.name, pack.minecraft, detected.loader, detected.loaderVersion);
+        let fileCount: number;
+        try {
+          fileCount = await this.imports.extractArchiveIntoInstance(instance.id, archive, detected.root);
+        } catch (err) {
+          await this.cleanupFailed(instance.id);
+          throw err;
+        }
+        this.installs.start(instance.id);
+        return { instance, format: "technic", fileCount, pendingInstall: true, provider: "technic", projectId: pack.slug, versionId: pack.version, installStarted: true };
       } finally {
         await fs.promises.rm(staging, { recursive: true, force: true }).catch(() => undefined);
       }

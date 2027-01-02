@@ -17,6 +17,7 @@ export function FeatureDeck(props: {
   const [open, setOpen] = createSignal(false);
   const [busy, setBusy] = createSignal<string | null>(null);
   const [result, setResult] = createSignal("");
+  const [failed, setFailed] = createSignal(false);
   const preview = () => props.preview ?? (props.compact ? 6 : 8);
   const shown = createMemo(() => (open() ? features() : features().slice(0, preview())));
 
@@ -26,12 +27,15 @@ export function FeatureDeck(props: {
     setBusy(id);
     try {
       const outcome = await runFeature(feature, (to) => navigate(to));
+      if (outcome.cancelled) return;
       const detail = outcome.detail && outcome.detail.length > 180 ? `${outcome.detail.slice(0, 180)}…` : outcome.detail;
       const text = detail ? `${outcome.message} · ${detail}` : outcome.message;
+      setFailed(false);
       setResult(text);
       toast.success(outcome.message);
     } catch (err) {
       const message = err instanceof Error ? err.message : "执行失败";
+      setFailed(true);
       setResult(message);
       toast.error(message);
     } finally {
@@ -65,6 +69,7 @@ export function FeatureDeck(props: {
               class="feature-deck__item"
               title={feature.summary}
               disabled={busy() !== null}
+              aria-busy={busy() === feature.id || undefined}
               onClick={() => void execute(feature.id)}
             >
               <strong>{feature.name}</strong>
@@ -76,12 +81,12 @@ export function FeatureDeck(props: {
         </For>
       </div>
       <Show when={features().length > preview()}>
-        <button type="button" class="feature-deck__more" onClick={() => setOpen(!open())}>
+        <button type="button" class="feature-deck__more" aria-expanded={open()} onClick={() => setOpen(!open())}>
           {open() ? "收起" : `展开其余 ${features().length - preview()} 项`}
         </button>
       </Show>
       <Show when={result()}>
-        <p class="feature-deck__result" role="status">{result()}</p>
+        <p class="feature-deck__result" role="status" data-tone={failed() ? "error" : undefined}>{result()}</p>
       </Show>
     </section>
   );

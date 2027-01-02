@@ -15,7 +15,8 @@ import { describeDeleteError } from "../lib/deleteErrors";
 import { launchStore } from "../stores/launchStore";
 import { logStore } from "../stores/logStore";
 import { toast } from "../stores/toastStore";
-import { Confirm, Dialog, IconButton, Menu, MenuItem, MenuSeparator, TextInput, Button } from "../fabrickit";
+import { Confirm, Dialog, IconButton, Menu, MenuItem, MenuSeparator, TextInput, Button, Spinner } from "../fabrickit";
+import { openedOnce } from "./InstanceCover";
 import { SwitchVersionDialog } from "./SwitchVersionDialog";
 
 export function InstanceActions(props: {
@@ -29,6 +30,7 @@ export function InstanceActions(props: {
   const [renameOpen, setRenameOpen] = createSignal(false);
   const [renameValue, setRenameValue] = createSignal("");
   const [versionOpen, setVersionOpen] = createSignal(false);
+  const versionMounted = openedOnce(versionOpen);
   const deleteInstance = useDeleteInstance();
   const duplicate = useDuplicateInstance();
   const exportInstance = useExportInstance();
@@ -57,7 +59,7 @@ export function InstanceActions(props: {
           setMenuAnchor(event.currentTarget);
         }}
       >
-        <AppIcon name="more_vert" size={17} />
+        <Show when={exportInstance.isPending} fallback={<AppIcon name="more_vert" size={17} />}><Spinner size={14} label="正在导出" /></Show>
       </IconButton>
 
       <Menu anchor={menuAnchor()} open={menuAnchor() !== null} onClose={closeMenu} label="实例操作">
@@ -97,7 +99,7 @@ export function InstanceActions(props: {
         </MenuItem>
         <MenuItem
           disabled={runningLike()}
-          icon={<AppIcon name="notebook" size={16} />}
+          icon={<AppIcon name="edit" size={16} />}
           onClick={() => { closeMenu(); setRenameValue(props.instance.name); setRenameOpen(true); }}
         >
           重命名
@@ -156,7 +158,7 @@ export function InstanceActions(props: {
           复制实例
         </MenuItem>
         <MenuSeparator />
-        <MenuItem icon={<AppIcon name="tune" size={16} />} onClick={() => { closeMenu(); props.onEdit?.(props.instance); navigate(`${detailHref()}?tab=settings`); }}>
+        <MenuItem icon={<AppIcon name="settings" size={16} />} onClick={() => { closeMenu(); props.onEdit?.(props.instance); navigate(`${detailHref()}?tab=settings`); }}>
           编辑设置
         </MenuItem>
         <MenuItem danger icon={<AppIcon name="delete" size={16} />} onClick={() => { closeMenu(); setConfirmDelete(true); }}>
@@ -164,7 +166,7 @@ export function InstanceActions(props: {
         </MenuItem>
       </Menu>
 
-      <Show when={versionOpen()}>
+      <Show when={versionMounted()}>
         <SwitchVersionDialog instance={props.instance} open={versionOpen()} onClose={() => setVersionOpen(false)} />
       </Show>
 
@@ -180,10 +182,10 @@ export function InstanceActions(props: {
             <p class="confirm-lead">将永久删除本地游戏文件（含存档、配置、Mod 与资源包），此操作无法撤销。</p>
             <Show
               when={predelete.data}
-              fallback={<p class="confirm-muted">正在统计文件大小…</p>}
+              fallback={<p class="confirm-muted instance-inline-busy"><Spinner size={12} />正在统计文件大小…</p>}
             >
               {(data) => (
-                <dl class="confirm-stats">
+                <dl class="confirm-stats instance-confirm-stats">
                   <div><dt>占用的文件大小</dt><dd>{fmtBytes(data().totalSizeBytes)}</dd></div>
                   <div><dt>包含的世界</dt><dd>{data().saves.count} 个</dd></div>
                   <div><dt>本地备份</dt><dd>{data().hasBackups ? `${data().backupCount} 份` : "无"}</dd></div>

@@ -1,0 +1,46 @@
+/* Bridge custom accent and font into the launcher's existing tokens. */
+html:root[data-pz-accent="custom"][data-pz-glass] {
+  --md-primary: var(--pz-accent);
+  --md-on-primary: var(--pz-on-accent);
+  --md-primary-container: var(--pz-accent-container);
+  --md-on-primary-container: var(--pz-on-accent-container);
+  --md-tertiary: var(--pz-accent-2);
+  --fabric-accent: var(--pz-accent);
+  --fabric-accent-soft: color-mix(in srgb, var(--pz-accent) 14%, transparent);
+  --fabric-accent-ink: var(--pz-on-accent);
+}
+html:root[data-pz-font]:not([data-pz-font="default"])[data-pz-glass] {
+  --flu-body: var(--pz-font-family);
+  --flu-display: var(--pz-font-family);
+  --fluid-font: var(--pz-font-family);
+}
+html[data-pz-font]:not([data-pz-font="default"]) :is(body, button, input, textarea, select) {
+  font-family: var(--pz-font-family);
+}
+
+:where(.pz-backdrop) { z-index: 0; }
+.pz-backdrop { overflow: hidden; contain: strict; user-select: none; }
+.pz-scene, .pz-drift, .pz-layer, .pz-media, .pz-dim, .pz-vignette, .pz-effects {
+  position: absolute; inset: 0; pointer-events: none;
+}
+.pz-media, .pz-effects { width: 100%; height: 100%; display: block; max-width: none; }
+.pz-layer { animation: pz-fade calc(700ms / var(--pz-anim-speed, 1)) cubic-bezier(0.32, 0.72, 0, 1) both; }
+.pz-media { opacity: 0; transition: opacity calc(500ms / var(--pz-anim-speed, 1)) ease; }
+.pz-media.is-ready { opacity: 1; }
+html[data-pz-anim="off"] :is(.pz-layer, .pz-media) { animation: none; transition: none; }
+.pz-dim { background: #07061a; }
+.pz-vignette { background: radial-gradient(ellipse at center, transparent 45%, rgb(8 6 28 / 0.8) 100%); }
+.pz-drift.is-on { animation: pz-drift var(--pz-drift-time, 40s) ease-in-out infinite alternate; will-change: transform; }
+.pz-drift.is-paused { animation-play-state: paused; }
+
+@keyframes pz-drift {
+  from { transform: scale(var(--pz-drift-scale)) translate(-1%, -0.5%); }
+  to { transform: scale(calc(var(--pz-drift-scale) + 0.04)) translate(1%, 0.8%); }
+}
+@keyframes pz-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pz-pop { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes pz-smooth { from { opacity: 0; transform: translateY(6px) scale(0.99); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .pz-drift.is-on, .pz-layer { animation: none; }
+  .pz-media { transition: none; }
+}

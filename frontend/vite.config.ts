@@ -117,7 +117,9 @@ export default defineConfig(({ mode }) => {
     ],
     clearScreen: false,
     server: {
-      host: "0.0.0.0", port: 5173, strictPort: true, allowedHosts: true,
+      // The proxy injects the API token, so only loopback clients may reach it.
+      // IPv4 loopback explicitly: run.ps1 and Electron both connect to 127.0.0.1.
+      host: "127.0.0.1", port: 5173, strictPort: true,
       proxy: {
         "/api": proxyOptions,
         "/ws": wsProxyOptions,

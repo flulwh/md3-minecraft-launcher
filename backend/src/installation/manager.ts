@@ -10,7 +10,10 @@ import { AssetService } from "../core/assets/asset-service.js";
 import { InstanceService } from "../services/instance-service.js";
 import { LoaderRegistry } from "../core/loaders/loader-registry.js";
 import { AutoDependencyService } from "../core/content/auto-dependency.js";
-import { LibraryResolver } from "../core/libraries/library-resolver.js";
+import { isBinaryPatchLoader, missingLoaderArtifacts, requiredLoaderArtifacts } from "../core/loaders/loader-artifacts.js";
+import type { DownloadRequest } from "../core/download/types.js";
+import { LibraryResolver }
+ from "../core/libraries/library-resolver.js";
 import { currentRuntime } from "../utils/runtime-env.js";
 import { AppError, IntegrityVerificationError } from "../errors/index.js";
 import { InstallationPlanBuilder, resolveInstallVersionId } from "./plan.js";
@@ -68,6 +71,9 @@ interface Session {
   /** destination path -> expected bytes for files this install still needs */
   pending: Map<string, number>;
   completedBytes: number;
+  /** Individual asset objects behind the plan's aggregate ASSET entry. */
+  assetFiles?: Map<string, number>;
+
   plan?: InstallationPlan;
   /** failure message carried by the terminal FAILED snapshot and persisted as lastError */
   error?: string;
@@ -105,8 +111,7 @@ interface Session {
 }
 
 const PROGRESS_FLUSH_MS = 250;
-const FORGE_PATCH_MARKER = ".forge_patched_minecraft";
-const BINARY_PATCH_LOADERS = new Set(["forge", "neoforge"]);
+
 const TERMINAL_PHASES: ReadonlySet<InstallPhase> = new Set(["READY", "FAILED", "CANCELLED"]);
 
 /**
@@ -192,9 +197,12 @@ export class InstallationManager {
       let complete = false;
       try {
         complete = (await this.verifyInstallation(instance)).length === 0;
-        if (complete && BINARY_PATCH_LOADERS.has(instance.loader)) {
-          await this.verifyLoaderClientForgeMarker(instance);
+        if (complete && isBinaryPatchLoader(instance.loader)) {
+          complete = false;
+          await this.verifyLoaderArtifacts(instance);
+          complete = true;
         }
+
       } catch (err) {
         this.logger.warn({ instanceId: instance.id, err }, "could not verify interrupted installation");
       }
@@ -315,7 +323,8 @@ export class InstallationManager {
     s.control = "pause";
     // Suspend in-flight/queued work of this install so .part data is preserved.
     for (const t of this.downloadManager.list()) {
-      if (s.pending.has(t.dest) && (t.status === "pending" || t.status === "downloading")) {
+      if (this.owns(s, t.dest) && (t.status === "pending" || t.status === "downloading")) {
+
         this.downloadManager.pause(t.taskId);
       }
     }
@@ -359,7 +368,8 @@ export class InstallationManager {
     s.resuming = true;
     s.control = "run";
     for (const t of this.downloadManager.list()) {
-      if (s.pending.has(t.dest) && t.status === "paused") {
+      if (this.owns(s, t.dest) && t.status === "paused") {
+
         this.downloadManager.resume(t.taskId);
       }
     }
@@ -396,7 +406,8 @@ export class InstallationManager {
     }
     s.control = "cancel";
     for (const t of this.downloadManager.list()) {
-      if (s.pending.has(t.dest) && ["pending", "downloading", "paused"].includes(t.status)) {
+      if (this.owns(s, t.dest) && ["pending", "downloading", "paused"].includes(t.status)) {
+
         this.downloadManager.cancel(t.taskId);
       }
     }
@@ -449,12 +460,18 @@ export class InstallationManager {
         s.heartbeat = setInterval(() => {
           this.setStage(s, `构建加载器（下载并二进制补丁）… 已用时 ${Math.round((Date.now() - startedAt) / 1000)}s`);
         }, 1000);
+    s.heartbeat.unref?.();
+        s.heartbeat.unref?.();
         const onProgress = this.onLoaderProgress(instanceId);
-        const cancelled = await this.runLoaderBuildWithCancel(s, () =>
-          adapter.install(instance.minecraftVersion, loaderVersion, onProgress),
-        );
-        if (s.heartbeat) clearInterval(s.heartbeat);
-        delete s.heartbeat;
+        let cancelled: boolean;
+        try {
+          cancelled = await this.runLoaderBuildWithCancel(s, () =>
+            adapter.install(instance.minecraftVersion, loaderVersion, onProgress),
+          );
+        } finally {
+          if (s.heartbeat) clearInterval(s.heartbeat);
+          delete s.heartbeat;
+        }
         if (cancelled) {
           // Leave the (idempotent, global-cache) loader build to finish detached;
           // stop the install now so the UI+DB turn CANCELLED instead of waiting
@@ -497,18 +514,33 @@ export class InstallationManager {
       const provisioned = await this.downloads.provision(resolved, {
         nativesDir,
         mirrorVersionId: instance.minecraftVersion,
+        onAssetsPlanned: (requests) => this.trackAssets(s, requests),
+        shouldStop: () => s.control !== "run",
       });
       provisionedPaused = provisioned.paused;
+      if (provisioned.failed > 0 && provisionedPaused === 0 && s.control === "run") {
+        throw new AppError("DOWNLOAD_FAILED", `${provisioned.failed} 个游戏资源文件下载失败或被取消，请重试安装`, 502);
+      }
+      if (provisioned.assetIndex && provisionedPaused === 0) {
+        const aggregate = s.pending.get(this.config.assetsDir);
+        if (aggregate !== undefined) {
+          s.completedBytes += aggregate;
+          s.pending.delete(this.config.assetsDir);
+        }
+        s.assetFiles?.clear();
+      }
     } catch (err) {
+
       if (s.control === "cancel") {
         this.setPhase(instanceId, s, instance.id, "CANCELLED");
         return;
       }
-      if (s.control === "pause") {
+      if (s.control === "pause" || this.pausedPendingCount(s) > 0) {
         this.setPhase(instanceId, s, instance.id, "PAUSED");
         return;
       }
       throw err;
+
     }
     // A file the user paused from the Downloads page must hold the install:
     // resume those files (or click 继续) before we may proceed to READY.
@@ -561,9 +593,10 @@ export class InstallationManager {
     if (integrity.length > 0) {
       throw new IntegrityVerificationError(integrity);
     }
-    if (BINARY_PATCH_LOADERS.has(instance.loader)) {
-      await this.verifyLoaderClientForgeMarker(instance);
+    if (isBinaryPatchLoader(instance.loader)) {
+      await this.verifyLoaderArtifacts(instance);
     }
+
     if (!(await this.yieldIfStop(instanceId, s))) return;
 
     this.setPhase(instanceId, s, instance.id, "READY");
@@ -596,9 +629,13 @@ export class InstallationManager {
     const versionId = await resolveInstallVersionId(this.loaders, this.versions, instance);
     const resolved = await this.versions.resolve(versionId);
 
-    // version.json
-    const safeId = versionId.replace(/[^a-zA-Z0-9._-]/g, "_");
-    check(path.join(this.config.versionsDir, safeId, `${safeId}.json`), versionId);
+    // Vanilla metadata lives in the cache dir and was just proven loadable by
+    // resolve(); only loader profiles are stored under versions/.
+    if (versionId !== instance.minecraftVersion) {
+      const safeId = versionId.replace(/[^a-zA-Z0-9._-]/g, "_");
+      check(path.join(this.config.versionsDir, safeId, `${safeId}.json`), versionId);
+    }
+
 
     // client jar
     const client = this.downloads.clientJarPath(resolved);
@@ -630,8 +667,21 @@ export class InstallationManager {
     // asset index
     if (resolved.assetIndex && resolved.assetIndex.id) {
       const safeIndex = resolved.assetIndex.id.replace(/[^a-zA-Z0-9._-]/g, "_");
-      check(path.join(this.config.assetIndexesDir, `${safeIndex}.json`), "asset index");
+      const indexPath = path.join(this.config.assetIndexesDir, `${safeIndex}.json`);
+      check(indexPath, "asset index");
+      if (fs.existsSync(indexPath)) {
+        try {
+          const index = JSON.parse(fs.readFileSync(indexPath, "utf8")) as Parameters<AssetService["plan"]>[0];
+          if (index?.objects) {
+            const { requests } = await this.assets.plan(index);
+            for (const r of requests) missing.push({ path: r.dest, reason: "asset missing" });
+          }
+        } catch {
+          missing.push({ path: indexPath, reason: "asset index unreadable" });
+        }
+      }
     }
+
 
     return missing;
   }
@@ -665,12 +715,31 @@ export class InstallationManager {
   private pausedPendingCount(s: Session): number {
     let count = 0;
     for (const t of this.downloadManager.list()) {
-      if (s.pending.has(t.dest) && t.status === "paused") count += 1;
+      if (this.owns(s, t.dest) && t.status === "paused") count += 1;
+
     }
     return count;
   }
 
-  /** A cancelled build may still be running in the shared store; adapters do not
+  private owns(s: Session, dest: string): boolean {
+    return s.pending.has(dest) || s.assetFiles?.has(dest) === true;
+  }
+
+  private trackAssets(s: Session, requests: DownloadRequest[]): void {
+    s.assetFiles = new Map(requests.map((r) => [r.dest, r.size ?? 0]));
+    if (s.control === "run") return;
+    for (const t of this.downloadManager.list()) {
+      if (!s.assetFiles.has(t.dest)) continue;
+      if (s.control === "cancel") {
+        if (["pending", "downloading", "paused"].includes(t.status)) this.downloadManager.cancel(t.taskId);
+      } else if (t.status === "pending" || t.status === "downloading") {
+        this.downloadManager.pause(t.taskId);
+      }
+    }
+  }
+
+  /** A cancelled build may still be running
+ in the shared store; adapters do not
    * yet provide cancellation. Stop waiting, but do not treat it as terminated. */
   private async runLoaderBuildWithCancel(
     s: Session,
@@ -691,7 +760,7 @@ export class InstallationManager {
     }
   }
 
-  private async verifyLoaderClientForgeMarker(instance: {
+  private async verifyLoaderArtifacts(instance: {
     id: string;
     minecraftVersion: string;
     loader: string;
@@ -699,26 +768,18 @@ export class InstallationManager {
   }): Promise<void> {
     const versionId = await resolveInstallVersionId(this.loaders, this.versions, instance);
     const resolved = await this.versions.resolve(versionId);
-    const client =
-      resolved.libraries
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        .map((l) => (l as any).artifact)
-        .filter((a: { producedLocally?: boolean; file: string; urls?: unknown[] }) => a && a.producedLocally === true && a.urls?.length === 0)
-        .find((a: { file: string }) => /client[^\\/]*\.jar$/i.test(a.file));
-    if (!client) return; // no locally-produced client => nothing to verify
-    const { readFileSync } = await import("node:fs");
-    const AdmZip = (await import("adm-zip")).default;
-    let ok = false;
-    try {
-      const zip = new AdmZip(readFileSync(client.file));
-      ok = zip.getEntry(FORGE_PATCH_MARKER) !== null;
-    } catch {
-      ok = false;
-    }
-    if (!ok) {
+    const { classpath } = new LibraryResolver(this.config).resolve(resolved.libraries, currentRuntime());
+    const missing = missingLoaderArtifacts(requiredLoaderArtifacts({
+      versionsDir: this.config.versionsDir,
+      librariesDir: this.config.librariesDir,
+      versionId,
+      libraries: classpath,
+      gameArgs: resolved.arguments?.game,
+    }));
+    if (missing.length > 0) {
       throw new AppError(
         "FORGE_PATCH_FAILED",
-        `Loader client jar '${client.file}' is missing the '${FORGE_PATCH_MARKER}' marker; it was not patched correctly by the installer.`,
+        `Loader files are missing: ${missing.map((f) => path.basename(f)).join(", ")}. Please reinstall the loader.`,
         500,
       );
     }
@@ -748,7 +809,7 @@ export class InstallationManager {
       if (!s || s.phase !== "DOWNLOADING") return;
       // Only react to progress of tasks owned by this install; prevents cross-
       // instance broadcasting when multiple installs run concurrently (#8).
-      if (!s.pending.has(snap.dest)) return;
+      if (!this.owns(s, snap.dest)) return;
       if (!timer) {
         timer = setTimeout(() => {
           timer = null;
@@ -764,9 +825,22 @@ export class InstallationManager {
     (instanceId: string) =>
     (snap: { id: string; dest: string }): void => {
       const s = this.sessions.get(instanceId);
-      if (!s || !s.pending.has(snap.dest)) return;
+      if (!s) return;
+      const assetSize = s.assetFiles?.get(snap.dest);
+      if (assetSize !== undefined) {
+        s.assetFiles!.delete(snap.dest);
+        const remaining = s.pending.get(this.config.assetsDir);
+        if (remaining !== undefined) {
+          const credited = Math.min(assetSize, remaining);
+          s.completedBytes += credited;
+          s.pending.set(this.config.assetsDir, remaining - credited);
+        }
+        return;
+      }
+      if (!s.pending.has(snap.dest)) return;
       s.completedBytes += s.pending.get(snap.dest) ?? 0;
       s.pending.delete(snap.dest);
+
     };
 
   /**

@@ -181,7 +181,7 @@
 .fk-statusbar__item strong { font-weight: 600; color: var(--fabric-text-mid); font-variant-numeric: tabular-nums; }
 .fk-statusbar__item.is-live { color: var(--fabric-success); }
 .fk-statusbar__pulse { width: 5px; height: 5px; border-radius: 50%; background: currentColor; animation: fk-pulse 1.8s ease-in-out infinite; }
-@keyframes fk-pulse { 50% { opacity: .35; transform: scale(.8); } }
+@keyframes fk-pulse { 50% { opacity: .45; } }
 .fk-statusbar__spacer { flex: 1; }
 
 /* ---------- Command palette ----------------------------------------------- */

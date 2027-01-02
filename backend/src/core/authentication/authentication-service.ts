@@ -103,44 +103,60 @@ export class AuthenticationService {
     return this.persistMicrosoft(session);
   }
 
+  /**
+   * Accounts are identified by profile UUID, which survives renames. A stale
+   * row still holding the new name for a different UUID is moved aside.
+   */
+  private async persistOnlineAccount(
+    type: "microsoft" | "yggdrasil",
+    profile: { id: string; name: string },
+    credentials: { accessToken: string; clientToken: string; accessTokenExpiresAt: Date | null },
+    textureData: { skins?: string; capes?: string },
+  ): Promise<AccountWithProfiles> {
+    const accounts = this.db.client.account;
+    const username = `${type}:${profile.name}`;
+    const existing = await accounts.findFirst({
+      where: { profiles: { some: { id: profile.id } } },
+    });
+    const holder = await accounts.findUnique({ where: { username } });
+    if (holder && holder.id !== existing?.id) {
+      await accounts.update({ where: { id: holder.id }, data: { username: `${username}#${holder.id}` } });
+    }
+
+    const profileData = { name: profile.name, isActive: true, ...textureData };
+    if (!existing) {
+      return accounts.create({
+        data: { type, username, ...credentials, profiles: { create: [{ id: profile.id, ...profileData }] } },
+        include: { profiles: true },
+      });
+    }
+    return accounts.update({
+      where: { id: existing.id },
+      data: {
+        type,
+        username,
+        ...credentials,
+        profiles: {
+          deleteMany: { name: profile.name, id: { not: profile.id } },
+          updateMany: { where: { accountId: existing.id }, data: { isActive: false } },
+          update: { where: { id: profile.id }, data: profileData },
+        },
+      },
+      include: { profiles: true },
+    });
+  }
+
   private async persistMicrosoft(session: MicrosoftSession): Promise<PublicAccount> {
-    const username = `microsoft:${session.profile.name}`;
-    const textureData = {
-      skins: JSON.stringify(session.profile.skins),
-      capes: JSON.stringify(session.profile.capes),
-    };
-    const existing = await this.db.client.account.findUnique({ where: { username } });
-    const row = existing
-      ? await this.db.client.account.update({
-          where: { id: existing.id },
-          data: {
-            type: "microsoft",
-            accessToken: this.cipher.encrypt(session.accessToken),
-            clientToken: this.cipher.encrypt(session.refreshToken),
-            accessTokenExpiresAt: session.expiresAt,
-            profiles: {
-              upsert: {
-                where: { accountId_name: { accountId: existing.id, name: session.profile.name } },
-                create: { id: session.profile.id, name: session.profile.name, isActive: true, ...textureData },
-                update: { id: session.profile.id, isActive: true, ...textureData },
-              },
-            },
-          },
-          include: { profiles: true },
-        })
-      : await this.db.client.account.create({
-          data: {
-            type: "microsoft",
-            username,
-            accessToken: this.cipher.encrypt(session.accessToken),
-            clientToken: this.cipher.encrypt(session.refreshToken),
-            accessTokenExpiresAt: session.expiresAt,
-            profiles: {
-              create: [{ id: session.profile.id, name: session.profile.name, isActive: true, ...textureData }],
-            },
-          },
-          include: { profiles: true },
-        });
+    const row = await this.persistOnlineAccount(
+      "microsoft",
+      { id: normalizeUuid(session.profile.id), name: session.profile.name },
+      {
+        accessToken: this.cipher.encrypt(session.accessToken),
+        clientToken: this.cipher.encrypt(session.refreshToken),
+        accessTokenExpiresAt: session.expiresAt,
+      },
+      { skins: JSON.stringify(session.profile.skins), capes: JSON.stringify(session.profile.capes) },
+    );
     this.logger.info({ account: row.id }, "microsoft account linked");
     return this.toPublic(row);
   }
@@ -200,42 +216,16 @@ export class AuthenticationService {
       ? { skins: JSON.stringify(textures.skins), capes: JSON.stringify(textures.capes) }
       : {};
 
-    const existing = await this.db.client.account.findFirst({
-      where: { profiles: { some: { id: normalizeUuid(profile.id) } } },
-    });
-
-    const row = existing
-      ? await this.db.client.account.update({
-          where: { id: existing.id },
-          data: {
-            type: "yggdrasil",
-            accessToken: this.cipher.encrypt(auth.accessToken),
-            clientToken: this.cipher.encrypt(auth.clientToken),
-            accessTokenExpiresAt: null,
-            profiles: {
-              updateMany: { where: { accountId: existing.id }, data: { isActive: false } },
-              upsert: {
-                where: { accountId_name: { accountId: existing.id, name: profile.name } },
-                create: { id: normalizeUuid(profile.id), name: profile.name, isActive: true, ...textureData },
-                update: { id: normalizeUuid(profile.id), name: profile.name, isActive: true, ...textureData },
-              },
-            },
-          },
-          include: { profiles: true },
-        })
-      : await this.db.client.account.create({
-          data: {
-            type: "yggdrasil",
-            username: `yggdrasil:${profile.name}`,
-            accessToken: this.cipher.encrypt(auth.accessToken),
-            clientToken: this.cipher.encrypt(auth.clientToken),
-            accessTokenExpiresAt: null,
-            profiles: {
-              create: [{ id: normalizeUuid(profile.id), name: profile.name, isActive: true, ...textureData }],
-            },
-          },
-          include: { profiles: true },
-        });
+    const row = await this.persistOnlineAccount(
+      "yggdrasil",
+      { id: normalizeUuid(profile.id), name: profile.name },
+      {
+        accessToken: this.cipher.encrypt(auth.accessToken),
+        clientToken: this.cipher.encrypt(auth.clientToken),
+        accessTokenExpiresAt: null,
+      },
+      textureData,
+    );
 
     this.logger.info({ account: row.id }, "Yggdrasil account linked");
     return this.toPublic(row);
@@ -489,7 +479,9 @@ export class AuthenticationService {
   }
 
   private toPublic(row: AccountWithProfiles): PublicAccount {
-    const display = row.username.replace(/^(yggdrasil|offline|microsoft):/, "");
+    const stored = row.username.endsWith(`#${row.id}`) ? row.username.slice(0, -row.id.length - 1) : row.username;
+    const display = stored.replace(/^(yggdrasil|offline|microsoft):/, "");
+
     const yggdrasil = row.type === "yggdrasil";
     const microsoft = row.type === "microsoft";
     return {

@@ -70,6 +70,24 @@ function project(id: string) { return { id, provider: "modrinth" as const, name:
 afterEach(() => { for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true }); });
 
 describe("market and instance integration", () => {
+  it("keeps a disabled mod disabled when applying updates", async () => {
+    const h = harness();
+    await h.manager.setEnabled("instance", "mod", "old.jar", false);
+    expect((await h.manager.applyMarketUpdates("instance")).updated).toEqual(["project"]);
+    expect(fs.readdirSync(h.modDir)).toEqual(["new.jar.disabled"]);
+    expect(h.state.installed[0]).toMatchObject({ fileName: "new.jar", enabled: false });
+  });
+  it("installs the data pack release of a hybrid mod project into a world", async () => {
+    const h = harness();
+    const world = path.join(h.modDir, "..", "saves", "W");
+    fs.mkdirSync(world, { recursive: true }); fs.writeFileSync(path.join(world, "level.dat"), "x");
+    h.versions.project!.unshift(version("dp", { loaders: ["datapack"], loader: "datapack", fileName: "dp.zip" }));
+    const result = await h.manager.installMarket("instance", "modrinth", "project", "dp", { worldName: "W" });
+    expect(result).toMatchObject({ kind: "datapack", type: "datapack" });
+    await expect(h.manager.installMarket("instance", "modrinth", "project", "dp", { type: "datapack" })).rejects.toThrow(/世界存档/);
+    await h.manager.installMarket("instance", "modrinth", "project", "new");
+    expect(h.state.installed.map(x => x.fileName).sort()).toEqual(["W/datapacks/dp.zip", "new.jar"]);
+  });
   it("keeps the existing mod and record when the new download fails", async () => {
     const h = harness(); h.state.failDownload = true;
     await expect(h.manager.installMarket("instance", "modrinth", "project", "new")).rejects.toThrow(/Failed to download/);

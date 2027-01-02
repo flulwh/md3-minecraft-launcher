@@ -6,6 +6,7 @@ import { Logger } from "../config/logger.js";
 import { InstanceService } from "../services/instance-service.js";
 import { ValidationError } from "../errors/index.js";
 import { resolveInside } from "../utils/paths.js";
+import { effectiveGameDir, type GameDirRow } from "../utils/game-dir.js";
 import { ExtractBudget, MAX_EXPORT_BYTES, MAX_EXPORT_ENTRIES } from "../utils/zip-safety.js";
 
 export interface WorldExportResult {
@@ -75,14 +76,14 @@ export class WorldManager {
     private readonly logger: Logger,
   ) {}
 
-  private savesDir(instanceId: string): string {
-    return path.join(this.instances.gameDirectory(instanceId), "saves");
+  private savesDir(instanceId: string, row: GameDirRow): string {
+    return path.join(effectiveGameDir(this.instances, instanceId, row), "saves");
   }
 
   private async worldDir(instanceId: string, worldName: string): Promise<string> {
     const world = assertWorldName(worldName);
-    await this.instances.require(instanceId);
-    const dir = resolveInside(this.savesDir(instanceId), world);
+    const row = await this.instances.require(instanceId);
+    const dir = resolveInside(this.savesDir(instanceId, row), world);
     if (!fs.existsSync(path.join(dir, "level.dat"))) {
       throw new ValidationError(`世界存档「${world}」不存在`);
     }
@@ -138,7 +139,7 @@ export class WorldManager {
    * directory first so a failed import never leaves a partial world behind.
    */
   async importWorldFrom(instanceId: string, archivePath: string, originalName?: string): Promise<string> {
-    await this.instances.require(instanceId);
+    const row = await this.instances.require(instanceId);
     await this.instances.assertIdle(instanceId);
     const AdmZipCtor = (await import("adm-zip")).default;
     let zip: AdmZip;
@@ -160,7 +161,7 @@ export class WorldManager {
     const baseName = assertWorldName(
       (originalName ?? path.basename(archivePath)).replace(/\.[^.]+$/, "") || "world",
     );
-    const savesDir = this.savesDir(instanceId);
+    const savesDir = this.savesDir(instanceId, row);
     fs.mkdirSync(savesDir, { recursive: true });
     let finalName = baseName;
     for (let i = 1; fs.existsSync(path.join(savesDir, finalName)); i += 1) finalName = `${baseName}-${i}`;

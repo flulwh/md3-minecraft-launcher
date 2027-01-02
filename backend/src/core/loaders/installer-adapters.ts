@@ -1,14 +1,22 @@
 import fs from "node:fs";
 import path from "node:path";
-import crypto from "node:crypto";
+import { assertInside } from "../../utils/paths.js";
+import { activeProxy } from "../../infrastructure/http/proxy.js";
+import { missingLoaderArtifacts, patchedClientCoord, writeLoaderArtifacts } from "./loader-artifacts.js";
+import { javaProxyArgs, runInstallerProcessors, summarizeJavaFailure } from "./installer-processors.js";
+import { parseMavenMetadataVersions, selectNeoForgeVersions } from "./neoforge-versions.js";
+import { raiseProcessPriority } from "../process/process-priority.js";
+
 import { execFile } from "node:child_process";
+import { pipeline } from "node:stream/promises";
 import { AppConfig } from "../../config/env.js";
 import { Logger } from "../../config/logger.js";
 import { HttpClient } from "../../infrastructure/http/http-client.js";
 import { AppError, JavaRuntimeNotFoundError, NotFoundError } from "../../errors/index.js";
 import { VersionMetadataStore } from "../version/version-metadata-store.js";
 import { JavaRuntimeManager } from "../java/java-runtime-manager.js";
-import { urlCandidates, MirrorConfig, clientJarMirrorUrls } from "../../infrastructure/mirror/mirrors.js";
+import { urlCandidates, MirrorConfig, BMCLAPI_BASE,
+ clientJarMirrorUrls } from "../../infrastructure/mirror/mirrors.js";
 import { parseMavenName, mavenArtifactPath } from "../libraries/maven.js";
 import type { SettingsService } from "../../services/settings-service.js";
 import {
@@ -18,29 +26,25 @@ import {
 
 const INSTALL_TIMEOUT_MS = 10 * 60_000;
 
-/**
- * Marker entry that Forge/NeoForge's binary-patcher writes into the client jar
- * when invoked with `--marker`. Forge's `CommonLaunchHandler.getPathFromResource`
- * looks it up inside the SecureModuleClassLoader, so its presence is what makes
- * a patched client legitimate. An on-disk file alone is NOT sufficient.
- */
-const FORGE_PATCH_MARKER = ".forge_patched_minecraft";
-
-function runInstaller(javaPath: string, installerJar: string, installDir: string): Promise<void> {
+/** Resolves with a summary of the output: some installers exit 0 after aborting. */
+function runInstaller(javaPath: string, installerJar: string, installDir: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile(
+    const child = execFile(
       javaPath,
-      ["-jar", installerJar, "--installClient", installDir],
-      { timeout: INSTALL_TIMEOUT_MS, windowsHide: true },
-      (err, _stdout, stderr) => {
+      [...javaProxyArgs(activeProxy()), "-jar", installerJar, "--installClient", installDir],
+      // Processor output routinely exceeds execFile's 1 MiB default.
+      { timeout: INSTALL_TIMEOUT_MS, windowsHide: true, maxBuffer: 64 * 1024 * 1024, cwd: installDir },
+      (err, stdout, stderr) => {
+        const detail = summarizeJavaFailure(`${stdout}\n${stderr}`);
         if (err) {
           reject(new AppError(
             "LOADER_INSTALL_FAILED",
-            `Loader installer failed: ${err.message}${stderr ? ` — ${stderr.split("\n").slice(-3).join(" ")}` : ""}`,
+            `Loader installer failed: ${err.killed ? "timed out" : detail || `exit code ${err.code}`}`,
           ));
-        } else resolve();
+        } else resolve(detail);
       },
     );
+    raiseProcessPriority(child?.pid);
   });
 }
 
@@ -79,18 +83,6 @@ function mergeDirInto(dstDir: string, srcDir: string): void {
 }
 
 /** Reports whether a (zip/jar) file contains the named entry. */
-async function zipContainsEntry(zipPath: string, entryName: string): Promise<boolean> {
-  try {
-    const { readFileSync } = await import("node:fs");
-    const AdmZip = (await import("adm-zip")).default;
-    const zip = new AdmZip(readFileSync(zipPath));
-    return zip.getEntry(entryName) !== null;
-  } catch {
-    return false;
-  }
-}
-
-/** Reads a zip entry into a buffer. */
 async function readZipEntry(zipPath: string, entryName: string): Promise<Buffer | null> {
   // Use dynamic import for yazl (zip library) - optional dependency
   try {
@@ -106,50 +98,23 @@ async function readZipEntry(zipPath: string, entryName: string): Promise<Buffer 
 }
 
 /** Runs a Java CLI (`javaPath <args>`) and rejects on non-zero exit. */
-function execJava(javaPath: string, args: string[]): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    execFile(
-      javaPath,
-      args,
-      { timeout: INSTALL_TIMEOUT_MS, windowsHide: true, maxBuffer: 16 * 1024 * 1024 },
-      (err) => {
-        if (err) {
-          reject(new AppError(
-            "LOADER_INSTALL_FAILED",
-            `Loader client patch failed: ${err.message}`,
-          ));
-        } else resolve();
-      },
-    );
-  });
+const NEOFORGE_MAVEN = "https://maven.neoforged.net/releases/";
+const NEOFORGE_CDN = "https://neoforged.forgecdn.net/releases/";
+const LIST_TIMEOUT_MS = 8_000;
+
+function discard(stream: import("node:stream").Readable): void {
+  // undici emits an abort error on destroy, which is fatal without a listener.
+  stream.on("error", () => undefined);
+  stream.destroy();
 }
 
-/** Extracts the `Main-Class` entry from a JAR manifest buffer. */
-function manifestMainClass(manifest: Buffer): string | null {
-  const m = /^Main-Class:\s*(.+)$/m.exec(manifest.toString("utf8"));
-  return m ? m[1]!.trim() : null;
+/** Adds the NeoForge CDN right after the official host. */
+export function withNeoForgeMirror(urls: string[]): string[] {
+  return [...new Set(urls.flatMap((url) =>
+    url.startsWith(NEOFORGE_MAVEN) ? [url, NEOFORGE_CDN + url.slice(NEOFORGE_MAVEN.length)] : [url],
+  ))];
 }
 
-/** SHA1 of a file, as lowercase hex. */
-function sha1File(file: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const hash = crypto.createHash("sha1");
-    const stream = fs.createReadStream(file);
-    stream.on("error", reject);
-    stream.on("data", (d) => hash.update(d));
-    stream.on("end", () => resolve(hash.digest("hex")));
-  });
-}
-
-/**
- * Installer-based adapter for Forge-family loaders. The official installers
- * run headless via `--installClient` and materialize an inheriting version
- * profile into our shared versions store through a junctioned root.
- *
- * Fallback: when --installClient fails (e.g. network issues in China),
- * we parse the installer JAR as a zip, extract version.json, and save it
- * directly. Libraries are downloaded later by the repair pipeline.
- */
 abstract class InstallerAdapter implements ModLoaderAdapter {
   abstract readonly id: "forge" | "neoforge";
   abstract readonly displayName: string;
@@ -163,7 +128,8 @@ abstract class InstallerAdapter implements ModLoaderAdapter {
     private readonly mirrorSettings?: SettingsService,
   ) {}
 
-  private async getMirrorConfig(): Promise<MirrorConfig> {
+  protected async getMirrorConfig(): Promise<MirrorConfig> {
+
     if (this.mirrorSettings) return this.mirrorSettings.getMirrorConfig();
     return { mode: "auto" };
   }
@@ -175,10 +141,12 @@ abstract class InstallerAdapter implements ModLoaderAdapter {
 
   async getVersions(minecraftVersion: string): Promise<LoaderVersion[]> {
     const entries = await this.fetchVersionList(minecraftVersion);
-    return entries.map((e) => ({ id: e.version, stable: true }));
+    return entries.map((e) => ({ id: e.version, stable: e.stable ?? true }));
+
   }
 
-  protected abstract fetchVersionList(minecraftVersion: string): Promise<Array<{ version: string }>>;
+  protected abstract fetchVersionList(minecraftVersion: string): Promise<Array<{ version: string; stable?: boolean }>>;
+
 
   async install(
     minecraftVersion: string,
@@ -194,14 +162,30 @@ abstract class InstallerAdapter implements ModLoaderAdapter {
     await this.download(url, installerDest, onProgress);
 
     // Try --installClient first, fall back to zip extraction if it fails
+    let versionId: string;
     try {
-      return await this.installViaClient(installerDest, predicted, minecraftVersion, onProgress);
+      versionId = await this.installViaClient(installerDest, predicted, minecraftVersion, loaderVersion);
     } catch (err) {
       this.logger.warn(
         { loader: this.id, err },
         "--installClient failed, falling back to installer zip extraction",
       );
-      return await this.installViaZipExtraction(installerDest, predicted, minecraftVersion, onProgress);
+      versionId = await this.installViaZipExtraction(installerDest, predicted, minecraftVersion, onProgress);
+    }
+    const profile = await this.readInstallProfile(installerDest);
+    const patched = patchedClientCoord(profile);
+    writeLoaderArtifacts(path.join(this.config.versionsDir, versionId), patched ? [patched] : []);
+    return versionId;
+  }
+
+  private async readInstallProfile(installerJar: string): Promise<Record<string, unknown> | null> {
+    const buffer = await readZipEntry(installerJar, "install_profile.json");
+    if (!buffer) return null;
+    try {
+      return JSON.parse(buffer.toString("utf8")) as Record<string, unknown>;
+    } catch {
+      this.logger.warn({ loader: this.id }, "failed to parse install_profile.json (non-fatal)");
+      return null;
     }
   }
 
@@ -213,9 +197,10 @@ abstract class InstallerAdapter implements ModLoaderAdapter {
   private async installViaClient(
     installerDest: string,
     predicted: string,
-    _minecraftVersion: string,
-    onProgress?: (downloadedBytes: number, totalBytes: number) => void,
+    minecraftVersion: string,
+    loaderVersion: string,
   ): Promise<string> {
+
     // prepare junction root so the installer writes into the shared dirs
     const root = path.join(this.config.minecraftDir, `${this.id}-install-root`);
     const rootVersions = path.join(root, "versions");
@@ -257,89 +242,31 @@ abstract class InstallerAdapter implements ModLoaderAdapter {
     }
 
     // pick a suitable java for the installer
-    let javaPath: string;
-    try {
-      const runtimes = await this.javaManager.detectAll();
-      const chosen = this.javaManager.selectForRequirement(runtimes, Math.max(17, 0));
-      javaPath = chosen.path;
-    } catch (err) {
-      if (err instanceof JavaRuntimeNotFoundError) throw err;
-      throw new JavaRuntimeNotFoundError("A Java runtime is required to run the loader installer");
-    }
+    const javaPath = await this.pickJava(minecraftVersion);
 
-    // snapshot versions dir so we can detect what the installer actually produced
     const before = safeReaddirSet(this.config.versionsDir);
 
     this.logger.info({ loader: this.id, versionId: predicted }, "running loader installer (headless)");
-    await runInstaller(javaPath, installerDest, root);
+    const detail = await runInstaller(javaPath, installerDest, root);
+    const patched = patchedClientCoord(await this.readInstallProfile(installerDest));
+    const patchedCoords = patched ? parseMavenName(patched) : null;
+    if (patchedCoords && missingLoaderArtifacts([path.join(this.config.librariesDir, mavenArtifactPath(patchedCoords))]).length > 0) {
+      throw new AppError("LOADER_INSTALL_FAILED", `Installer did not produce '${patched}': ${detail}`);
+    }
 
     // Forge changed its version-id scheme for newer Minecraft versions
     // (forge-<mc>-<build> -> <mc>-forge-<build>), so discover the real one
     // instead of trusting the predicted id.
+    // Reinstalling creates no new directory, so fall back to known id schemes.
+    const known = [predicted, ...this.versionIdCandidates(minecraftVersion, loaderVersion)];
     const produced = this.discoverInstalledVersion(before);
-    if (produced) {
-      // IMPORTANT: The headless --installClient mode in some Forge installers
-      // only generates version.json/libraries but does NOT execute the
-      // binary-patcher processor that creates the Forge patched client jar.
-      // Run the patch step explicitly so the client jar (with the required
-      // `.forge_patched_minecraft` marker) exists before we mark the install
-      // as validated and ready for launch. Without this, launch preflight
-      // fails with "Could not find .forge_patched_minecraft in classloader".
-      await this.ensurePatchedClient(produced, onProgress);
-      if (await this.validate(produced)) {
-        this.logger.info({ loader: this.id, versionId: produced }, "loader installed");
-        return produced;
+    for (const id of produced ? [produced, ...known] : known) {
+      if (await this.validate(id)) {
+        this.logger.info({ loader: this.id, versionId: id }, "loader installed");
+        return id;
       }
-      throw new AppError("LOADER_INSTALL_FAILED", `Installer did not produce a usable '${produced}'`);
     }
-
-    await this.ensurePatchedClient(predicted, onProgress);
-    if (!(await this.validate(predicted))) {
-      throw new AppError("LOADER_INSTALL_FAILED", `Installer did not produce '${predicted}'`);
-    }
-    return predicted;
-  }
-
-  /**
-   * Ensures the loader's patched client jar exists and is marked with the
-   * Forge marker entry. Runs the binary-patcher using the installer's
-   * install_profile.json when the headless installer didn't produce the jar
-   * (newer Forge releases skip the binary patch in --installClient mode).
-   */
-  private async ensurePatchedClient(
-    versionId: string,
-    onProgress?: (downloadedBytes: number, totalBytes: number) => void,
-  ): Promise<void> {
-    const versionDir = path.join(this.config.versionsDir, versionId);
-    const installProfilePath = path.join(versionDir, "install_profile.json");
-    if (!fs.existsSync(installProfilePath)) {
-      this.logger.debug({ loader: this.id, versionId }, "no install_profile.json; skipping client patch");
-      return;
-    }
-    let installProfile: Record<string, unknown>;
-    try {
-      installProfile = JSON.parse(fs.readFileSync(installProfilePath, "utf8"));
-    } catch {
-      this.logger.debug({ loader: this.id, versionId }, "install_profile.json not parseable; skipping");
-      return;
-    }
-    // Detect the Minecraft version either from the id (e.g. "1.21.3-forge-53.1.0")
-    // or by looking up inheritsFrom in the version.json.
-    const versionFile = path.join(versionDir, `${versionId}.json`);
-    let minecraftVersion = versionId;
-    try {
-      const vj = JSON.parse(fs.readFileSync(versionFile, "utf8"));
-      if (typeof vj.inheritsFrom === "string") minecraftVersion = vj.inheritsFrom;
-    } catch {
-      /* ignore; fall back to id parsing */
-      const m = /(\d+\.\d+(?:\.\d+)?)/.exec(versionId);
-      if (m) minecraftVersion = m[1]!;
-    }
-    // Locate client.lzma alongside install_profile (both extracted earlier).
-    const clientLzmaPath = path.join(versionDir, "client.lzma");
-    if (fs.existsSync(clientLzmaPath)) {
-      await this.patchClientJar(installProfile, minecraftVersion, clientLzmaPath, onProgress);
-    }
+    throw new AppError("LOADER_INSTALL_FAILED", `Installer did not produce '${produced ?? predicted}': ${detail}`);
   }
 
   /**
@@ -401,43 +328,38 @@ abstract class InstallerAdapter implements ModLoaderAdapter {
     // Determine the actual version ID from the extracted JSON
     const actualId = typeof versionJson.id === "string" ? versionJson.id : predicted;
 
-    // Save the version JSON to our versions store
-    const versionDir = path.join(this.config.versionsDir, actualId);
+    const versionFile = this.store.localVersionPath(actualId);
+    if (!versionFile) throw new AppError("LOADER_INSTALL_FAILED", `Invalid version id '${actualId}'`);
+    assertInside(this.config.versionsDir, versionFile);
+    const versionDir = path.dirname(versionFile);
     fs.mkdirSync(versionDir, { recursive: true });
-    const versionFile = path.join(versionDir, `${actualId}.json`);
-    fs.writeFileSync(versionFile, JSON.stringify(versionJson, null, 2));
 
-    // Also try to extract install_profile.json for processor information
-    let installProfile: Record<string, unknown> | null = null;
-    const installProfileBuffer = await readZipEntry(installerDest, "install_profile.json");
-    if (installProfileBuffer) {
+    const installProfile = await this.readInstallProfile(installerDest);
+    if (installProfile) {
+      fs.writeFileSync(path.join(versionDir, "install_profile.json"), JSON.stringify(installProfile, null, 2));
+      fs.mkdirSync(this.config.downloadsDir, { recursive: true });
+      const workDir = fs.mkdtempSync(path.join(this.config.downloadsDir, `${this.id}-work-`));
       try {
-        installProfile = JSON.parse(installProfileBuffer.toString("utf8"));
-        // Save install_profile.json alongside version.json for potential processor execution
-        fs.writeFileSync(
-          path.join(versionDir, "install_profile.json"),
-          JSON.stringify(installProfile, null, 2),
-        );
-        this.logger.info({ loader: this.id }, "saved install_profile.json");
-      } catch {
-        this.logger.warn({ loader: this.id }, "failed to parse install_profile.json (non-fatal)");
+        await runInstallerProcessors({
+          installerJar: installerDest,
+          profile: installProfile,
+          librariesDir: this.config.librariesDir,
+          workDir,
+          minecraftVersion,
+          ensureClientJar: () => this.ensureClientJar(minecraftVersion, onProgress),
+          downloadClientMappings: (dest) => this.downloadClientMappings(minecraftVersion, dest, onProgress),
+          pickJava: () => this.pickJava(minecraftVersion),
+          download: (url, dest) => this.download(url, dest, onProgress),
+          defaultMaven: this.id === "neoforge" ? NEOFORGE_MAVEN : "https://maven.minecraftforge.net/",
+          timeoutMs: INSTALL_TIMEOUT_MS,
+        });
+      } finally {
+        fs.rmSync(workDir, { recursive: true, force: true });
       }
     }
 
-    // Try to extract data/client.lzma if present (needed for patching)
-    let clientLzmaPath: string | null = null;
-    const clientLzmaBuffer = await readZipEntry(installerDest, "data/client.lzma");
-    if (clientLzmaBuffer) {
-      clientLzmaPath = path.join(versionDir, "client.lzma");
-      fs.writeFileSync(clientLzmaPath, clientLzmaBuffer);
-      this.logger.info({ loader: this.id }, "extracted data/client.lzma");
-    }
-
-    // Forge-family loaders ship the (emptily-URL'd) client jar as a binary
-    // patch against the vanilla game body. Generate it so launch can succeed.
-    if (installProfile && clientLzmaPath) {
-      await this.patchClientJar(installProfile, minecraftVersion, clientLzmaPath, onProgress);
-    }
+    // Written last so a failed build is never mistaken for an installed loader.
+    fs.writeFileSync(versionFile, JSON.stringify(versionJson, null, 2));
 
     if (!(await this.validate(actualId))) {
       throw new AppError("LOADER_INSTALL_FAILED", `Failed to extract usable version from installer`);
@@ -447,184 +369,62 @@ abstract class InstallerAdapter implements ModLoaderAdapter {
     return actualId;
   }
 
-  /**
-   * Produces the loader client jar (`<name>:<version>:client`) that version.json
-   * lists with an empty download URL. It is created by binary-patching the
-   * vanilla client jar with the `data/client.lzma` delta from the installer,
-   * mirroring the installer's client-side processor. The output is placed at
-   * its Maven path in the shared library store so the launch classpath picks it
-   * up (the resolver already skips empty-URL artifacts).
-   */
-  private async patchClientJar(
-    installProfile: Record<string, unknown>,
+  private async ensureClientJar(
     minecraftVersion: string,
-    clientLzmaPath: string,
-    onProgress?: (downloadedBytes: number, totalBytes: number) => void,
-  ): Promise<void> {
-    const processors = (installProfile.processors as Array<Record<string, unknown>> | undefined) ?? [];
-    const clientProcessor = processors.find((p) => {
-      const sides = p.sides as string[] | undefined;
-      return Array.isArray(sides) && sides.includes("client");
-    });
-    if (!clientProcessor) {
-      this.logger.debug({ loader: this.id }, "install_profile has no client processor; skipping binary patch");
-      return;
-    }
-
-    const data = installProfile.data as Record<string, unknown> | undefined;
-    const clientOf = (entry: unknown): string => {
-      if (entry && typeof entry === "object" && "client" in entry) {
-        const v = (entry as Record<string, unknown>).client;
-        if (typeof v === "string") {
-          // Some installers wrap scalar tokens in `[ ... ]` and/or `'...'`.
-          // Strip surrounding brackets and single quotes, then trim.
-          return v
-            .replace(/^\[/, "")
-            .replace(/\]$/, "")
-            .replace(/^'+/, "")
-            .replace(/'+$/, "")
-            .trim();
-        }
-      }
-      return "";
-    };
-
-    const patchedCoord = clientOf(data?.["PATCHED"]);
-    const patchedSha = clientOf(data?.["PATCHED_SHA"]);
-    if (!patchedCoord) {
-      this.logger.debug({ loader: this.id }, "no client patch target found in install_profile");
-      return;
-    }
-
-    const coords = parseMavenName(patchedCoord);
-    if (!coords) return;
-    const output = path.join(this.config.librariesDir, mavenArtifactPath(coords));
-
-    // Skip if the output already exists and matches the expected hash.
-    if (fs.existsSync(output)) {
-      if (patchedSha) {
-        try {
-          if ((await sha1File(output)) === patchedSha) return;
-        } catch {
-          // re-patch if the existing file can't be hashed
-        }
-      } else {
-        return;
-      }
-    }
-
-    // The `--clean` input is the vanilla game body (saved as versions/<mc>/<mc>.jar).
-    const cleanJar = path.join(this.config.versionsDir, minecraftVersion, `${minecraftVersion}.jar`);
-    if (!fs.existsSync(cleanJar)) {
-      this.logger.info({ loader: this.id, cleanJar }, "downloading vanilla client jar for binary patching");
-      fs.mkdirSync(path.dirname(cleanJar), { recursive: true });
-      const lastErr = await this.downloadFirstTo(clientJarMirrorUrls(minecraftVersion, await this.getMirrorConfig()), cleanJar, onProgress);
-      if (lastErr !== null) {
-        throw lastErr instanceof Error ? lastErr : new NotFoundError(`Vanilla client jar '${minecraftVersion}'`);
-      }
-    }
-
-    // Ensure the binarypatcher toolchain (processor jar + classpath deps) is present.
-    const jarName = typeof clientProcessor.jar === "string" ? clientProcessor.jar : "";
-    const classpathNames = (clientProcessor.classpath as string[] | undefined) ?? [];
-    const depDest: string[] = [];
-    for (const name of jarName ? [jarName, ...classpathNames] : classpathNames) {
-      depDest.push(await this.downloadMavenJar(name, onProgress));
-    }
-    const toolJar = depDest[0];
-    if (!toolJar) {
-      throw new AppError("LOADER_INSTALL_FAILED", "Binary patcher jar not resolvable from install_profile");
-    }
-    const classpath = depDest.join(path.delimiter);
-
-    // Resolve the tool's main class from its manifest (fall back to a known default).
-    const manifestBuf = await readZipEntry(toolJar, "META-INF/MANIFEST.MF");
-    const mainClass =
-      (manifestBuf ? manifestMainClass(manifestBuf) : null) ??
-      "net.minecraftforge.binarypatcher.ConsoleTool";
-
-    const javaPath = await this.pickJava();
-    const args = [
-      "-cp",
-      classpath,
-      mainClass,
-      "--clean",
-      cleanJar,
-      "--output",
-      output,
-      "--apply",
-      clientLzmaPath,
-      "--data",
-      "--unpatched",
-      "--store",
-      "--marker",
-      FORGE_PATCH_MARKER,
-    ];
-    fs.mkdirSync(path.dirname(output), { recursive: true });
-    this.logger.info(
-      { loader: this.id, output, lzma: clientLzmaPath },
-      "binary-patching loader client jar from vanilla game body",
-    );
-    await execJava(javaPath, args);
-
-    if (!fs.existsSync(output)) {
-      throw new AppError("LOADER_INSTALL_FAILED", "Binary patching did not produce a client jar");
-    }
-    if (patchedSha) {
-      const actual = await sha1File(output);
-      if (actual !== patchedSha) {
-        throw new AppError(
-          "LOADER_INSTALL_FAILED",
-          `Patched client jar SHA1 mismatch: expected ${patchedSha}, got ${actual}`,
-        );
-      }
-    }
-    // The whole point of the patch: Forge's SecureModuleClassLoader must be able
-    // to find the marker resource inside this jar. Verify it now so we never
-    // record a "successful" install that cannot actually boot.
-    if (!(await zipContainsEntry(output, FORGE_PATCH_MARKER))) {
-      throw new AppError(
-        "FORGE_PATCH_FAILED",
-        `Loader client patch produced no '${FORGE_PATCH_MARKER}' marker inside the jar`,
-      );
-    }
-    this.logger.info(
-      { loader: this.id, output },
-      `loader client jar generated (marker '${FORGE_PATCH_MARKER}' present)`,
-    );
-  }
-
-  /** Picks an installed Java runtime capable of running loader tooling. */
-  private async pickJava(): Promise<string> {
-    try {
-      const runtimes = await this.javaManager.detectAll();
-      const chosen = this.javaManager.selectForRequirement(runtimes, 17);
-      return chosen.path;
-    } catch (err) {
-      if (err instanceof JavaRuntimeNotFoundError) throw err;
-      throw new JavaRuntimeNotFoundError("A Java runtime is required to patch the loader client jar");
-    }
-  }
-
-  /** Downloads a maven artifact into the shared library store (mirror-aware). */
-  private async downloadMavenJar(
-    mavenName: string,
     onProgress?: (downloadedBytes: number, totalBytes: number) => void,
   ): Promise<string> {
-    const coords = parseMavenName(mavenName);
-    if (!coords) {
-      throw new AppError("LOADER_INSTALL_FAILED", `Invalid maven coordinate '${mavenName}'`);
-    }
-    const relPath = mavenArtifactPath(coords);
-    const dest = path.join(this.config.librariesDir, relPath);
-    if (fs.existsSync(dest)) return dest;
+    const jar = path.join(this.config.versionsDir, minecraftVersion, `${minecraftVersion}.jar`);
+    assertInside(this.config.versionsDir, jar);
+    if (fs.existsSync(jar)) return jar;
     const mirror = await this.getMirrorConfig();
-    const canonical = `https://maven.minecraftforge.net/${relPath}`;
-    const lastErr = await this.downloadFirstTo(urlCandidates(canonical, mirror), dest, onProgress);
-    if (lastErr !== null) {
-      throw lastErr instanceof Error ? lastErr : new NotFoundError(mavenName);
+    const mirrored = clientJarMirrorUrls(minecraftVersion, mirror);
+    const { json } = await this.store.getRaw(minecraftVersion);
+    const official = json.downloads?.client?.url ? urlCandidates(json.downloads.client.url, mirror) : [];
+    const urls = mirror.mode === "bmclapi" || mirror.mode === "custom" ? [...mirrored, ...official] : [...official, ...mirrored];
+    const err = await this.downloadFirstTo(urls, jar, onProgress);
+    if (err !== null || !fs.existsSync(jar)) {
+      throw err instanceof Error ? err : new NotFoundError(`Vanilla client jar '${minecraftVersion}'`);
     }
-    return dest;
+    return jar;
+  }
+
+  private async downloadClientMappings(
+    minecraftVersion: string,
+    dest: string,
+    onProgress?: (downloadedBytes: number, totalBytes: number) => void,
+  ): Promise<boolean> {
+    try {
+      const { json } = await this.store.getRaw(minecraftVersion);
+      const url = json.downloads?.client_mappings?.url;
+      if (!url) return false;
+      const mirror = await this.getMirrorConfig();
+      // BMCLAPI serves piston-data objects under the same path.
+      const viaMirror = clientJarMirrorUrls(minecraftVersion, mirror).map((u) =>
+        u.replace(/\/version\/[^/]+\/client$/, "") + new URL(url).pathname);
+      const official = urlCandidates(url, mirror);
+      const urls = mirror.mode === "bmclapi" || mirror.mode === "custom" ? [...viaMirror, ...official] : [...official, ...viaMirror];
+      return (await this.downloadFirstTo([...new Set(urls)], dest, onProgress)) === null;
+    } catch (err) {
+      this.logger.debug({ err }, "client mappings prefetch failed");
+      return false;
+    }
+  }
+
+  private async pickJava(minecraftVersion: string): Promise<string> {
+    let required = 17;
+    try {
+      const { json } = await this.store.getRaw(minecraftVersion);
+      required = Math.max(required, json.javaVersion?.majorVersion ?? 0);
+    } catch {
+      /* metadata unavailable; 17 runs most installers */
+    }
+    try {
+      const runtimes = await this.javaManager.detectAll();
+      return this.javaManager.selectForRequirement(runtimes, required).path;
+    } catch (err) {
+      if (err instanceof JavaRuntimeNotFoundError) throw err;
+      throw new JavaRuntimeNotFoundError("A Java runtime is required to run the loader installer");
+    }
   }
 
   /**
@@ -689,7 +489,8 @@ abstract class InstallerAdapter implements ModLoaderAdapter {
     onProgress?: (downloadedBytes: number, totalBytes: number) => void,
   ): Promise<void> {
     const mirror = await this.getMirrorConfig();
-    const candidates = urlCandidates(url, mirror);
+    const candidates = withNeoForgeMirror(urlCandidates(url, mirror));
+
     let lastError: unknown;
     for (const candidate of candidates) {
       try {
@@ -708,25 +509,34 @@ abstract class InstallerAdapter implements ModLoaderAdapter {
     dest: string,
     onProgress?: (downloadedBytes: number, totalBytes: number) => void,
   ): Promise<void> {
-    const res = await this.http.openStream(url);
+    // Give up on an unresponsive host quickly when a fallback may exist.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20_000);
+    const res = await this.http.openStream(url, { signal: controller.signal }).finally(() => clearTimeout(timer));
+
     if (res.status !== 200) {
-      res.stream.destroy();
+      discard(res.stream);
       throw new NotFoundError(`Installer at ${url}`);
     }
     const total = res.contentLength ?? 0;
     fs.mkdirSync(path.dirname(dest), { recursive: true });
-    await new Promise<void>((resolve, reject) => {
-      const out = fs.createWriteStream(dest);
-      let downloaded = 0;
-      out.on("error", reject);
-      res.stream.on("error", reject);
-      res.stream.on("data", (chunk: Buffer) => {
-        downloaded += chunk.length;
-        onProgress?.(downloaded, total);
-      });
-      out.on("finish", () => resolve());
-      res.stream.pipe(out);
+    const part = `${dest}.${process.hrtime.bigint()}.part`;
+    let downloaded = 0;
+    const stall = setTimeout(() => controller.abort(), 30_000);
+    res.stream.on("data", (chunk: Buffer) => {
+      stall.refresh();
+      downloaded += chunk.length;
+      onProgress?.(downloaded, total);
     });
+    try {
+      await pipeline(res.stream, fs.createWriteStream(part), { signal: controller.signal });
+      fs.renameSync(part, dest);
+    } catch (err) {
+      await fs.promises.rm(part, { force: true, maxRetries: 3 }).catch(() => undefined);
+      throw err;
+    } finally {
+      clearTimeout(stall);
+    }
   }
 }
 
@@ -783,28 +593,86 @@ export class NeoForgeAdapter extends InstallerAdapter {
   readonly id = "neoforge" as const;
   readonly displayName = "NeoForge";
 
-  installerUrl(_minecraftVersion: string, loaderVersion: string): string {
-    return `https://maven.neoforged.net/releases/net/neoforged/neoforge/${loaderVersion}/neoforge-${loaderVersion}-installer.jar`;
+  installerUrl(minecraftVersion: string, loaderVersion: string): string {
+    if (minecraftVersion === "1.20.1") {
+      const full = `1.20.1-${loaderVersion.replace(/^1\.20\.1-/, "")}`;
+      return `${NEOFORGE_MAVEN}net/neoforged/forge/${full}/forge-${full}-installer.jar`;
+    }
+    return `${NEOFORGE_MAVEN}net/neoforged/neoforge/${loaderVersion}/neoforge-${loaderVersion}-installer.jar`;
   }
 
   versionId(_minecraftVersion: string, loaderVersion: string): string {
     return `neoforge-${loaderVersion}`;
   }
 
-  versionIdCandidates(_minecraftVersion: string, loaderVersion: string): string[] {
+  versionIdCandidates(minecraftVersion: string, loaderVersion: string): string[] {
+    if (minecraftVersion === "1.20.1") {
+      const build = loaderVersion.replace(/^1\.20\.1-/, "");
+      return [`1.20.1-forge-${build}`, `neoforge-${build}`];
+    }
     return [`neoforge-${loaderVersion}`];
   }
 
-  protected async fetchVersionList(minecraftVersion: string): Promise<Array<{ version: string }>> {
-    const xml = await this.http.getJson<unknown>(
-      `https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/neoforge?filter=${encodeURIComponent(minecraftVersion)}`,
-    );
-    if (xml && typeof xml === "object" && "versions" in xml) {
-      const versions = (xml as { versions: unknown }).versions;
-      if (Array.isArray(versions)) {
-        return versions.filter((v): v is string => typeof v === "string").map((v) => ({ version: v }));
+  protected async fetchVersionList(minecraftVersion: string): Promise<Array<{ version: string; stable: boolean }>> {
+    const artifact = minecraftVersion === "1.20.1" ? "forge" : "neoforge";
+    const mirror = await this.getMirrorConfig();
+    const official = () => this.fetchOfficialList(artifact);
+    const cdn = () => this.fetchMetadataList(`${NEOFORGE_CDN}net/neoforged/${artifact}/maven-metadata.xml`);
+    const base = mirror.mode === "custom" && mirror.customBase ? mirror.customBase.replace(/\/+$/, "") : BMCLAPI_BASE;
+    const bmcl = () => this.fetchBmclList(base, minecraftVersion);
+    const sources =
+      mirror.mode === "official" ? [official, cdn]
+        : mirror.mode === "auto" ? [official, cdn, bmcl]
+          : [bmcl, official, cdn];
+
+    let lastError: unknown;
+    for (const source of sources) {
+      try {
+        return selectNeoForgeVersions(await source(), minecraftVersion).map((v) => ({ version: v.id, stable: v.stable }));
+      } catch (err) {
+        lastError = err;
+        this.logger.debug({ err, minecraftVersion }, "neoforge version source failed");
       }
     }
-    return [];
+    throw lastError instanceof Error ? lastError : new AppError("LOADER_INSTALL_FAILED", "Unable to load NeoForge versions");
+  }
+
+  private async fetchListText(url: string): Promise<string> {
+    const res = await this.http.openStream(url, { signal: AbortSignal.timeout(LIST_TIMEOUT_MS) });
+    if (res.status !== 200) {
+      discard(res.stream);
+      throw new Error(`HTTP ${res.status} for ${url}`);
+    }
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of res.stream) {
+      size += (chunk as Buffer).length;
+      if (size > 16 * 1024 * 1024) {
+        discard(res.stream);
+        throw new Error(`Response too large for ${url}`);
+      }
+      chunks.push(Buffer.from(chunk as Buffer));
+    }
+    return Buffer.concat(chunks).toString("utf8");
+  }
+
+  private async fetchOfficialList(artifact: string): Promise<string[]> {
+    const body = JSON.parse(await this.fetchListText(`https://maven.neoforged.net/api/maven/versions/releases/net/neoforged/${artifact}`)) as { versions?: unknown };
+    if (!Array.isArray(body.versions)) throw new Error("Unexpected NeoForge version list");
+    return body.versions.filter((v): v is string => typeof v === "string");
+  }
+
+  private async fetchMetadataList(url: string): Promise<string[]> {
+    const versions = parseMavenMetadataVersions(await this.fetchListText(url));
+    if (versions.length === 0) throw new Error(`Empty maven metadata at ${url}`);
+    return versions;
+  }
+
+  private async fetchBmclList(base: string, minecraftVersion: string): Promise<string[]> {
+    const body: unknown = JSON.parse(await this.fetchListText(`${base}/neoforge/list/${encodeURIComponent(minecraftVersion)}`));
+    if (!Array.isArray(body)) throw new Error("Unexpected BMCLAPI NeoForge list");
+    return body.map((e: { version?: unknown }) => e?.version).filter((v): v is string => typeof v === "string");
   }
 }
+
+

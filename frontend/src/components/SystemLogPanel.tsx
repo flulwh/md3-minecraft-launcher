@@ -63,6 +63,7 @@ export function SystemLogPanel() {
       () => {
         setEntries([]);
         setLastId(0);
+        setLoading(true);
         setAutoScroll(true);
       },
       { defer: true },
@@ -139,27 +140,32 @@ export function SystemLogPanel() {
       .map((entry) => `${formatTime(entry.time)} [${entry.level.toUpperCase()}]${entry.module ? ` (${entry.module})` : ""} ${entry.text}`)
       .join("\n");
     if (!text) return;
-    await window.launcher?.writeText(text);
-    toast.success("日志已复制到剪贴板");
+    try {
+      if (window.launcher?.writeText) await window.launcher.writeText(text);
+      else await navigator.clipboard.writeText(text);
+      toast.success("日志已复制到剪贴板");
+    } catch {
+      toast.error("复制日志失败");
+    }
   };
 
   const clear = (): void => {
     void logsApi.clear().then(() => {
       setEntries([]);
       setLastId(0);
-    });
+    }).catch(() => toast.error("清空日志失败"));
   };
 
   return (
     <div class="system-log">
       <div class="system-log__toolbar">
         <span class="system-log__label">级别</span>
-        <div class="market-chips">
+        <div class="market-chips" role="group" aria-label="日志级别">
           <ChipToggle active={minLevel() === "all"} onClick={() => setMinLevel("all")}>全部</ChipToggle>
           <For each={FILTERS}>
             {(filter) => (
               <ChipToggle active={minLevel() === filter.value} onClick={() => setMinLevel(filter.value)}>
-                {filter.label}+
+                {filter.value === "error" ? filter.label : `${filter.label}+`}
               </ChipToggle>
             )}
           </For>
@@ -198,7 +204,7 @@ export function SystemLogPanel() {
               when={entries().length > 0}
               fallback={
                 <div class="log-console__empty">
-                  <AppIcon name="terminal" size={22} />
+                  <AppIcon name="terminal" size={18} />
                   <span>暂无日志。运行安装 / 下载 / 启动后，后端的详细日志会实时出现在这里。</span>
                 </div>
               }
@@ -228,8 +234,7 @@ export function SystemLogPanel() {
                           >
                             <span class="system-log__time">{formatTime(row().time)}</span>
                             <span class="system-log__level" data-level={row().level}>{row().level.toUpperCase()}</span>
-                            <Show when={row().module}><span class="system-log__module">{row().module}</span></Show>
-                            <span class="log-line__text">{row().text}</span>
+                            <span class="log-line__text"><Show when={row().module}><span class="system-log__module">{row().module}</span></Show>{row().text}</span>
                           </div>
                         )}
                       </Show>
@@ -243,7 +248,7 @@ export function SystemLogPanel() {
       </div>
 
       <footer class="system-log__foot">
-        <Badge size="sm" tone="outline" dot>实时刷新 · 1.5s</Badge>
+        <Badge size="sm" tone={error() ? "danger" : "outline"} dot>{error() ? "连接中断，正在重试" : "实时刷新 · 1.5s"}</Badge>
         <span>后端进程内存日志，最多保留 5000 条；完整历史写入 logs/launcher.log。</span>
       </footer>
     </div>

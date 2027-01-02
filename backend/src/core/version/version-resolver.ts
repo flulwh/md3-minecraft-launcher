@@ -41,7 +41,8 @@ function libraryKey(lib: Library | undefined): string | null {
   if (lib?.name === undefined) return null;
   const coords = parseMavenName(lib.name);
   if (coords === null) return null;
-  return `${coords.group}:${coords.artifact}:${coords.classifier ?? ""}@${coords.extension}`;
+  const kind = lib.natives !== undefined && lib.downloads?.artifact === undefined ? "#natives" : "";
+  return `${coords.group}:${coords.artifact}:${coords.classifier ?? ""}@${coords.extension}${kind}`;
 }
 
 /**
@@ -70,7 +71,19 @@ export class VersionResolver {
     return this.toResolved(merged, chain);
   }
 
-  private async collectChain(id: string, chain: string[]): Promise<VersionJson[]> {
+  /** Resolves from on-disk metadata only; null when any link is not on disk. */
+  async resolveOffline(id: string): Promise<ResolvedVersion | null> {
+    const chain: string[] = [];
+    const stack = await this.collectChain(id, chain, (next) => this.store.readOffline(next));
+    if (stack.length < chain.length) return null;
+    return this.toResolved(this.mergeChain(stack), chain);
+  }
+
+  private async collectChain(
+    id: string,
+    chain: string[],
+    load: (id: string) => VersionJson | null | Promise<VersionJson> = async (next) => (await this.store.getRaw(next)).json,
+  ): Promise<VersionJson[]> {
     const jsons: VersionJson[] = [];
     let currentId: string | undefined = id;
 
@@ -82,7 +95,8 @@ export class VersionResolver {
         throw new AppError("LAUNCH_FAILED", `Version inheritance too deep (> ${MAX_INHERITANCE_DEPTH})`);
       }
       chain.push(currentId);
-      const { json } = await this.store.getRaw(currentId);
+      const json = await load(currentId);
+      if (!json) return jsons;
       jsons.push(json); // collected child -> root
       currentId = json.inheritsFrom;
     }
@@ -163,32 +177,44 @@ export class VersionResolver {
 
     // libraries: parent first, dedupe by coordinates preferring later (child)
     if (parent.libraries || child.libraries) {
-      const all = [...(parent.libraries ?? []), ...(child.libraries ?? [])];
-      result.libraries = this.dedupeLibraries(all);
+      result.libraries = this.mergeLibraries(parent.libraries ?? [], child.libraries ?? []);
     }
 
     delete result.inheritsFrom;
     return result;
   }
 
-  private dedupeLibraries(all: Library[]): Library[] {
-    const byCoord = new Map<string, number>();
-    const out: Library[] = [];
-    for (const lib of all) {
+  /**
+   * Only a child entry overrides a parent entry. Repeated coordinates inside
+   * one profile are intentional (e.g. 1.12.2 ships separate Windows and macOS
+   * LWJGL builds selected by rules) and are all kept.
+   */
+  private mergeLibraries(parent: Library[], child: Library[]): Library[] {
+    const overrides = new Map<string, Library[]>();
+    for (const lib of child) {
       const coord = libraryKey(lib);
-      if (coord === null) {
+      if (coord === null) continue;
+      const group = overrides.get(coord);
+      if (group) group.push(lib);
+      else overrides.set(coord, [lib]);
+    }
+
+    const applied = new Set<string>();
+    const out: Library[] = [];
+    for (const lib of parent) {
+      const coord = libraryKey(lib);
+      const replacement = coord === null ? undefined : overrides.get(coord);
+      if (coord === null || replacement === undefined) {
         out.push(lib);
-        continue;
-      }
-      const existingIndex = byCoord.get(coord);
-      if (existingIndex === undefined) {
-        byCoord.set(coord, out.length);
-        out.push(lib);
-      } else {
-        // later definitions override earlier ones (child over parent)
-        out[existingIndex] = lib;
+      } else if (!applied.has(coord)) {
+        applied.add(coord);
+        out.push(...replacement);
         this.logger.debug({ coord }, "library overridden by inheriting version");
       }
+    }
+    for (const lib of child) {
+      const coord = libraryKey(lib);
+      if (coord === null || !applied.has(coord)) out.push(lib);
     }
     return out;
   }

@@ -11,6 +11,10 @@ import { ValidationError } from "../../errors/index.js";
 import { pingServer } from "../servers/server-ping.js";
 import { getDownloadSpeedLimitBps, setDownloadSpeedLimitBps } from "../download/download-throttle.js";
 import { loadJavaNews } from "../news/news-service.js";
+import { applyProxy, normalizeProxyUrl } from "../../infrastructure/http/proxy.js";
+import { effectiveGameDir, isExcludedPath, isStrictlyInside, nestedLauncherDirs } from "../../utils/game-dir.js";
+import { BackupScheduler } from "./backup-scheduler.js";
+import { migrateLegacyContent } from "../../instance/content-migration.js";
 import {
   defaultToolkitState,
   loadToolkitState,
@@ -37,34 +41,41 @@ function asNumber(value: unknown, fallback = 0): number {
   return Number.isFinite(n) ? n : fallback;
 }
 
+const DIR_WALK_CONCURRENCY = 16;
+
 async function dirSize(root: string): Promise<{ bytes: number; files: number }> {
   let bytes = 0;
   let files = 0;
-  const walk = async (dir: string): Promise<void> => {
-    let entries: fs.Dirent[];
-    try {
-      entries = await fs.promises.readdir(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const full = path.join(dir, entry.name);
-      if (entry.isSymbolicLink()) continue;
-      if (entry.isDirectory()) {
-        await walk(full);
-        continue;
+  const dirs: string[] = [root];
+  const paths: string[] = [];
+  let busy = 0;
+  await new Promise<void>((resolve) => {
+    const pump = (): void => {
+      while (busy < DIR_WALK_CONCURRENCY && (paths.length > 0 || dirs.length > 0)) {
+        busy += 1;
+        const file = paths.pop();
+        const job = file !== undefined
+          ? fs.promises.stat(file).then((stat) => { bytes += stat.size; files += 1; }, () => undefined)
+          : readDir(dirs.pop()!);
+        void job.then(() => { busy -= 1; pump(); });
       }
-      if (!entry.isFile()) continue;
+      if (busy === 0) resolve();
+    };
+    const readDir = async (dir: string): Promise<void> => {
+      let entries: fs.Dirent[];
       try {
-        const stat = await fs.promises.stat(full);
-        bytes += stat.size;
-        files += 1;
+        entries = await fs.promises.readdir(dir, { withFileTypes: true });
       } catch {
-        /* skip unreadable */
+        return;
       }
-    }
-  };
-  await walk(root);
+      for (const entry of entries) {
+        if (entry.isSymbolicLink()) continue;
+        if (entry.isDirectory()) dirs.push(path.join(dir, entry.name));
+        else if (entry.isFile()) paths.push(path.join(dir, entry.name));
+      }
+    };
+    pump();
+  });
   return { bytes, files };
 }
 
@@ -92,14 +103,59 @@ function chineseNewsSummary(title: string, excerpt: string, kindLabel: string): 
 
 export class ToolkitService {
   private state: ToolkitState;
+  private readonly scheduler: BackupScheduler;
 
   constructor(private readonly c: AppContainer) {
     this.state = loadToolkitState(c.config.dataDir);
     setDownloadSpeedLimitBps(this.state.speedLimitKBps * 1024);
-    if (this.state.httpProxy) {
-      process.env.HTTP_PROXY = this.state.httpProxy;
-      process.env.HTTPS_PROXY = this.state.httpProxy;
+    this.restoreProxy();
+    this.scheduler = new BackupScheduler({
+      schedule: () => ({ hours: this.state.scheduledBackupHours, since: this.state.scheduledBackupSince }),
+      listInstances: () => c.instances.list(),
+      assertIdle: (id) => c.instances.assertIdle(id),
+      listBackups: (id) => c.backups.list(id),
+      createBackup: (id, opts) => c.backups.create(id, opts),
+      logger: c.logger,
+    });
+  }
+
+  private restoreProxy(): void {
+    if (!this.state.httpProxy) return;
+    try {
+      applyProxy(this.state.httpProxy);
+    } catch (err) {
+      this.c.logger.warn({ err: err instanceof Error ? err.message : String(err) }, "ignoring invalid saved proxy");
     }
+  }
+
+  /** Starts background work; called once the database is ready. */
+  async startBackground(): Promise<void> {
+    if (!this.state.httpProxy) {
+      try {
+        const saved = (await this.c.settings.getAll()).httpProxy;
+        if (saved) {
+          applyProxy(saved);
+          this.state.httpProxy = saved;
+          this.persist();
+        }
+      } catch (err) {
+        this.c.logger.warn({ err }, "failed to restore proxy from settings");
+      }
+    }
+    if (this.state.scheduledBackupHours > 0 && !this.state.scheduledBackupSince) {
+      this.state.scheduledBackupSince = Date.now();
+      this.persist();
+    }
+    try {
+      await migrateLegacyContent(this.c.config, this.c.db.client, this.c.logger);
+    } catch (err) {
+      this.c.logger.warn({ err }, "content migration skipped");
+    }
+    this.scheduler.start();
+  }
+
+  stopBackground(): void {
+    this.scheduler.stop();
   }
 
   snapshot(): ToolkitState {
@@ -117,10 +173,9 @@ export class ToolkitService {
   }
 
   async overview(): Promise<Record<string, unknown>> {
-    const instances = await this.c.instances.list();
-    const playtime = await this.c.launch.playtimeStats();
+    const [instances, playtime] = await Promise.all([this.c.instances.list(), this.c.launch.playtimeStats()]);
     const downloads = this.c.downloads.stats();
-    const disk = await dirSize(this.c.config.dataDir);
+    const diskScan = dirSize(this.c.config.dataDir);
     const health = { healthy: 0, issues: 0, notInstalled: 0 };
     for (const instance of instances.slice(0, 24)) {
       try {
@@ -132,6 +187,7 @@ export class ToolkitService {
         health.issues += 1;
       }
     }
+    const disk = await diskScan;
     return {
       instanceCount: instances.length,
       favoriteCount: instances.filter((item) => item.favorite).length,
@@ -344,9 +400,8 @@ export class ToolkitService {
   }
 
   private async diskUsage(): Promise<unknown> {
-    const data = await dirSize(this.c.config.dataDir);
-    const instances = await dirSize(this.c.config.instancesDir);
-    const cache = await dirSize(this.c.config.cacheDir);
+    const { dataDir, instancesDir, cacheDir } = this.c.config;
+    const [data, instances, cache] = await Promise.all([dirSize(dataDir), dirSize(instancesDir), dirSize(cacheDir)]);
     return { message: "已统计磁盘占用", data, instances, cache };
   }
 
@@ -508,21 +563,21 @@ export class ToolkitService {
     return { message: `找到 ${files.length} 个配置文件`, files: files.slice(0, 200) };
   }
 
-  private configPath(instanceId: string, file: string): string {
+  private async configPath(instanceId: string, file: string): Promise<string> {
     if (!file || file.includes("..") || path.isAbsolute(file)) throw new ValidationError("配置文件路径无效");
-    return path.join(this.c.instances.gameDirectory(instanceId), "config", file);
+    return path.join(effectiveGameDir(this.c.instances, instanceId, await this.c.instances.require(instanceId)), "config", file);
   }
 
   private async readConfig(instanceId: string, file: string): Promise<unknown> {
     await this.c.instances.require(instanceId);
-    const full = this.configPath(instanceId, file);
+    const full = await this.configPath(instanceId, file);
     const content = await fs.promises.readFile(full, "utf8");
     return { message: `已读取 ${file}`, file, content };
   }
 
   private async writeConfig(instanceId: string, file: string, content: string): Promise<unknown> {
     await this.c.instances.require(instanceId);
-    const full = this.configPath(instanceId, file);
+    const full = await this.configPath(instanceId, file);
     await fs.promises.mkdir(path.dirname(full), { recursive: true });
     await fs.promises.writeFile(full, content, "utf8");
     return { message: `已保存 ${file}`, file };
@@ -819,19 +874,24 @@ export class ToolkitService {
 
   private setBackupRetention(count: number): unknown {
     this.state.backupRetention = Math.min(50, Math.max(1, Math.floor(count)));
+    this.state.backupRetentionEnabled = true;
     this.persist();
-    return { message: `备份最多保留 ${this.state.backupRetention} 份`, count: this.state.backupRetention };
+    return { message: `自动备份最多保留 ${this.state.backupRetention} 份`, count: this.state.backupRetention };
   }
 
   private async backupWorldsOnly(instanceId: string): Promise<unknown> {
     const instance = await this.c.instances.require(instanceId);
     const gameDir = this.c.instances.gameDirectoryOf(instance);
     const destRoot = path.join(this.c.config.dataDir, "backups", instanceId, `worlds-${Date.now()}`);
+    const excluded = nestedLauncherDirs(this.c.config, gameDir);
+    if (["saves", "config"].some((folder) => isStrictlyInside(path.join(gameDir, folder), destRoot))) {
+      throw new ValidationError("备份目录位于游戏数据目录内，已中止备份");
+    }
     await fs.promises.mkdir(destRoot, { recursive: true });
     for (const folder of ["saves", "config", "options.txt"]) {
       const src = path.join(gameDir, folder);
       if (!fs.existsSync(src)) continue;
-      await fs.promises.cp(src, path.join(destRoot, folder), { recursive: true });
+      await fs.promises.cp(src, path.join(destRoot, folder), { recursive: true, filter: (from) => !isExcludedPath(excluded, from) });
     }
     this.state.worldsOnlyBackup = true;
     this.persist();
@@ -840,6 +900,7 @@ export class ToolkitService {
 
   private setBackupSchedule(hours: number): unknown {
     this.state.scheduledBackupHours = Math.max(0, Math.floor(hours));
+    this.state.scheduledBackupSince = this.state.scheduledBackupHours ? Date.now() : 0;
     this.persist();
     return { message: this.state.scheduledBackupHours ? `每 ${this.state.scheduledBackupHours} 小时备份一次` : "已关闭定时备份", hours: this.state.scheduledBackupHours };
   }
@@ -897,16 +958,14 @@ export class ToolkitService {
   }
 
   private setProxy(url: string | null): unknown {
-    this.state.httpProxy = url;
     if (url) {
-      process.env.HTTP_PROXY = url;
-      process.env.HTTPS_PROXY = url;
-    } else {
-      delete process.env.HTTP_PROXY;
-      delete process.env.HTTPS_PROXY;
+      if (url.length > 512) throw new ValidationError("代理地址过长");
+      normalizeProxyUrl(url);
     }
+    applyProxy(url);
+    this.state.httpProxy = url;
     this.persist();
-    void this.c.settings.update({ httpProxy: url });
+    void this.c.settings.update({ httpProxy: url }).catch((err: unknown) => this.c.logger.warn({ err }, "failed to persist proxy"));
     return { message: url ? `已设置代理 ${url}` : "已清除代理", proxy: url };
   }
 

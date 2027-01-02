@@ -40,6 +40,7 @@ import { ModpackInstaller } from "./core/market/modpack-installer.js";
 import { WebSocketManager } from "./websocket/manager.js";
 import { LogBuffer, rootLogBuffer } from "./core/log/log-buffer.js";
 import { HealthChecker } from "./instance/HealthChecker.js";
+import { createReadinessProbe } from "./instance/install-presence.js";
 import { UpdateCheckService } from "./services/update-check-service.js";
 import { ToolkitService } from "./core/toolkit/toolkit-service.js";
 
@@ -324,6 +325,9 @@ export class AppContainer {
     // Wire runtime guards so InstanceService.delete() can refuse to wipe a
     // directory while an install session or live process still exists (#2).
     this.instances.setRuntimeGuards(this.installs, this.processes);
+    this.instances.setReadinessProbe(
+      createReadinessProbe(config, { loaders: this.loaders, versions: this.versions, downloads: this.downloads }),
+    );
 
     this.ws = new WebSocketManager(this.bus, this.logger.child({ module: "ws" }));
     this.toolkit = new ToolkitService(this);

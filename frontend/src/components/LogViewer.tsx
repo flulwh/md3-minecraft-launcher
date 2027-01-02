@@ -1,11 +1,12 @@
-import { For, Show, createEffect, createSignal } from "solid-js";
+import { For, Show, createEffect, createMemo, createSignal } from "solid-js";
+import { usePageActive } from "../layout/pageActivity";
 import { AppIcon } from "../design-system/AppIcon";
 import type { LogLine } from "../stores/logStore";
 import { logStore } from "../stores/logStore";
 import { gameLogsApi } from "../api/launcherApi";
 import { useInstance } from "../hooks/queries";
 import { toast } from "../stores/toastStore";
-import { Badge, Button, Confirm, Select, Switch, TextInput } from "../fabrickit";
+import { Badge, Button, Confirm, IconButton, Select, Switch, TextInput, Tip } from "../fabrickit";
 
 function levelClass(level: string): string {
   const key = levelKey(level);
@@ -36,7 +37,9 @@ export function LogViewer(props: { instanceId: string }) {
   const [shareOpen, setShareOpen] = createSignal(false);
   const [sharing, setSharing] = createSignal(false);
 
+  const pageActive = usePageActive();
   createEffect(() => {
+    if (!pageActive()) return;
     void lines();
     if (autoScroll() && scrollRef) scrollRef.scrollTop = scrollRef.scrollHeight;
   });
@@ -70,28 +73,33 @@ export function LogViewer(props: { instanceId: string }) {
     }
   };
 
+  const [loadingFile, setLoadingFile] = createSignal(false);
   const loadLatest = async (): Promise<void> => {
+    if (loadingFile()) return;
+    setLoadingFile(true);
     try {
       const text = await gameLogsApi.latestText(props.instanceId);
       setFileLog({ name: "latest.log", text });
       setAutoScroll(true);
     } catch {
       toast.error("无法读取 latest.log（可能尚未启动过游戏）");
+    } finally {
+      setLoadingFile(false);
     }
   };
 
-  const allLines = (): Array<{ level: string; message: string }> => {
+  const allLines = createMemo((): Array<{ level: string; message: string }> => {
     if (fileLog()) return fileLog()!.text.split(/\r?\n/).filter((l) => l.length > 0).map((message) => ({ level: levelOf(message), message }));
     return lines() ?? [];
-  };
-  const shown = (): Array<{ level: string; message: string }> => {
+  });
+  const shown = createMemo((): Array<{ level: string; message: string }> => {
     const q = filter().trim().toLowerCase();
     const wanted = level();
     return allLines().filter((line) => {
       if (wanted !== "all" && levelKey(levelOf(line.message)) !== wanted) return false;
       return !q || line.message.toLowerCase().includes(q);
     });
-  };
+  });
 
   return (
     <section class="fk-card log-panel" aria-label="游戏日志">
@@ -110,10 +118,10 @@ export function LogViewer(props: { instanceId: string }) {
           <Show when={fileLog()}>
             <Button size="sm" variant="ghost" icon={<AppIcon name="podcasts" size={14} />} onClick={() => setFileLog(null)}>返回实时</Button>
           </Show>
-          <Button size="sm" variant="ghost" icon={<AppIcon name="article" size={14} />} onClick={() => void loadLatest()}>读取 latest.log</Button>
-          <Button size="sm" variant="ghost" icon={<AppIcon name="folder_open" size={14} />} onClick={() => { void window.launcher?.revealItem(`${instance.data?.gameDir ?? ""}/logs`); }}>打开日志目录</Button>
-          <Button size="sm" variant="ghost" icon={<AppIcon name="report" size={14} />} onClick={() => { void window.launcher?.revealItem(`${instance.data?.gameDir ?? ""}/crash-reports`); }}>打开崩溃报告</Button>
-          <Button size="sm" variant="ghost" icon={<AppIcon name="content_copy" size={14} />} disabled={(lines()?.length ?? 0) === 0} onClick={() => void copyAll()}>复制全部</Button>
+          <Button size="sm" variant="ghost" icon={<AppIcon name="article" size={14} />} loading={loadingFile()} disabled={loadingFile()} onClick={() => void loadLatest()}>读取 latest.log</Button>
+          <Tip label="打开日志目录"><IconButton size="sm" label="打开日志目录" onClick={() => { void window.launcher?.revealItem(`${instance.data?.gameDir ?? ""}/logs`); }}><AppIcon name="folder_open" size={14} /></IconButton></Tip>
+          <Tip label="打开崩溃报告"><IconButton size="sm" label="打开崩溃报告" onClick={() => { void window.launcher?.revealItem(`${instance.data?.gameDir ?? ""}/crash-reports`); }}><AppIcon name="report" size={14} /></IconButton></Tip>
+          <Button size="sm" variant="ghost" icon={<AppIcon name="content_copy" size={14} />} disabled={allLines().length === 0} onClick={() => void copyAll()}>复制全部</Button>
           <Button size="sm" variant="soft" icon={<AppIcon name="open_in_new" size={14} />} loading={sharing()} disabled={sharing()} onClick={() => setShareOpen(true)}>分享日志</Button>
           <Button size="sm" variant="ghost" icon={<AppIcon name="delete_sweep" size={14} />} disabled={(lines()?.length ?? 0) === 0} onClick={() => logStore.getState().clear(props.instanceId)}>清空</Button>
         </div>

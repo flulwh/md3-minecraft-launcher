@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { effectiveGameDir } from "../utils/game-dir.js";
 import path from "node:path";
 import { AppConfig } from "../config/env.js";
 import { Logger } from "../config/logger.js";
@@ -11,6 +12,7 @@ import { LibraryResolver } from "../core/libraries/library-resolver.js";
 import { ResolvedLibrary, ResolvedNativeLibrary } from "../core/version/types.js";
 import { currentRuntime } from "../utils/runtime-env.js";
 import { sha1File } from "../utils/hash.js";
+import { inspectInstall, missingGeneratedArtifacts } from "./install-presence.js";
 
 export type HealthStatus = "ok" | "warn" | "issue";
 
@@ -84,8 +86,12 @@ export class HealthChecker {
     const corrupt: CorruptFile[] = [];
     const deep = opts?.deep === true;
 
-    const versionId = this.versionIdFor(instance);
-    const installedLocally = this.versions.hasLocal(versionId);
+    const presence = await inspectInstall(
+      { loaders: this.loaders, versions: this.versions, downloads: this.downloads },
+      instance,
+    );
+    const versionId = presence.versionId;
+    const installedLocally = presence.installed;
 
     // ---- Java
     if (instance.javaPath) {
@@ -134,7 +140,8 @@ export class HealthChecker {
     // ---- Client jar + libraries (verify existence/size, sha1 when deep)
     if (installedLocally) {
       try {
-        const resolved = await this.versions.resolve(versionId);
+        // Metadata evicted from the cache is re-fetched here only.
+        const resolved = presence.resolved ?? (await this.versions.resolve(versionId));
         const clientJar = this.downloads.clientJarPath(resolved);
         const clientReason = await artifactProblem(clientJar, resolved.downloads.client, deep);
         categories.push({
@@ -148,8 +155,12 @@ export class HealthChecker {
         resolution = this.libraryResolver.resolve(resolved.libraries, currentRuntime());
         const all = [...resolution.classpath, ...resolution.natives];
         for (const lib of all) {
+          if (lib.artifact.producedLocally) continue;
           const reason = await artifactProblem(lib.artifact.file, lib.artifact, deep);
           if (reason) corrupt.push({ file: lib.artifact.file, reason });
+        }
+        for (const file of missingGeneratedArtifacts(this.config, instance, versionId, resolved, resolution.classpath)) {
+          corrupt.push({ file, reason: "missing" });
         }
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -176,7 +187,7 @@ export class HealthChecker {
     });
 
     // ---- Mods / Saves
-    const gameDir = this.instances.gameDirectory(instanceId);
+    const gameDir = effectiveGameDir(this.instances, instanceId, instance);
     const { total: modCount, disabled } = await countMods(path.join(gameDir, "mods"));
     const saveInfo = await dirSize(path.join(gameDir, "saves"));
     const saveCount = await countSubdirs(path.join(gameDir, "saves"));
@@ -228,24 +239,6 @@ export class HealthChecker {
       backupCount,
       breakdown,
     };
-  }
-
-  private versionIdFor(instance: {
-    minecraftVersion: string;
-    loader: string;
-    loaderVersion: string | null;
-  }): string {
-    if (instance.loader !== "vanilla" && instance.loaderVersion) {
-      const adapter = this.loaders.get(instance.loader);
-      if (adapter) {
-        const candidates = adapter.versionIdCandidates(instance.minecraftVersion, instance.loaderVersion);
-        const installed = candidates.find((id) => this.versions.hasLocal(id));
-        if (installed) return installed;
-        return candidates[0] ?? `${instance.loader}-${instance.loaderVersion}-${instance.minecraftVersion}`;
-      }
-      return `${instance.loader}-${instance.loaderVersion}-${instance.minecraftVersion}`;
-    }
-    return instance.minecraftVersion;
   }
 
   private loaderLabel(loader: string): string {

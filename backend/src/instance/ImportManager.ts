@@ -135,6 +135,16 @@ export class ImportManager {
     throw new ValidationError("无法识别的实例包格式（需要 MD3 包、Modrinth .mrpack 或 CurseForge zip）。Technic / FTB 请使用链接或项目 ID 导入。");
   }
 
+  /** Whether importFrom recognises the archive, so callers can avoid masking real import errors. */
+  async isStandardPack(archivePath: string): Promise<boolean> {
+    const AdmZip = (await import("adm-zip")).default;
+    let names: Set<string>;
+    try { names = new Set(new AdmZip(archivePath).getEntries().map((e) => e.entryName.replace(/\\/g, "/"))); }
+    catch { throw new AppError("VALIDATION_ERROR", "无法打开的压缩包文件", 400); }
+    return ["pack.json", "./pack.json", "modrinth.index.json", "./modrinth.index.json"].some((n) => names.has(n)) ||
+      this.findCurseForgeRoot(names) !== null;
+  }
+
   private async importMd3(
     zip: InstanceType<any>,
     entries: ReturnType<InstanceType<any>["getEntries"]>,
@@ -487,14 +497,16 @@ export class ImportManager {
     await this.instances.delete(instanceId);
   }
 
-  async extractArchiveIntoInstance(instanceId: string, archivePath: string): Promise<number> {
+  async extractArchiveIntoInstance(instanceId: string, archivePath: string, root = ""): Promise<number> {
     const AdmZip = (await import("adm-zip")).default;
     const zip = new AdmZip(archivePath);
     const gameRoot = this.instances.gameDirectory(instanceId);
     const budget = new ExtractBudget();
     let fileCount = 0;
     for (const entry of zip.getEntries()) {
-      const rel = entry.entryName.replace(/\\/g, "/").replace(/^(\.\/)+/, "");
+      const full = entry.entryName.replace(/\\/g, "/").replace(/^(\.\/)+/, "");
+      if (!full.startsWith(root)) continue;
+      const rel = full.slice(root.length);
       if (!rel || rel.endsWith("/")) continue;
       budget.reserve(entry);
       const safe = resolveInside(gameRoot, rel);

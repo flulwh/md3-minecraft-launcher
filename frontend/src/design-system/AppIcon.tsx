@@ -1,14 +1,16 @@
 import {
-  Archive, ArrowDownToLine, ArrowDown, ArrowLeft, ArrowLeftRight, ArrowRight, ArrowUp, Box, Boxes, Check,
-  CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Circle, CircleAlert, CircleCheck, CircleHelp, CircleUserRound, Cloud, CloudOff,
-  ClipboardCheck, Clock, CloudDownload, Coffee, Compass, Copy, Download, Ellipsis, EllipsisVertical, ExternalLink,
-  FileArchive, FileCode2, FileText, Flame, Flag, FolderOpen, Gamepad2, Globe, Grid2X2, Hammer, HardDrive, HeartPulse,
-  House, Image, Inbox, Info, LayoutDashboard, LayoutGrid, Link, List, ListChecks, LoaderCircle, LogIn, MemoryStick, Menu,
-  Minus, Moon, Package, Palette, PanelLeftClose, Pause, Play, Plus, Power, Puzzle, ReceiptText, RefreshCw,
-  RotateCcw, Rocket, Search, Settings2, ShieldCheck, Ship, SlidersHorizontal, Sparkles, Sprout, Square, SquareDashed,
-  Star, Store, Sun, SunMoon, Table2, Tag, Terminal, Trash2, TriangleAlert, Upload, UserRound, UserRoundPlus,
-  UsersRound, WandSparkles, WifiOff, X, Zap, Shield, SearchX, UserRoundMinus, Lock, LockOpen,
-  Ban, Gauge, Bell, Bookmark, Layers, Timer, ChartNoAxesColumn, NotebookPen, History, Pencil,
+  Anvil, Box, ChartNoAxesColumn, CircleX, Languages, ListTodo, Minus, OctagonAlert, Radio, ScrollText,
+  Server, Settings, ShoppingBag, Toolbox, Wrench,
+  Archive, ArrowDownToLine, ArrowLeft, ArrowLeftRight, ArrowRight, Boxes, Check, ChevronDown, ChevronRight, Circle,
+  CircleAlert, CircleCheck, CircleHelp, CircleUserRound, Cloud, CloudOff, ClipboardCheck, Clock, CloudDownload, Coffee,
+  Compass, Copy, Download, EllipsisVertical, ExternalLink, FileArchive, FileCode2, FileText, Flame,
+  FolderOpen, Gamepad2, Globe, Grid2X2, Hammer, HardDrive, HeartPulse, House, Image, Inbox,
+  Info, LayoutDashboard, LayoutGrid, Link, List, ListChecks, LoaderCircle, LogIn, MemoryStick, Menu,
+  Moon, Package, Palette, PanelLeftClose, Pause, Play, Plus, Power, Puzzle, ReceiptText,
+  RefreshCw, RotateCcw, Rocket, Search, ShieldCheck, SlidersHorizontal, Sparkles, Sprout, Square,
+  SquareDashed, Star, Store, Sun, SunMoon, Tag, Terminal, Trash2, TriangleAlert,
+  Upload, UserRound, UserRoundPlus, UsersRound, WandSparkles, WifiOff, X, Zap, Shield, SearchX,
+  UserRoundMinus, Lock, LockOpen, Ban, Gauge, Bell, Layers, NotebookPen, History, Pencil,
 } from "lucide-solid";
 import type { LucideIcon } from "lucide-solid";
 import { Dynamic } from "solid-js/web";
@@ -16,8 +18,10 @@ import { Dynamic } from "solid-js/web";
 /**
  * One icon language for the whole launcher.
  *
- * Fabric Kit deliberately keeps icons quiet, so the app uses Lucide's 1.75px
- * stroke at the same optical size everywhere. Legacy Material names are kept as
+ * Every glyph is a Lucide outline. Sizes snap to one compact scale and
+ * fabric/polish/icons.css holds the rendered stroke near 1.25px even when a
+ * stylesheet resizes the svg. One concept maps to one glyph: instances and
+ * modpacks are a cube, settings a gear, repair a wrench, the market a bag. Legacy Material names are kept as
  * aliases while screens migrate, but an unknown name never falls back to a
  * font ligature (that used to print raw words such as "PUZZLE" when a glyph was
  * missing); it renders a neutral circle instead.
@@ -27,29 +31,26 @@ const icons: Record<string, LucideIcon> = {
   add: Plus,
   archive: Archive,
   arrow_back: ArrowLeft,
-  arrow_down: ArrowDown,
   arrow_forward: ArrowRight,
-  arrow_up: ArrowUp,
   article: FileText,
   auto_fix: WandSparkles,
   backup: FileArchive,
-  backup_table: Table2,
+  backup_table: FileArchive,
   block: Ban,
   bell: Bell,
-  bookmark: Bookmark,
   collections: Layers,
-  chart: ChartNoAxesColumn,
+  layers: Layers,
   notebook: NotebookPen,
-  timer: Timer,
   history: History,
   bolt: Zap,
   brightness_auto: SunMoon,
-  build: Hammer,
-  cancel: X,
+  build: Wrench,
+  forge: Anvil,
+  handyman: SlidersHorizontal,
+  cancel: CircleX,
   check: Check,
   check_circle: CircleCheck,
   chevron_right: ChevronRight,
-  chevron_left: ChevronLeft,
   close: X,
   cloud_download: CloudDownload,
   code: FileCode2,
@@ -59,13 +60,11 @@ const icons: Record<string, LucideIcon> = {
   crop_square: Square,
   dark_mode: Moon,
   delete: Trash2,
-  delete_forever: Trash2,
   delete_sweep: Trash2,
-  deployed_code: Box,
   description: FileText,
   download: Download,
   edit: Pencil,
-  downloading: ArrowDownToLine,
+  downloading: ListTodo,
   error: CircleAlert,
   explore: Compass,
   expand_more: ChevronDown,
@@ -73,7 +72,7 @@ const icons: Record<string, LucideIcon> = {
   external: ExternalLink,
   fact_check: ClipboardCheck,
   file_download: Download,
-  filter_none: SquareDashed,
+  filter_none: Copy,
   folder_open: FolderOpen,
   grass: Sprout,
   grid_view: Grid2X2,
@@ -94,7 +93,6 @@ const icons: Record<string, LucideIcon> = {
   maximize: Square,
   memory: MemoryStick,
   menu: Menu,
-  more_horiz: Ellipsis,
   more_vert: EllipsisVertical,
   open_in_new: ExternalLink,
   palette: Palette,
@@ -108,19 +106,19 @@ const icons: Record<string, LucideIcon> = {
   puzzle: Puzzle,
   receipt_long: ReceiptText,
   refresh: RefreshCw,
-  report: Flag,
+  report: OctagonAlert,
   restore: RotateCcw,
   rocket_launch: Rocket,
+  rocket: Rocket,
   schedule: Clock,
   search: Search,
-  settings: Settings2,
-  ship: Ship,
+  settings: Settings,
   space_dashboard: LayoutDashboard,
   sparkles: Sparkles,
   sports_esports: Gamepad2,
   star: Star,
   stop: Square,
-  storefront: Store,
+  storefront: ShoppingBag,
   swap_horiz: ArrowLeftRight,
   sync: RefreshCw,
   terminal: Terminal,
@@ -130,8 +128,8 @@ const icons: Record<string, LucideIcon> = {
   view_list: List,
   warning: TriangleAlert,
   whatshot: Flame,
-  widgets: LayoutGrid,
-  package_2: Package,
+  widgets: Box,
+  package_2: Box,
   help: CircleHelp,
   shield: Shield,
   speed: Gauge,
@@ -145,6 +143,20 @@ const icons: Record<string, LucideIcon> = {
   lock_open: LockOpen,
   flame: Flame,
   link: Link,
+  remove: Minus,
+  minimize: Minus,
+  podcasts: Radio,
+  translate: Languages,
+  server: Server,
+  datapack: ScrollText,
+  toolbox: Toolbox,
+  /* Names used by the shell's Glyph set, so call sites can switch over. */
+  cube: Box,
+  mods: Puzzle,
+  bag: ShoppingBag,
+  gear: Settings,
+  play: Play,
+  bars: ChartNoAxesColumn,
 };
 
 export interface AppIconProps {
@@ -152,22 +164,46 @@ export interface AppIconProps {
   size?: number;
   /** Solid fill for the few glyphs where it reads better (star, play, stop). */
   filled?: boolean;
-  /** Retained for legacy call sites; Fabric draws every icon at one weight. */
+  /** 600 and above draws a slightly heavier stroke. */
   weight?: number;
   className?: string;
   class?: string;
 }
 
+const FILLABLE = new Set(["star", "play_arrow", "play", "stop", "bolt", "whatshot", "flame", "local_fire_department"]);
+
+/** Compact size scale; odd legacy sizes snap to the nearest step. */
+function snapSize(size: number): number {
+  if (size < 10 || size > 32) return size;
+  if (size <= 12) return 12;
+  if (size <= 15) return 14;
+  if (size <= 17) return 16;
+  if (size <= 19) return 18;
+  if (size <= 22) return 20;
+  return 24;
+}
+
+/** Stroke in viewBox units for contexts without icons.css. */
+function strokeFor(size: number, heavy: boolean): number {
+  const px = size <= 12 ? 1.15 : size <= 16 ? 1.25 : size <= 20 ? 1.4 : 1.6;
+  return Math.round(((heavy ? px + 0.25 : px) * 24 / size) * 100) / 100;
+}
+
 export function AppIcon(props: AppIconProps) {
-  const solid = () => props.filled && ["star", "play_arrow", "stop", "bolt", "whatshot"].includes(props.name);
+  const solid = () => Boolean(props.filled && FILLABLE.has(props.name));
+  const size = () => snapSize(props.size ?? 16);
+  const heavy = () => props.weight !== undefined && props.weight >= 600;
+  const classes = () => ["app-icon", solid() && "app-icon--filled", heavy() && "app-icon--heavy", props.class ?? props.className].filter(Boolean).join(" ");
   return (
     <Dynamic
-      component={icons[props.name] ?? Circle}
-      size={props.size ?? 18}
-      strokeWidth={props.weight !== undefined && props.weight >= 600 ? 2.1 : 1.75}
+      component={Object.hasOwn(icons, props.name) ? icons[props.name] : Circle}
+      size={size()}
+      strokeWidth={strokeFor(size(), heavy())}
       fill={solid() ? "currentColor" : "none"}
-      class={props.class ?? props.className}
+      class={classes()}
+      data-icon={props.name}
       aria-hidden="true"
+
     />
   );
 }

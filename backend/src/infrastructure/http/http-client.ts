@@ -1,4 +1,5 @@
-import { request, Dispatcher } from "undici";
+import type { Dispatcher, request as undiciRequest } from "undici";
+import { lazyRequest as request } from "./undici-lazy.js";
 import { Readable } from "node:stream";
 import { AppConfig } from "../../config/env.js";
 
@@ -8,7 +9,7 @@ export interface HttpResult<T = unknown> {
   body: T;
 }
 
-const DEFAULT_USER_AGENT = "flu-launcher/1.2.2";
+const DEFAULT_USER_AGENT = "flu-launcher/1.3.0";
 const MAX_REDIRECTS = 5;
 const SENSITIVE_REDIRECT_HEADERS = new Set([
   "authorization",
@@ -46,7 +47,7 @@ function headersForRedirect(
  */
 export const MAX_JSON_BYTES = 50 * 1024 * 1024;
 
-type ResponseData = Awaited<ReturnType<typeof request>>;
+type ResponseData = Awaited<ReturnType<typeof undiciRequest>>;
 
 /** Raised when a JSON response body exceeds the byte cap. Deterministic: never retried. */
 export class ResponseTooLargeError extends Error {

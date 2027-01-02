@@ -166,7 +166,6 @@ export function Card(props: CardProps): JSX.Element {
 }
 
 export function PageHeader(props: {
-  eyebrow?: JSX.Element;
   title: JSX.Element;
   description?: JSX.Element;
   actions?: JSX.Element;
@@ -175,7 +174,6 @@ export function PageHeader(props: {
   return (
     <header class="fk-page-head">
       <div class="fk-page-head__text">
-        <Show when={props.eyebrow}><div class="fk-eyebrow">{props.eyebrow}</div></Show>
         <h1 class="fk-page-title">{props.title}</h1>
         <Show when={props.description}><p class="fk-page-desc">{props.description}</p></Show>
         <Show when={props.meta}><div class="fk-page-meta">{props.meta}</div></Show>

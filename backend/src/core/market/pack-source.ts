@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { request } from "undici";
+import { lazyRequest as request } from "../../infrastructure/http/undici-lazy.js";
 import { ValidationError } from "../../errors/index.js";
 import { assertPublicHttpsUrl } from "../../utils/public-url.js";
 

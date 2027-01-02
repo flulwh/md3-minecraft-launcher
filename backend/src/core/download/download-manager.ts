@@ -42,6 +42,7 @@ export class DownloadManager {
 
   private readonly tasks = new Map<string, DownloadTask>();
   private readonly deferreds = new Map<string, { d: DeferredLike<TaskOutcome>; task: DownloadTask }>();
+  private readonly holdWaiters = new Map<string, Array<() => void>>();
   private readonly byDest = new Map<string, string>();
   private readonly queue: DownloadTask[] = [];
   private readonly active = new Set<string>();
@@ -61,7 +62,11 @@ export class DownloadManager {
    * Enqueues a download. Deduplicates by destination path while a task for the
    * same file is still in flight or already finished successfully.
    */
-  enqueue(request: DownloadRequest, restore?: { taskId: string; paused: boolean }): { taskId: string; outcome: Promise<TaskOutcome> } {
+  /**
+   * `outcome` keeps waiting while a task is held in the queue. `batchOutcome`
+   * settles as "paused" in that case too, so batch callers never hang.
+   */
+  enqueue(request: DownloadRequest, restore?: { taskId: string; paused: boolean }): { taskId: string; outcome: Promise<TaskOutcome>; batchOutcome: Promise<TaskOutcome> } {
     this.validateRequest(request);
     if (this.stopped) throw new Error("Download manager is stopped");
 
@@ -71,11 +76,11 @@ export class DownloadManager {
       if (existingTask) {
         if (["pending", "downloading", "paused"].includes(existingTask.status)) {
           const existing = this.deferreds.get(existingId);
-          if (existing) return { taskId: existingId, outcome: existing.d.promise };
+          if (existing) return { taskId: existingId, outcome: existing.d.promise, batchOutcome: this.batchOutcome(existingTask, existing.d.promise) };
         }
         if (existingTask.status === "completed") {
           const existing = this.deferreds.get(existingId);
-          if (existing) return { taskId: existingId, outcome: existing.d.promise };
+          if (existing) return { taskId: existingId, outcome: existing.d.promise, batchOutcome: this.batchOutcome(existingTask, existing.d.promise) };
         }
       }
     }
@@ -93,16 +98,33 @@ export class DownloadManager {
     const deferred = createDeferred<TaskOutcome>();
     this.deferreds.set(id, { d: deferred, task });
     if (restore?.paused) task.hold();
-    this.queue.push(task);
-    this.queue.sort((a, b) => (a.requestPriority() - b.requestPriority()));
+    // Stable insertion: equal priorities keep their arrival order.
+    const priority = task.requestPriority();
+    let at = this.queue.length;
+    while (at > 0 && this.queue[at - 1]!.requestPriority() > priority) at--;
+    this.queue.splice(at, 0, task);
 
     this.events.emit("task-added", task.snapshot());
     this.schedule();
-    return { taskId: id, outcome: deferred.promise };
+    return { taskId: id, outcome: deferred.promise, batchOutcome: this.batchOutcome(task, deferred.promise) };
   }
 
   enqueueAll(requests: DownloadRequest[]): Promise<BatchResult> {
-    return summarize(requests.map((r) => this.enqueue(r).outcome));
+    return summarize(requests.map((r) => this.enqueue(r).batchOutcome));
+  }
+
+  private batchOutcome(task: DownloadTask, outcome: Promise<TaskOutcome>): Promise<TaskOutcome> {
+    const held = (): TaskOutcome => ({ status: "paused", snapshot: task.snapshot() });
+    if (task.status === "paused" && !this.active.has(task.id)) return Promise.resolve(held());
+    return new Promise((resolve) => {
+      const waiters = this.holdWaiters.get(task.id) ?? [];
+      waiters.push(() => resolve(held()));
+      this.holdWaiters.set(task.id, waiters);
+      void outcome.then((result) => {
+        if (this.holdWaiters.get(task.id) === waiters) this.holdWaiters.delete(task.id);
+        resolve(result);
+      });
+    });
   }
 
   /** Resolves when no work is queued or active. */
@@ -134,9 +156,7 @@ export class DownloadManager {
       if (task.status !== "completed" && task.status !== "failed" && task.status !== "cancelled") continue;
       this.tasks.delete(id);
       this.deferreds.delete(id);
-      for (const [dest, mapped] of this.byDest) {
-        if (mapped === id) this.byDest.delete(dest);
-      }
+      this.forgetDest(task);
       removed += 1;
     }
     return removed;
@@ -147,8 +167,10 @@ export class DownloadManager {
     for (const id of this.active) {
       speed += this.tasks.get(id)?.speedBps() ?? 0;
     }
+    let queued = 0;
+    for (const t of this.queue) if (t.status === "pending") queued += 1;
     return {
-      queued: this.queue.filter((t) => t.status === "pending").length,
+      queued,
       active: this.active.size,
       aggregateSpeedBps: Math.round(speed),
       completedTotal: this.completedTotal,
@@ -192,6 +214,9 @@ export class DownloadManager {
     }
     // Queued: hold it in place; the scheduler skips held tasks.
     task.hold();
+    const waiters = this.holdWaiters.get(taskId) ?? [];
+    this.holdWaiters.delete(taskId);
+    for (const release of waiters) release();
     this.events.emit("task-paused", task.snapshot());
     return true;
   }
@@ -322,16 +347,14 @@ export class DownloadManager {
     if (task.status === "completed") {
       const prune = (): void => {
         this.tasks.delete(task.id);
-        const destKey = [...this.byDest.entries()].find(([, id]) => id === task.id)?.[0];
-        if (destKey) this.byDest.delete(destKey);
+        this.forgetDest(task);
         this.deferreds.delete(task.id);
       };
       setTimeout(prune, 60_000).unref?.();
       return;
     }
 
-    const destKey = [...this.byDest.entries()].find(([, id]) => id === task.id)?.[0];
-    if (destKey) this.byDest.delete(destKey);
+    this.forgetDest(task);
     this.deferreds.delete(task.id);
 
     if (["failed", "cancelled"].includes(task.status)) {
@@ -342,6 +365,11 @@ export class DownloadManager {
         }
       }, 60_000).unref?.();
     }
+  }
+
+  private forgetDest(task: DownloadTask): void {
+    const dest = task.request.dest;
+    if (dest && this.byDest.get(dest) === task.id) this.byDest.delete(dest);
   }
 
   private validateRequest(req: DownloadRequest): void {

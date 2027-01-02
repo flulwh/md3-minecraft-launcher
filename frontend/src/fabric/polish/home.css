@@ -1,0 +1,277 @@
+/* home.css — home page polish, plus the memory banner, memory card and server card. */
+
+html:root:root :is(.dusk-home, .memory-banner, .memory-status, .home-servers) {
+  --h-well: rgb(255 255 255 / 0.06);
+  --h-well-hover: rgb(255 255 255 / 0.11);
+  --h-skel: rgb(255 255 255 / 0.12);
+  --h-shade: 22 21 44;
+  --h-art-ink: #fff;
+  --h-art-ink-2: rgb(244 243 255 / 0.86);
+  --h-art-chip: rgb(255 255 255 / 0.12);
+  --h-art-chip-hover: rgb(255 255 255 / 0.2);
+}
+html:root:root[data-theme="light"] :is(.dusk-home, .memory-banner, .memory-status, .home-servers) {
+  --h-well: rgb(0 0 0 / 0.045);
+  --h-well-hover: rgb(0 0 0 / 0.08);
+  --h-skel: rgb(0 0 0 / 0.09);
+  --h-shade: 250 250 252;
+  --h-art-ink: var(--fl-ink);
+  --h-art-ink-2: var(--fl-ink-2);
+  --h-art-chip: rgb(0 0 0 / 0.06);
+  --h-art-chip-hover: rgb(0 0 0 / 0.1);
+}
+
+@keyframes home-in { from { opacity: 0; translate: 0 calc(var(--dusk-shift) * 0.67); } to { opacity: 1; translate: none; } }
+@keyframes home-slide-in { from { opacity: 0; translate: calc(var(--dusk-shift) * 1.33) 0; } to { opacity: 1; translate: none; } }
+@keyframes home-slide-out { from { opacity: 1; translate: none; } to { opacity: 0; translate: calc(var(--dusk-shift) * -1) 0; } }
+@keyframes home-banner-in { from { opacity: 0; translate: 0 calc(var(--dusk-shift) * -1.33); } to { opacity: 1; translate: none; } }
+@keyframes home-banner-out { from { opacity: 1; translate: none; } to { opacity: 0; translate: 0 calc(var(--dusk-shift) * -1); } }
+@keyframes home-pulse { 50% { opacity: 0.45; } }
+@keyframes home-spin { to { rotate: 360deg; } }
+
+.dusk-home .home-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.dusk-home .home-skel { display: block; flex: none; width: 64px; height: 9px; border-radius: var(--c-r-xs); background: var(--h-skel); animation: home-pulse 1.4s ease-in-out infinite; }
+.dusk-home .home-skel--short { width: 44px; }
+
+/* ---------- Stage and hero ---------- */
+html:root:root .dusk-home .dusk-stage { padding-bottom: calc(var(--u) * 18); }
+
+html:root:root .dusk-home .dusk-hero__title { background-image: linear-gradient(100deg, #fff 30%, #eceaf8 100%); }
+html:root:root[data-theme="light"][data-pz-wallpaper="off"] .dusk-home .dusk-hero__title { background-image: linear-gradient(100deg, #1d1d1f 40%, #4a4a52); }
+html:root:root .dusk-home .dusk-hero__tagline { letter-spacing: 0.06em; }
+html:root:root .dusk-home .dusk-hero__rule { background: currentColor; color: var(--fl-ink); opacity: 0.55; }
+
+html:root:root .dusk-home .dusk-hero__actions .launch-cluster { align-items: center; }
+html:root:root .dusk-home .dusk-hero__actions :is(.launch-cluster > .fk-btn, .dusk-launch-empty) { font-weight: 550; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+html:root:root .dusk-home .dusk-hero__actions .launch-stop { min-width: calc(var(--k) * 156); }
+html:root:root .dusk-home .dusk-hero__actions .launch-btn.is-busy { min-width: calc(var(--k) * 124); opacity: 1; }
+html:root:root .dusk-home .dusk-hero__actions :is(.launch-cluster__more, .dusk-launch-empty):disabled { opacity: 0.6; cursor: default; }
+html:root:root .dusk-home .dusk-hero__actions .launch-cluster__more[aria-expanded="true"] { background: var(--fl-hover) !important; }
+html:root:root .dusk-home .dusk-hero__actions .launch-cluster[data-phase] .fk-spinner { color: #fff; }
+html:root:root[data-theme="light"][data-pz-wallpaper="off"] .dusk-home .dusk-hero__actions .launch-cluster[data-phase] .fk-spinner { color: var(--fl-ink-2); }
+html:root:root .dusk-home .dusk-hero__actions .launch-cluster[data-phase] > .fk-icon-btn { background: var(--dusk-overlay); color: var(--fl-ink); }
+html:root:root .dusk-home .dusk-hero__warn { max-width: min(420px, 60vw); min-height: var(--c-h-sm); padding: 2px 8px; border-color: var(--glass-edge); box-shadow: var(--glass-card-shadow); color: var(--fl-ink); line-height: 18px; }
+html:root:root .dusk-home .dusk-hero__warn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html:root:root .dusk-home .dusk-hero__warn :is(a, button, svg) { flex: none; }
+html:root:root .dusk-home .dusk-hero__warn :is(a, button):hover { opacity: 0.75; }
+
+html:root:root .dusk-home .dusk-switcher__card { height: calc(var(--k) * 48); padding: 0 10px; }
+html:root:root .dusk-home .dusk-switcher .dusk-grass { filter: none; }
+html:root:root .dusk-home .dusk-switcher__text .home-skel { margin-block: 4px; }
+html:root:root .dusk-home .dusk-switcher__card > svg:last-child { transition: rotate var(--dusk-t-in) var(--dusk-ease); }
+html:root:root .dusk-home .dusk-switcher__card[aria-expanded="true"] > svg:last-child { rotate: 90deg; }
+html:root:root .dusk-switcher__pop { top: calc(100% + 6px); }
+html:root:root .dusk-switcher__pop .dusk-switcher__list { display: grid; gap: 1px; overscroll-behavior: contain; }
+html:root:root .dusk-switcher__pop [aria-selected="true"] > span { font-weight: 600; }
+html:root:root .dusk-launch-status { gap: 1px; }
+html:root:root .dusk-launch-status strong { font-size: var(--c-fs); font-weight: 600; }
+html:root:root .dusk-launch-status small { padding-left: 21px; }
+
+/* ---------- Bottom row ---------- */
+html:root:root .dusk-home .dusk-row { grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr) minmax(236px, 1fr); }
+
+html:root:root .dusk-home .dusk-art__shade {
+  background: linear-gradient(90deg, rgb(var(--h-shade) / 0.94) 0%, rgb(var(--h-shade) / 0.9) 50%, rgb(var(--h-shade) / 0.72) 66%, rgb(var(--h-shade) / 0.4) 80%, rgb(var(--h-shade) / 0.14) 92%, rgb(var(--h-shade) / 0) 100%);
+}
+html:root:root .dusk-home .dusk-news .dusk-art__shade {
+  background: linear-gradient(90deg, rgb(var(--h-shade) / 0.95) 0%, rgb(var(--h-shade) / 0.92) 46%, rgb(var(--h-shade) / 0.84) 60%, rgb(var(--h-shade) / 0.6) 70%, rgb(var(--h-shade) / 0.32) 80%, rgb(var(--h-shade) / 0.1) 90%, rgb(var(--h-shade) / 0) 100%);
+}
+
+html:root:root .dusk-home .dusk-news__label { top: calc(var(--k) * 12); left: calc(var(--k) * 14); gap: 5px; height: calc(var(--k) * 18); padding: 0 6px; border: 0; background: var(--h-art-chip); color: var(--h-art-ink-2); letter-spacing: 0; line-height: 1; }
+html:root:root .dusk-home .dusk-news__label i { width: 5px; height: 5px; background: var(--dusk-accent); opacity: 1; }
+html:root:root .dusk-home .dusk-news__slide { color: var(--h-art-ink); }
+html:root:root .dusk-home .dusk-news__copy { inset: calc(var(--k) * 38) calc(var(--k) * 14) calc(var(--k) * 12); animation: home-slide-in calc(var(--dusk-t-in) * 1.25) var(--dusk-ease) calc(var(--dusk-t-out) * 0.3) backwards; }
+html:root:root .dusk-home .dusk-news__ghost { pointer-events: none; }
+html:root:root .dusk-home .dusk-news__ghost .dusk-news__copy { animation: home-slide-out var(--dusk-t-out) var(--dusk-ease-out) forwards; }
+html:root:root .dusk-home .dusk-news__copy strong { max-width: 72%; font-size: calc(var(--k) * 18 * var(--dusk-font)); font-weight: 650; letter-spacing: -0.01em; text-shadow: none; }
+html:root:root .dusk-home .dusk-news__excerpt {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+  max-width: 64%; margin-top: 2px; color: var(--h-art-ink-2); font-size: calc(var(--k) * 12.5 * var(--dusk-font)); line-height: 1.4; white-space: normal; overflow-wrap: anywhere;
+}
+html:root:root .dusk-home .dusk-news__meta { display: flex; align-items: center; gap: 12px; height: 18px; color: var(--h-art-ink-2); white-space: nowrap; }
+html:root:root .dusk-home .dusk-news__more { gap: 4px; color: var(--h-art-ink); font-weight: 550; letter-spacing: 0; }
+html:root:root .dusk-home .dusk-news__more svg { width: calc(var(--k) * 13); height: calc(var(--k) * 13); }
+
+html:root:root .dusk-home .dusk-news__loading { gap: 8px; padding-top: 4px; }
+html:root:root .dusk-home .dusk-news__loading .home-skel { width: 58%; height: 10px; }
+html:root:root .dusk-home .dusk-news__loading .home-skel--title { width: 52%; height: 16px; margin-bottom: 4px; }
+html:root:root .dusk-home .dusk-news__loading .home-skel--short { width: 38%; }
+html:root:root .dusk-home .dusk-news__loading .home-skel--meta { width: 26%; margin-top: auto; }
+
+/* Dots sit beside the label, on the frosted side of the card. */
+html:root:root .dusk-home .dusk-news__dots { inset: calc(var(--k) * 12 - 1px) auto auto calc(var(--k) * 90); padding: 0; border-radius: 0; background: none; translate: none; }
+html:root:root .dusk-home .dusk-news__dots button { min-width: 12px; height: calc(var(--k) * 18 + 2px); padding: 0 3px; border-radius: var(--c-r-xs); background: transparent; box-shadow: none; }
+html:root:root .dusk-home .dusk-news__dots button::before {
+  width: 5px; height: 5px; background: color-mix(in srgb, var(--h-art-ink) 26%, transparent);
+  transition: width var(--dusk-t-in) var(--dusk-ease), background-color var(--dusk-t-fast) var(--dusk-ease);
+}
+html:root:root .dusk-home .dusk-news__dots button:hover::before { background: color-mix(in srgb, var(--h-art-ink) 50%, transparent); }
+html:root:root .dusk-home .dusk-news__dots button[aria-current]::before { width: 14px; background: var(--h-art-ink); }
+html:root:root .dusk-home .dusk-news__dots button:focus-visible { outline-offset: 0; }
+
+html:root:root .dusk-home .dusk-shortcut { gap: 10px; padding: 0 12px 0 14px; }
+html:root:root .dusk-home .dusk-shortcut > .dusk-glyph { flex: none; width: calc(var(--k) * 20); height: calc(var(--k) * 20); }
+html:root:root .dusk-home .dusk-shortcut__text { grid-template-columns: minmax(0, 1fr); }
+html:root:root .dusk-home .dusk-shortcut__text strong { overflow: hidden; letter-spacing: 0; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+html:root:root .dusk-home .dusk-shortcut__text small { max-width: 100%; color: var(--h-art-ink-2); line-height: 1.45; }
+html:root:root .dusk-home .dusk-shortcut__go { width: calc(var(--k) * 22); height: calc(var(--k) * 22); border: 0; background: color-mix(in srgb, rgb(var(--h-shade)) 78%, transparent); color: var(--h-art-ink); transition: background-color var(--dusk-t-fast) var(--dusk-ease); }
+html:root:root .dusk-home .dusk-shortcut:hover .dusk-shortcut__go { background: rgb(var(--h-shade)); }
+html:root:root .dusk-home .dusk-shortcut__go svg { width: calc(var(--k) * 14); height: calc(var(--k) * 14); }
+
+html:root:root .dusk-home .dusk-activity { padding: calc(var(--k) * 10) calc(var(--k) * 12) calc(var(--k) * 6); }
+html:root:root .dusk-home .dusk-activity__head { height: 20px; margin-bottom: 2px; }
+html:root:root .dusk-home .dusk-activity__head h2 { gap: 6px; letter-spacing: 0; }
+html:root:root .dusk-home .dusk-activity__head .dusk-glyph { width: calc(var(--k) * 14); height: calc(var(--k) * 14); }
+html:root:root .dusk-home .dusk-activity__head a { gap: 1px; margin-right: -2px; color: var(--fl-ink-3); }
+html:root:root .dusk-home .dusk-activity__head a:hover { color: var(--fl-ink); }
+html:root:root .dusk-home .dusk-activity__head a svg { width: 12px; height: 12px; }
+html:root:root .dusk-home .dusk-activity__list { grid-template-columns: minmax(0, 1fr); }
+html:root:root .dusk-home .dusk-activity__list :is(button, .dusk-activity__blank) { gap: 9px; width: calc(100% + 12px); margin: 0 -6px; padding: 0 6px; box-sizing: border-box; }
+html:root:root .dusk-home .dusk-activity__list button:active { background: var(--fl-press); }
+html:root:root .dusk-home .dusk-activity__list :is(.fk-cover, .dusk-activity__thumb) { box-shadow: 0 0 0 0.5px var(--fl-line-strong); }
+html:root:root .dusk-home .dusk-activity__list :is(button, .dusk-activity__blank) > span:last-child { gap: 0; grid-template-columns: minmax(0, 1fr); }
+html:root:root .dusk-home .dusk-activity__list strong { font-weight: 550; }
+html:root:root .dusk-home .dusk-activity__list small { font-variant-numeric: tabular-nums; }
+.dusk-home .dusk-activity__verb[data-tone="error"] { color: var(--md-error); }
+html:root:root .dusk-home .dusk-activity__blank > i, html:root:root .dusk-home .dusk-activity__blank b { background: var(--h-skel); }
+html:root:root .dusk-home .dusk-activity__blank b { height: 7px; margin: 4px 0; border-radius: var(--c-r-xs); }
+html:root:root .dusk-home .dusk-activity__list[aria-busy="false"] .dusk-activity__blank[aria-hidden] { opacity: 0.4; }
+html:root:root .dusk-home .dusk-activity__list[aria-busy="true"] .dusk-activity__blank { animation: home-pulse 1.4s ease-in-out infinite; }
+
+@media (max-width: 1100px) {
+  html:root:root .dusk-home .dusk-row { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(224px, 1fr); }
+  html:root:root .dusk-home .dusk-news__copy strong { max-width: 84%; font-size: calc(var(--k) * 16 * var(--dusk-font)); }
+  html:root:root .dusk-home .dusk-news__excerpt { max-width: 74%; }
+  html:root:root .dusk-home .dusk-news .dusk-art__shade { background: linear-gradient(90deg, rgb(var(--h-shade) / 0.95) 0%, rgb(var(--h-shade) / 0.92) 56%, rgb(var(--h-shade) / 0.84) 72%, rgb(var(--h-shade) / 0.55) 84%, rgb(var(--h-shade) / 0.2) 100%); }
+  html:root:root .dusk-home .dusk-shortcut .dusk-art__shade { background: linear-gradient(90deg, rgb(var(--h-shade) / 0.94) 0%, rgb(var(--h-shade) / 0.88) 60%, rgb(var(--h-shade) / 0.6) 82%, rgb(var(--h-shade) / 0.25) 100%); }
+  html:root:root .dusk-home .dusk-shortcut { gap: 9px; padding: 0 10px 0 12px; }
+}
+
+/* ---------- Below the fold ---------- */
+html:root:root:not([data-pz-glass="off"], [data-pz-glass="subtle"], [data-pz-glass="crystal"], [data-contrast="high"]) .dusk-home { --glass-card: color-mix(in srgb, var(--glass-fill) 45%, var(--dusk-solid)); }
+html:root:root[data-theme="light"]:not([data-pz-glass="off"], [data-pz-glass="subtle"], [data-pz-glass="crystal"], [data-contrast="high"]) .dusk-home { --glass-card: color-mix(in srgb, var(--glass-fill) 55%, #fff); }
+
+html:root:root .dusk-home .board-card { min-width: 0; color: var(--fl-ink); }
+html:root:root .dusk-home .board-card__head { align-items: flex-start; min-height: 20px !important; }
+html:root:root .dusk-home .board-card__head h2 { font-weight: 600; color: var(--fl-ink); }
+html:root:root .dusk-home .board-card__head p { margin: var(--c-1) 0 0; color: var(--fl-ink-3); font-size: var(--c-fs-sm); line-height: 1.4; }
+html:root:root .dusk-home :is(.board-card__head a, .home-tip__next) {
+  display: inline-flex; flex: none; align-items: center; gap: 2px; height: var(--c-h-sm); margin: -2px -6px -2px 0; padding: 0 6px;
+  border-radius: var(--c-r-xs); color: var(--dusk-accent); font-size: var(--c-fs-sm); font-weight: 550; line-height: 1; white-space: nowrap;
+}
+html:root:root .dusk-home :is(.board-card__head a, .home-tip__next):hover { background: var(--h-well); }
+html:root:root .dusk-home :is(.board-card__head a, .home-tip__next):active { background: var(--h-well-hover); }
+
+/* Rows bleed outward so their content lines up with the card title. */
+html:root:root .dusk-home :is(.board-link, .home-packs__item, .dusk-news-list__row) {
+  box-sizing: border-box; width: calc(100% + 2 * var(--c-4)); margin-inline: calc(var(--c-4) * -1); gap: var(--c-5); color: var(--fl-ink); background-color: transparent;
+}
+html:root:root .dusk-home :is(.board-link, .home-packs__item, .dusk-news-list__row):hover { background: var(--fl-hover); }
+html:root:root .dusk-home :is(.board-link, .home-packs__item, .dusk-news-list__row):active { background: var(--fl-press); }
+html:root:root .dusk-home :is(.board-link, .home-packs__item, .dusk-news-list__row):focus-visible { outline: 2px solid var(--dusk-accent); outline-offset: -2px; }
+html:root:root .dusk-home :is(.board-link, .home-packs__item) > span:not(.home-packs__icon) { flex: 1; min-width: 0; }
+html:root:root .dusk-home :is(.board-link, .home-packs__item) strong { overflow: hidden; font-size: var(--c-fs); font-weight: 550; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+html:root:root .dusk-home :is(.board-link, .home-packs__item) small { display: block; color: var(--fl-ink-3); font-size: var(--c-fs-sm); line-height: 1.4; text-overflow: ellipsis; white-space: nowrap; }
+html:root:root .dusk-home .board-link > svg { flex: none; width: 14px; height: 14px; color: var(--fl-ink-3); opacity: 0.7; transition: translate var(--dusk-t-fast) var(--dusk-ease), opacity var(--dusk-t-fast) var(--dusk-ease); }
+html:root:root .dusk-home .board-link:hover > svg { opacity: 1; translate: 2px 0; }
+
+html:root:root .dusk-home .dusk-lower--main:has(.dusk-news-list) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+html:root:root .dusk-home :is(.home-news-board, .home-packs) { display: flex; flex-direction: column; }
+html:root:root .dusk-home :is(.dusk-news-list, .home-packs__list, .home-packs__loading) { flex: 1; gap: 2px; }
+html:root:root .dusk-home .dusk-news-list { grid-template-columns: minmax(0, 1fr); align-content: space-between; }
+html:root:root .dusk-home .home-packs__list { justify-content: space-between; }
+html:root:root .dusk-home .home-packs__loading { gap: 6px; }
+html:root:root .dusk-home .dusk-news-list[aria-busy="true"] { gap: 6px; align-content: start; }
+html:root:root .dusk-home .dusk-news-list .fk-skeleton { display: block; }
+html:root:root .dusk-home .home-packs > .fk-empty { flex: 1; justify-content: center; }
+
+html:root:root .dusk-home .dusk-news-list__row { grid-template-columns: 44px 48px minmax(0, 1fr) auto; gap: var(--c-4); padding-block: 3px !important; }
+html:root:root .dusk-home .dusk-news-list__thumb { width: 44px; height: 28px; border-radius: var(--c-r-xs); background: var(--h-well); }
+html:root:root .dusk-home .dusk-news-list__tag { padding: 0 4px; overflow: hidden; font-size: var(--c-fs-xs); line-height: 18px; text-align: center; white-space: nowrap; text-overflow: ellipsis; background: var(--h-well); color: var(--fl-ink-2); }
+html:root:root .dusk-home .dusk-news-list__tag[data-kind="release"] { background: color-mix(in srgb, var(--md-success) 14%, transparent); color: var(--md-success); }
+html:root:root .dusk-home .dusk-news-list__title { font-size: var(--c-fs); font-weight: 500; }
+html:root:root .dusk-home .dusk-news-list__row time { font-variant-numeric: tabular-nums; }
+html:root:root .dusk-home .home-packs__item { grid-template-columns: 32px minmax(0, 1fr); }
+html:root:root .dusk-home .home-packs__icon { width: 32px; height: 32px; border-radius: var(--c-r-sm); background: var(--h-well); color: var(--fl-ink-3); }
+@media (max-width: 1100px) {
+  html:root:root .dusk-home .dusk-news-list__row { grid-template-columns: 40px minmax(0, 1fr) auto; }
+  html:root:root .dusk-home .dusk-news-list__thumb { width: 40px; height: 26px; }
+  html:root:root .dusk-home .dusk-news-list__tag { display: none; }
+}
+
+/* The full-width tip collapses into one line. */
+html:root:root .dusk-home .dusk-lower--main:has(.dusk-news-list) .home-tip { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--c-6); padding-block: var(--c-4) !important; }
+html:root:root .dusk-home .dusk-lower--main:has(.dusk-news-list) .home-tip > .board-card__head { display: contents; }
+html:root:root .dusk-home .dusk-lower--main:has(.dusk-news-list) .home-tip > p { grid-area: 1 / 2; }
+html:root:root .dusk-home .dusk-lower--main:has(.dusk-news-list) .home-tip__next { grid-area: 1 / 3; }
+html:root:root .dusk-home .home-tip > p { color: var(--fl-ink-2); }
+
+html:root:root .dusk-home .dusk-recent__list { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--c-3); }
+html:root:root .dusk-home .dusk-recent__list .board-link { width: 100%; margin: 0; padding: var(--c-3) var(--c-5) !important; background-color: var(--h-well); }
+html:root:root .dusk-home .dusk-recent__list .board-link:hover { background: var(--h-well-hover); }
+
+html:root:root .dusk-home .home-stats { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); align-items: end; gap: var(--c-4) var(--c-8) !important; }
+html:root:root .dusk-home .home-stats > .board-card__head { grid-column: 1 / -1; margin: 0 !important; }
+html:root:root .dusk-home .home-stats .official-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--c-3) !important; }
+html:root:root .dusk-home .home-stats .official-stats article { min-width: 0; padding: var(--c-3) var(--c-5); border-radius: var(--c-r-sm); background: var(--h-well); }
+html:root:root .dusk-home .home-stats .official-stats small { color: var(--fl-ink-3); font-size: var(--c-fs-xs); line-height: 1.5; white-space: nowrap; }
+html:root:root .dusk-home .home-stats .official-stats strong { display: block; overflow: hidden; font-size: var(--c-fs-lg); font-weight: 600; line-height: 1.35; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+html:root:root .dusk-home .home-stats .playtime-chart { gap: 3px; height: 56px; min-height: 0; }
+html:root:root .dusk-home .home-stats .playtime-chart:has(.official-panel__empty) { align-items: center; }
+html:root:root .dusk-home .home-stats .official-panel__empty { color: var(--fl-ink-3); font-size: var(--c-fs-sm); }
+html:root:root .dusk-home .home-stats .playtime-chart__bar { min-width: 2px; transition: opacity var(--dusk-t-fast) var(--dusk-ease); }
+html:root:root .dusk-home .home-stats .playtime-chart:hover .playtime-chart__bar:not(:hover) { opacity: 0.6; }
+@media (max-width: 1100px) { html:root:root .dusk-home .home-stats { grid-template-columns: minmax(0, 1fr); } }
+
+html:root:root .dusk-home .dusk-tools-anchor > .official-more { margin: 0; }
+html:root:root .dusk-home .dusk-lower--links { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 820px) { html:root:root .dusk-home :is(.dusk-lower--links, .dusk-lower--main:has(.dusk-news-list)) { grid-template-columns: minmax(0, 1fr); } }
+
+/* ---------- Memory banner ---------- */
+html:root:root .memory-banner, html:root:root .memory-banner[data-beside-nav] {
+  --h-banner-w: min(320px, calc(100vw - var(--dusk-side-w) - 32px));
+  top: 12px; left: calc(50% + var(--dusk-side-w) / 2 - var(--h-banner-w) / 2); width: var(--h-banner-w); box-sizing: border-box;
+  grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--c-4) !important; padding: var(--c-4) var(--c-6) var(--c-5) !important;
+  border: 1px solid var(--glass-edge); background: var(--glass-sheen), var(--glass-float); box-shadow: var(--glass-shadow); color: var(--fl-ink);
+}
+html:root:root .memory-banner:is([data-phase="in"], [data-phase="run"], [data-phase="done"]) { animation: home-banner-in var(--dusk-t-in) var(--dusk-ease) both; }
+html:root:root .memory-banner[data-phase="out"] { animation: home-banner-out var(--dusk-t-out) var(--dusk-ease-out) both; pointer-events: none; }
+html:root:root .memory-banner__body { display: contents; }
+html:root:root .memory-banner__body strong { grid-area: 1 / 1; overflow: hidden; font-size: var(--c-fs); font-weight: 600; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+html:root:root .memory-banner em { grid-area: 1 / 2; min-width: 4ch; color: var(--fl-ink-3); font-size: var(--c-fs-sm); line-height: 18px; text-align: right; }
+html:root:root .memory-banner__body span { grid-area: 2 / 1 / 3 / 3; margin-top: calc(var(--c-4) * -0.75); overflow: hidden; color: var(--fl-ink-2); font-size: var(--c-fs-sm); line-height: 16px; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+html:root:root .memory-banner__track { grid-area: 3 / 1 / 4 / 3; height: 3px; margin: 0; background: var(--fl-press); }
+html:root:root .memory-banner__track i { transition: transform calc(var(--dusk-t-in) * 1.4) var(--dusk-ease), background-color var(--dusk-t-in) var(--dusk-ease); }
+html:root:root .memory-banner[data-phase="done"] .memory-banner__track i { background: var(--md-success); }
+html:root:root .memory-banner[data-failed] .memory-banner__track i { background: var(--md-warning); }
+
+/* ---------- Memory status ---------- */
+html:root:root .memory-status { border: 0; background: var(--h-well); font-variant-numeric: tabular-nums; }
+html:root:root .memory-status__head { gap: var(--c-4); }
+html:root:root .memory-status__head > div { min-width: 0; }
+html:root:root .memory-status__icon { background: var(--h-well-hover); color: var(--fl-ink-2); }
+html:root:root .memory-status__head strong { font-weight: 600; color: var(--fl-ink); }
+html:root:root .memory-status__head small { margin-top: 0; color: var(--fl-ink-3); }
+html:root:root .memory-status__meter { flex: none; height: 4px; background: var(--fl-press); }
+html:root:root .memory-status__fill { background: var(--dusk-accent); transition: width calc(var(--dusk-t-in) * 1.4) var(--dusk-ease), background-color var(--dusk-t-in) var(--dusk-ease); }
+html:root:root .memory-status[data-high] .memory-status__fill { background: var(--md-warning); }
+html:root:root :is(.memory-status__legend, .memory-status__hint) { color: var(--fl-ink-2); }
+html:root:root .memory-status__legend--loading { width: 46%; height: 9px; margin-block: 4px; border-radius: var(--c-r-xs); background: var(--h-skel); }
+html:root:root :is(.memory-status__meter--loading, .memory-status__legend--loading) { animation: home-pulse 1.4s ease-in-out infinite; }
+
+/* ---------- Server status: layout lives in multiplayer.css, only states here ---------- */
+html:root:root .home-servers { scroll-margin-top: 16px; }
+html:root:root .home-servers__error { animation: home-in var(--dusk-t-in) var(--dusk-ease) backwards; }
+html:root:root .home-servers__row { transition: background-color var(--dusk-t-fast) var(--dusk-ease); }
+html:root:root .home-servers__row[data-leaving] { pointer-events: none; }
+html:root:root :is(.home-servers__state, .home-servers__muted) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: opacity var(--dusk-t-fast) var(--dusk-ease), color var(--dusk-t-fast) var(--dusk-ease); }
+html:root:root .home-servers__row[data-pinging] .home-servers__state { opacity: 0.55; }
+html:root:root .home-servers__muted[data-loading] { animation: home-pulse 1.4s ease-in-out infinite; }
+html:root:root .home-servers .home-servers__refresh.is-pinging svg { animation: home-spin 0.9s linear infinite; }
+html:root:root .home-servers .home-recent__head .home-servers__refresh:disabled { opacity: 0.4; }
+
+/* ---------- Reduced motion ---------- */
+html:root:root:is([data-motion="reduced"], [data-motion="off"], [data-pz-anim="off"]) :is(.dusk-home .home-skel, .dusk-home .dusk-activity__blank, .dusk-home .dusk-news__copy, .memory-banner, .memory-status *, .home-servers__error, .home-servers__muted, .home-servers__refresh svg) { animation: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  html:root:root :is(.dusk-home .home-skel, .dusk-home .dusk-activity__blank, .dusk-home .dusk-news__copy, .memory-banner, .memory-status *, .home-servers__error, .home-servers__muted, .home-servers__refresh svg) { animation: none !important; }
+}

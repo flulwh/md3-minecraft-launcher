@@ -1,24 +1,29 @@
+import { NAV_NAMES } from "../lib/navNames";
 import { For, Show, createEffect, createMemo, createSignal, onCleanup, onMount } from "solid-js";
 import { useNavigate } from "@solidjs/router";
 import { usePageActive, usePageSearchParams } from "../layout/KeepAlivePages";
 import type { MarketContentType, MarketItemSummary, MarketProviderId } from "../api/types";
-import { MarketItemCard, MarketItemSkeleton, typeLabel } from "../components/MarketItemCard";
+import { MarketGridSkeleton, MarketItemCard, typeLabel } from "../components/MarketItemCard";
+import { settledData } from "../components/downloadListLayout";
 import {
   ActiveFilterChips,
   CategoryChips,
   LoaderChips,
   MarketAdapterBar,
+  MarketLoadingHint,
   MarketPager,
   MarketProviderChips,
   ShaderLoaderChips,
   SortSelect,
   VersionControls,
   categoriesForType,
+  useResultsScroll,
   useMarketFilters,
 } from "../components/MarketFilters";
 import { AppIcon } from "../design-system/AppIcon";
 import { useAfterPaint } from "../hooks/useAfterPaint";
-import { useMarketHome, useMarketProviders, useMarketSearch } from "../hooks/queries";
+import { pageOf } from "../lib/chineseMarket";
+import { useChineseMarket, useMarketHome, useMarketProviders, useMarketSearch } from "../hooks/queries";
 import { downloadText } from "../lib/toolkit";
 import { marketStore } from "../stores/marketStore";
 import { toast } from "../stores/toastStore";
@@ -26,7 +31,7 @@ import { workspaceStore } from "../stores/workspaceStore";
 import { Badge, Button, Confirm, EmptyState, ErrorState, Kbd, PageHeader } from "../fabrickit";
 import { OfficialMore } from "../features/OfficialGroup";
 
-type MarketView = MarketContentType | "all" | "favorites";
+type MarketView = MarketContentType | "all" | "favorites" | "chinese";
 
 const VIEWS: { value: MarketView; label: string; hint: string; icon: string }[] = [
   { value: "all", label: "全部资源", hint: "总览与推荐", icon: "storefront" },
@@ -34,31 +39,39 @@ const VIEWS: { value: MarketView; label: string; hint: string; icon: string }[] 
   { value: "modpack", label: "整合包", hint: "整套玩法与配置", icon: "package_2" },
   { value: "resourcepack", label: "资源包", hint: "材质、声音与字体", icon: "palette" },
   { value: "shader", label: "光影", hint: "画面风格与性能", icon: "sparkles" },
-  { value: "datapack", label: "数据包", hint: "世界规则与玩法", icon: "description" },
+  { value: "datapack", label: "数据包", hint: "世界规则与玩法", icon: "datapack" },
   { value: "world", label: "存档", hint: "地图、冒险与建筑", icon: "public" },
+  { value: "chinese", label: "汉化", hint: "中文资源包、Mod 与整合包", icon: "translate" },
   { value: "favorites", label: "收藏夹", hint: "本机稍后安装清单", icon: "star" },
 ];
 
 const TYPE_VIEWS: MarketContentType[] = ["mod", "modpack", "resourcepack", "shader", "datapack", "world"];
 
 const VIEW_DESCRIPTIONS: Record<MarketView, string> = {
-  all: "一个入口浏览 Mod、整合包、资源包、光影、数据包与存档；进入具体分类后按版本、加载器与标签挑选。",
+  all: "浏览 Mod、整合包、资源包、光影、数据包与存档，进入分类后可进一步筛选。",
   mod: "玩法、优化、库与工具 Mod；会按所选实例的加载器与游戏版本适配。",
-  modpack: "成组的 Mod、配置与任务线。详情页可一键下载 .mrpack、创建实例并自动安装，也可导入本地包。",
+  modpack: "成组的 Mod、配置与任务线，可在详情页一键安装，也可导入本地包。",
   resourcepack: "材质、声音与字体资源包，不区分 Mod 加载器，只校验游戏版本。",
   shader: "光影包需要 Iris 或 OptiFine 才能生效；可按加载器、画风与性能档位筛选。",
   datapack: "数据包装入某个世界存档的 datapacks 目录；安装时需要选择目标世界。",
   world: "存档会作为新的世界保存到实例的 saves 目录，不会覆盖已有存档。",
+  chinese: "汇总 Modrinth 与 CurseForge 上的中文翻译内容，暂未接入 BBSMC。",
   favorites: "收藏保存在本机，可导出为 JSON 带到另一台机器；它不是云端账号收藏。",
 };
 
+const FALLBACK_PROVIDERS: MarketProviderId[] = ["modrinth"];
+
 function isType(value: MarketView): value is MarketContentType {
-  return value !== "all" && value !== "favorites";
+  return value !== "all" && value !== "favorites" && value !== "chinese";
+}
+
+function contentTypeOf(value: MarketView | undefined): MarketContentType | undefined {
+  return value && isType(value) ? value : undefined;
 }
 
 function parseView(raw: string | undefined): MarketView {
   return raw === "mod" || raw === "modpack" || raw === "resourcepack" || raw === "shader" ||
-    raw === "datapack" || raw === "world" || raw === "favorites"
+    raw === "datapack" || raw === "world" || raw === "favorites" || raw === "chinese"
     ? raw
     : "all";
 }
@@ -96,15 +109,10 @@ export function MarketplacePage() {
   });
   const PAGE_SIZE = 30;
   const view = (): MarketView => parseView(typeof searchParams.type === "string" ? searchParams.type : undefined);
-  const viewType = (): MarketContentType | undefined => {
-    const current = view();
-    return isType(current) ? current : undefined;
-  };
-  const contentReady = () => loadedView() === view();
-  const loadedType = (): MarketContentType | undefined => {
-    const current = loadedView();
-    return current && isType(current) ? current : undefined;
-  };
+  const viewType = (): MarketContentType | undefined => contentTypeOf(view());
+  // Favorites are local, so they never need a placeholder frame.
+  const contentReady = () => view() === "favorites" || loadedView() === view();
+  const loadedType = (): MarketContentType | undefined => contentTypeOf(loadedView());
   const loaderDriven = () => view() === "mod" || view() === "modpack";
 
   // Rail and title switch on the click. Result grids and network wait until
@@ -133,9 +141,12 @@ export function MarketplacePage() {
   });
 
   const st = marketStore();
-  const filters = useMarketFilters(viewType());
+  const filters = useMarketFilters(viewType);
+  const isChinese = () => view() === "chinese";
+  const browsing = () => Boolean(viewType()) || isChinese();
   const providersQ = useMarketProviders(fetchReady);
-  const providers = () => providersQ.data ?? ["modrinth"];
+  const providers = () => settledData(providersQ) ?? FALLBACK_PROVIDERS;
+  const providersKnown = () => Boolean(settledData(providersQ) || providersQ.error);
   const providerLabel = (): string => (provider() === "curseforge" ? "CurseForge" : "Modrinth");
   // Worlds are a CurseForge-only project type (Modrinth has no equivalent).
   const typeProviders = (): MarketProviderId[] =>
@@ -145,7 +156,8 @@ export function MarketplacePage() {
     () => ({ provider: provider(), mcVersion: filters.mcVersion, ...(filters.shaderLoader ? { shaderLoader: filters.shaderLoader } : {}) }),
     () => view() === "all" && contentReady() && fetchReady(),
   );
-  const search = useMarketSearch(() => ({
+  const homeData = () => settledData(home);
+  const typedSearch = useMarketSearch(() => ({
     q: "",
     provider: provider(),
     ...(loadedType() ? { type: loadedType() } : {}),
@@ -154,16 +166,31 @@ export function MarketplacePage() {
     ...(loadedType() && filters.categories.length > 0
       ? { categories: filters.categories.filter((category) => categoriesForType(loadedType()).some((entry) => entry.value === category)) }
       : {}),
-    ...(filters.shaderLoader ? { shaderLoader: filters.shaderLoader } : {}),
+    ...(loadedType() === "shader" && filters.shaderLoader ? { shaderLoader: filters.shaderLoader } : {}),
     index: filters.sort,
     offset: (page() - 1) * PAGE_SIZE,
     limit: PAGE_SIZE,
   }), () => Boolean(loadedType()) && contentReady() && typeProviders().includes(provider()) && fetchReady());
+  const chineseSearch = useChineseMarket(
+    () => ({ provider: provider(), ...(filters.mcVersion ? { mcVersion: filters.mcVersion } : {}), index: filters.sort }),
+    () => loadedView() === "chinese" && contentReady() && typeProviders().includes(provider()) && fetchReady(),
+  );
+  const chinesePage = createMemo(() => (() => {
+    const data = settledData(chineseSearch);
+    return data ? pageOf(data, page(), PAGE_SIZE) : undefined;
+  })());
+  const search = {
+    get data() { return isChinese() ? chinesePage() : settledData(typedSearch); },
+    get error() { return isChinese() ? chineseSearch.error : typedSearch.error; },
+    get isFetching() { return isChinese() ? chineseSearch.isFetching : typedSearch.isFetching; },
+    refetch: () => (isChinese() ? chineseSearch.refetch() : typedSearch.refetch()),
+  };
 
   const recentSearches = workspaceStore((state) => state.recentSearches);
   const favorites = workspaceStore((state) => state.marketFavorites);
 
   createEffect(() => {
+    if (!pageActive()) return;
     const requested = searchParams.provider;
     if ((requested === "modrinth" || requested === "curseforge") && typeProviders().includes(requested) && requested !== st.provider) {
       st.setProvider(requested);
@@ -174,6 +201,11 @@ export function MarketplacePage() {
   // stale selections when the user moves between type pages so the URL never
   // carries a filter that can only produce an empty list.
   createEffect(() => {
+    if (!pageActive()) return;
+    if (isChinese()) {
+      if (st.categories.length > 0) st.setCategories([]);
+      return;
+    }
     const type = viewType();
     if (!type) return;
     const valid = new Set(categoriesForType(type).map((category) => category.value));
@@ -198,18 +230,21 @@ export function MarketplacePage() {
   // If a persisted source becomes unavailable (no API key), fall back instead
   // of rendering an empty market with no explanation.
   createEffect(() => {
+    if (!pageActive()) return;
+    if (!providersKnown()) return;
     const available = typeProviders();
     if (available.length > 0 && !available.includes(st.provider)) st.setProvider(available[0]!);
   });
 
   const changeView = (next: MarketView): void => {
-    if (next !== "favorites" && next !== "all") {
-      const valid = new Set(categoriesForType(next).map((category) => category.value));
+    const filterType = contentTypeOf(next);
+    if (filterType) {
+      const valid = new Set(categoriesForType(filterType).map((category) => category.value));
       if (st.categories.some((category) => !valid.has(category))) {
         st.setCategories(st.categories.filter((category) => valid.has(category)));
       }
-      if (next !== "mod" && next !== "modpack" && st.loader !== "") st.setLoader("");
-      if (next !== "shader" && st.shaderLoader !== "") st.setShaderLoader("");
+      if (filterType !== "mod" && filterType !== "modpack" && st.loader !== "") st.setLoader("");
+      if (filterType !== "shader" && st.shaderLoader !== "") st.setShaderLoader("");
     }
     setSearchParams({ type: next === "all" ? undefined : next }, { replace: true });
   };
@@ -230,19 +265,25 @@ export function MarketplacePage() {
 
   const uniqueHomeItems = createMemo(() => {
     const seen = new Set<string>();
-    for (const item of [...(home.data?.featured ?? []), ...(home.data?.popular ?? []), ...(home.data?.updated ?? [])]) {
+    for (const item of [...(homeData()?.featured ?? []), ...(homeData()?.popular ?? []), ...(homeData()?.updated ?? [])]) {
       seen.add(item.id);
     }
     return seen.size;
   });
   const resultCount = () => (!contentReady() ? 0 : view() === "favorites" ? favorites().length : view() === "all" ? uniqueHomeItems() : search.data?.total ?? 0);
+  const worldUnavailable = () => viewType() === "world" && typeProviders().length === 0;
+  const homeLoading = () => !contentReady() || (!homeData() && !home.error);
+  const searchLoading = () => browsing() && typeProviders().includes(provider()) && (!contentReady() || (!search.data && !search.error));
+  const loading = () => (view() === "all" ? homeLoading() : searchLoading());
+  let resultsRef: HTMLDivElement | undefined;
+  const scrollToResults = useResultsScroll(() => resultsRef, () => search.data);
   const activeTypeLabel = () => {
     const current = view();
-    return current === "all" || current === "favorites" ? "" : typeLabel(current);
+    return current === "all" || current === "favorites" ? "" : current === "chinese" ? "汉化" : typeLabel(current);
   };
   const refresh = (): void => {
     if (view() === "all") void home.refetch();
-    else if (viewType()) void search.refetch();
+    else if (browsing()) void search.refetch();
   };
 
   const exportFavorites = (): void => {
@@ -259,8 +300,7 @@ export function MarketplacePage() {
   return (
     <div class="fabric-page page page--market">
       <PageHeader
-        eyebrow="内容库"
-        title={view() === "all" ? "市场" : view() === "favorites" ? "收藏夹" : activeTypeLabel()}
+        title={view() === "all" ? NAV_NAMES.market : view() === "favorites" ? "收藏夹" : view() === "chinese" ? "汉化" : activeTypeLabel()}
         description={VIEW_DESCRIPTIONS[view()]}
         meta={
           <span class="page-meta">
@@ -270,7 +310,7 @@ export function MarketplacePage() {
                 <>
                   <span class="market-source"><span class="market-source__dot" />{providerLabel()}</span>
                   <span class="home-hero__dot" />
-                  <Show when={contentReady()} fallback={<span>正在载入</span>}>
+                  <Show when={!loading()} fallback={<span>正在载入</span>}>
                     <Show
                       when={view() !== "all"}
                       fallback={<><strong>{resultCount()}</strong> 个精选项目<span class="home-hero__dot" />6 类资源</>}
@@ -283,9 +323,7 @@ export function MarketplacePage() {
             >
               <span class="market-source"><span class="market-source__dot" />本机收藏</span>
               <span class="home-hero__dot" />
-              <Show when={contentReady()} fallback={<span>正在载入</span>}>
-                <strong>{resultCount()}</strong> 项
-              </Show>
+              <strong>{resultCount()}</strong> 项
             </Show>
           </span>
         }
@@ -293,7 +331,7 @@ export function MarketplacePage() {
           <Show
             when={view() === "favorites"}
             fallback={
-              <Button variant="ghost" icon={<AppIcon name="refresh" size={16} />} loading={view() === "all" ? home.isFetching : search.isFetching} onClick={refresh}>
+              <Button variant="ghost" icon={<AppIcon name="refresh" size={16} />} loading={view() === "all" ? Boolean(homeData()) && home.isFetching : Boolean(search.data) && search.isFetching} onClick={refresh}>
                 刷新
               </Button>
             }
@@ -319,6 +357,7 @@ export function MarketplacePage() {
                   class="market-rail__item"
                   data-active={view() === entry.value || undefined}
                   aria-current={view() === entry.value ? "page" : undefined}
+                  title={entry.hint}
                   onClick={() => changeView(entry.value)}
                 >
                   <span class="market-rail__icon"><AppIcon name={entry.icon} size={17} /></span>
@@ -346,7 +385,7 @@ export function MarketplacePage() {
               type="search"
               value={q()}
               onInput={(event) => setQ(event.currentTarget.value)}
-              placeholder={viewType() ? `在${activeTypeLabel()}中搜索…` : "搜索 Mod、整合包、资源包…"}
+              placeholder={viewType() ? (viewType() === "mod" ? "在 Mod 中搜索…" : `在${activeTypeLabel()}中搜索…`) : "搜索 Mod、整合包、资源包…"}
               aria-label="搜索市场内容"
               autocomplete="off"
             />
@@ -378,12 +417,12 @@ export function MarketplacePage() {
                   setSearchParams({ provider: next === "modrinth" ? undefined : next }, { replace: true });
                 }}
               />
-              <Show when={viewType() === "world"}>
+              <Show when={viewType() === "world" && providersKnown()}>
                 <span class="market-sourcebar__hint">
                   {providers().includes("curseforge") ? "世界存档来自 CurseForge" : "世界存档仅支持 CurseForge，请先配置 CURSEFORGE_API_KEY"}
                 </span>
               </Show>
-              <Show when={viewType() !== "world" && !providers().includes("curseforge")}>
+              <Show when={viewType() !== "world" && providersKnown() && !providers().includes("curseforge")}>
                 <span class="market-sourcebar__hint">CurseForge 未配置 API Key</span>
               </Show>
             </div>
@@ -405,13 +444,12 @@ export function MarketplacePage() {
               <span>总览展示全部资源类型。选择左侧分类后，才能按游戏版本、加载器与标签筛选。</span>
             </div>
 
-            <Show when={!contentReady() || (!home.data && !home.error)}>
-              <div class="market-feeds" aria-busy="true" aria-label="正在载入市场内容">
+            <div class="market-results" data-no-reveal="">
+            <Show when={homeLoading()}>
+              <div class="market-feeds">
                 <section class="market-feed">
-                  <header class="market-feed__head"><span class="market-feed__icon"><AppIcon name="star" size={16} /></span><h2>精选</h2></header>
-                  <div class="market-grid">
-                    <For each={[0, 1, 2, 3]}>{() => <MarketItemSkeleton />}</For>
-                  </div>
+                  <header class="market-feed__head"><span class="market-feed__icon"><AppIcon name="star" size={16} /></span><h2>精选</h2><MarketLoadingHint active /></header>
+                  <MarketGridSkeleton label="正在载入市场内容" results={false} />
                 </section>
               </div>
             </Show>
@@ -420,7 +458,7 @@ export function MarketplacePage() {
               {(error) => <ErrorState error={error()} onRetry={() => void home.refetch()} title="无法载入市场内容" />}
             </Show>
 
-            <Show when={contentReady() && Boolean(home.data) && !home.error && uniqueHomeItems() === 0}>
+            <Show when={contentReady() && Boolean(homeData()) && !home.error && uniqueHomeItems() === 0}>
               <EmptyState
                 icon={<AppIcon name="storefront" size={26} />}
                 title="市场暂时没有内容"
@@ -428,48 +466,49 @@ export function MarketplacePage() {
               />
             </Show>
 
-            <Show when={contentReady()}>
+            <Show when={contentReady() && uniqueHomeItems() > 0}>
               <div class="market-feeds">
-                <FeedSection title="精选" hint="编辑推荐与本版本热门" icon="star" items={home.data?.featured} />
+                <FeedSection title="精选" hint="编辑推荐与本版本热门" icon="star" items={homeData()?.featured} />
                 <Show when={restFeeds()}>
-                  <FeedSection title="最热" hint="按下载量排序" icon="flame" items={home.data?.popular} />
-                  <FeedSection title="最近更新" hint="刚刚发布新版本" icon="refresh" items={home.data?.updated} />
+                  <FeedSection title="最热" hint="按下载量排序" icon="flame" items={homeData()?.popular} />
+                  <FeedSection title="最近更新" hint="刚刚发布新版本" icon="refresh" items={homeData()?.updated} />
                 </Show>
               </div>
             </Show>
+            </div>
           </Show>
 
-          <Show when={viewType()}>
-            <MarketAdapterBar type={viewType()} />
-            <ActiveFilterChips type={viewType()} />
+          <Show when={browsing()}>
+            <MarketAdapterBar type={viewType() ?? "all"} />
 
             <div class="market-filter-panel">
               <VersionControls />
-              <Show
-                when={loaderDriven()}
-                fallback={<div class="market-filter-row"><span class="market-filter-row__label">加载器</span><span class="market-filter-row__hint">该类资源不区分 Mod 加载器</span></div>}
-              >
-                <div class="market-filter-row">
-                  <span class="market-filter-row__label">加载器</span>
-                  <LoaderChips />
-                </div>
-              </Show>
-              <Show when={view() === "shader"}>
-                <div class="market-filter-row">
-                  <span class="market-filter-row__label">光影加载器</span>
-                  <ShaderLoaderChips />
-                  <span class="market-filter-row__hint">Iris 与 OptiFine 的着色器格式并不完全相同</span>
-                </div>
-              </Show>
               <div class="market-filter-row">
+                <span class="market-filter-row__label">加载器</span>
+                <Show
+                  when={loaderDriven()}
+                  fallback={
+                    <Show when={view() === "shader"} fallback={<span class="market-filter-row__hint">{isChinese() ? "汉化内容混合多种类型，不按加载器筛选" : "该类资源不区分 Mod 加载器"}</span>}>
+                      <ShaderLoaderChips />
+                      <span class="market-filter-row__hint">Iris 与 OptiFine 的着色器格式并不完全相同</span>
+                    </Show>
+                  }
+                >
+                  <LoaderChips />
+                </Show>
+              </div>
+              <Show when={!isChinese()}>
+              <div class="market-filter-row" data-filter="category">
                 <span class="market-filter-row__label">分类</span>
                 <CategoryChips type={viewType()} />
               </div>
+              </Show>
               <div class="market-filter-row">
                 <span class="market-filter-row__label">排序</span>
                 <SortSelect />
-                <span class="market-filter-row__hint">{providerLabel()} 的排序在空关键词下即为分类榜单</span>
+                <Show when={!isChinese()}><span class="market-filter-row__hint">{providerLabel()} 的排序在空关键词下即为分类榜单</span></Show>
               </div>
+              <ActiveFilterChips type={viewType() ?? "all"} />
             </div>
 
             <Show when={view() === "modpack"}>
@@ -485,17 +524,25 @@ export function MarketplacePage() {
               </div>
             </Show>
 
-            <Show when={Boolean(viewType()) && typeProviders().includes(provider()) && (!contentReady() || (!search.data && !search.error))}>
-              <div class="market-grid market-grid--results" aria-busy="true" aria-label="正在载入市场内容">
-                <For each={[0, 1, 2, 3, 4, 5]}>{() => <MarketItemSkeleton />}</For>
+            <div class="market-results" ref={resultsRef} data-no-reveal="">
+            <Show when={searchLoading() || (contentReady() && (search.data?.total ?? 0) > 0)}>
+              <div class="market-results-head">
+                <h2>{activeTypeLabel()} · {isChinese() ? "相关项目" : "全部项目"}</h2>
+                <Show when={!searchLoading()}><span>{search.data?.total ?? 0} 项</span></Show>
+                <MarketLoadingHint active={searchLoading()} />
+                <Badge size="sm" tone="outline">按{st.sort === "relevance" ? "相关度" : st.sort === "downloads" ? "下载量" : "更新时间"}</Badge>
               </div>
+            </Show>
+
+            <Show when={searchLoading()}>
+              <MarketGridSkeleton label="正在载入市场内容" />
             </Show>
 
             <Show when={contentReady() && search.error}>
               {(error) => <ErrorState error={error()} onRetry={() => void search.refetch()} title={`无法载入${activeTypeLabel()}内容`} />}
             </Show>
 
-            <Show when={viewType() === "world" && typeProviders().length === 0}>
+            <Show when={worldUnavailable() && providersKnown()}>
               <EmptyState
                 icon={<AppIcon name="public" size={26} />}
                 title="世界存档需要 CurseForge"
@@ -504,7 +551,7 @@ export function MarketplacePage() {
               />
             </Show>
 
-            <Show when={!(viewType() === "world" && typeProviders().length === 0)}>
+            <Show when={!worldUnavailable()}>
               <Show when={contentReady() && Boolean(search.data) && !search.error && (search.data?.total ?? 0) === 0}>
                 <EmptyState
                   icon={<AppIcon name="search_off" size={26} />}
@@ -516,31 +563,22 @@ export function MarketplacePage() {
             </Show>
 
             <Show when={contentReady() && (search.data?.total ?? 0) > 0}>
-              <div class="market-results-head">
-                <h2>{activeTypeLabel()} · 全部项目</h2>
-                <span>{search.data!.total} 项</span>
-                <Badge size="sm" tone="outline">按{st.sort === "relevance" ? "相关度" : st.sort === "downloads" ? "下载量" : "更新时间"}</Badge>
-              </div>
               <div class="market-grid market-grid--results">
-                <For each={search.data?.items ?? []}>{(item) => <MarketItemCard item={item} />}</For>
+                <For each={search.data?.items ?? []}>{(item) => <MarketItemCard item={item} hideType={Boolean(viewType())} />}</For>
               </div>
               <MarketPager
                 page={page()}
                 total={search.data?.total ?? 0}
                 limit={PAGE_SIZE}
                 loading={search.isFetching}
-                onPage={(next) => setPage(next)}
+                onPage={(next) => { scrollToResults(); setPage(next); }}
               />
             </Show>
-          </Show>
-
-          <Show when={view() === "favorites" && !contentReady()}>
-            <div class="market-grid market-grid--results" aria-busy="true" aria-label="正在载入收藏夹">
-              <For each={[0, 1, 2, 3]}>{() => <MarketItemSkeleton />}</For>
             </div>
           </Show>
 
-          <Show when={view() === "favorites" && contentReady()}>
+          <Show when={view() === "favorites"}>
+            <div class="market-results" data-no-reveal="">
             <Show when={favorites().length > 0} fallback={
               <EmptyState
                 icon={<AppIcon name="star" size={26} />}
@@ -558,6 +596,7 @@ export function MarketplacePage() {
                 <For each={favorites()}>{(item) => <MarketItemCard item={item} context="favorites" />}</For>
               </div>
             </Show>
+            </div>
           </Show>
 
           <Show when={contentReady() && view() !== "favorites" && (view() === "all" ? uniqueHomeItems() > 0 : (search.data?.total ?? 0) > 0)}>

@@ -9,10 +9,10 @@ import { AppError } from "./errors/index.js";
 import type { ApiEnvelope, ApiErrorEnvelope } from "./api/respond.js";
 import {
   API_TOKEN_HEADER,
+  createApiTokenVerifier,
   extractApiToken,
   loadOrCreateApiToken,
   sanitizeUrlForLog,
-  verifyApiToken,
 } from "./services/api-token.js";
 
 import { healthRoutes } from "./api/routes/health.js";
@@ -31,6 +31,7 @@ import { updateRoutes } from "./api/routes/update.js";
 import { serverRoutes } from "./api/routes/servers.js";
 import { newsRoutes } from "./api/routes/news.js";
 import { toolkitRoutes } from "./api/routes/toolkit.js";
+import { terracottaRoutes } from "./api/routes/terracotta.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -54,7 +55,7 @@ function extractRequestPath(rawUrl: string): string {
   return queryIndex >= 0 ? rawUrl.slice(0, queryIndex) : rawUrl;
 }
 
-export async function buildApp(c: AppContainer): Promise<FastifyInstance> {
+export async function buildApp(c: AppContainer, preparedToken?: string): Promise<FastifyInstance> {
   const app = Fastify({
     logger: false,
     trustProxy: true,
@@ -68,11 +69,12 @@ export async function buildApp(c: AppContainer): Promise<FastifyInstance> {
 
   // Local API auth token: LAUNCHER_API_TOKEN env override or the persisted
   // <dataDir>/.api-token file (generated on first start). Never logged here.
-  const apiToken = loadOrCreateApiToken(c.config).token;
+  const verifyToken = createApiTokenVerifier(preparedToken ?? loadOrCreateApiToken(c.config).token);
 
   // MUST be awaited: the CORS hook must be registered before the auth hook so
   // preflight OPTIONS requests are answered by @fastify/cors without a token.
-  await app.register(cors, {
+  // Queued registrations run in order; one await covers all three.
+  void app.register(cors, {
     // Allow-list only: never reflect arbitrary Origins (blocks drive-by access
     // to the local API from malicious web pages). "null" (file:// pages) is
     // intentionally excluded; the packaged Electron shell reaches the API
@@ -88,7 +90,7 @@ export async function buildApp(c: AppContainer): Promise<FastifyInstance> {
   // MUST be awaited so its `onRoute` hook is active before `/ws` is registered,
   // otherwise `/ws` is treated as a plain HTTP route and the handler receives
   // (request, reply) instead of (socket, request).
-  await app.register(websocket, {
+  void app.register(websocket, {
     options: { maxPayload: 1024 * 1024 },
   });
 
@@ -116,7 +118,7 @@ export async function buildApp(c: AppContainer): Promise<FastifyInstance> {
     // Also handles absolute-form request targets ("http://host/api/...").
     let pathname = requestPath;
     try {
-      pathname = decodeURIComponent(requestPath);
+      if (requestPath.includes("%")) pathname = decodeURIComponent(requestPath);
     } catch {
       /* malformed escape: keep raw path (no matching route can be reached) */
     }
@@ -136,7 +138,7 @@ export async function buildApp(c: AppContainer): Promise<FastifyInstance> {
       rawUrl,
       isWs,
     );
-    if (!verifyApiToken(apiToken, candidate)) {
+    if (!verifyToken(candidate)) {
       c.logger.warn(
         { method, url: sanitizeUrlForLog(rawUrl) },
         "rejected unauthenticated API request",
@@ -175,6 +177,7 @@ export async function buildApp(c: AppContainer): Promise<FastifyInstance> {
   void serverRoutes(app, c);
   void newsRoutes(app, c);
   void toolkitRoutes(app, c);
+  void terracottaRoutes(app, c);
 
   // ---- structured error mapping (no stack traces in production)
   app.setErrorHandler((error: Error & Record<string, unknown>, req: FastifyRequest, reply: FastifyReply) => {

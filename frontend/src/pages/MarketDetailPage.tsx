@@ -13,6 +13,7 @@ import { workspaceStore } from "../stores/workspaceStore";
 import { copyText } from "../lib/toolkit";
 import { toast } from "../stores/toastStore";
 import { typeLabel } from "../components/MarketItemCard";
+import { settledData } from "../components/downloadListLayout";
 import {
   Badge,
   Button,
@@ -76,7 +77,7 @@ function VersionRow(props: {
           <For each={loaders().slice(0, 3)}>{(loader) => <span class="version-chip">{loaderLabel(loader)}</span>}</For>
         </div>
         <span class="version-row__meta" title={props.version.fileName}>
-          {props.version.fileName}
+          <span class="version-row__file">{props.version.fileName}</span>
           <Show when={props.version.releaseDate}><span class="home-hero__dot" />{fmtDateTime(props.version.releaseDate!)}</Show>
         </span>
       </div>
@@ -157,7 +158,7 @@ export function MarketDetailPage() {
   const installedQ = useMarketInstalled(() => store.instanceId ?? undefined, fetchReady);
   const updatesQ = useMarketUpdates(() => store.instanceId ?? undefined, fetchReady);
   const applyUpdatesMutation = useMarketApplyUpdates();
-  const adapterInstance = () => instancesQ.data?.find((i) => i.id === store.instanceId);
+  const adapterInstance = () => settledData(instancesQ)?.find((i) => i.id === store.instanceId);
 
   const [showAll, setShowAll] = createSignal(false);
   const [pickerOpen, setPickerOpen] = createSignal(false);
@@ -180,9 +181,9 @@ export function MarketDetailPage() {
     return returnView() === "all" ? `/marketplace${provider() !== "modrinth" ? `?provider=${provider()}` : ""}` : `/marketplace?type=${returnView()}${suffix}`;
   };
 
-  const item = () => itemQ.data;
-  const versions = () => versionsQ.data;
-  const installed = () => installedQ.data;
+  const item = () => settledData(itemQ);
+  const versions = () => settledData(versionsQ);
+  const installed = () => settledData(installedQ);
 
   // Derive the effective version/loader for filtering, mirroring the market bar.
   // A modpack creates its own instance, so the currently selected instance must
@@ -238,7 +239,7 @@ export function MarketDetailPage() {
     () => id() !== undefined && (installed() ?? []).some((entry) => entry.provider === provider() && entry.projectId === id()),
   );
   const projectUpdate = createMemo(
-    () => (updatesQ.data ?? []).find((entry) => entry.provider === provider() && entry.projectId === id()),
+    () => (settledData(updatesQ) ?? []).find((entry) => entry.provider === provider() && entry.projectId === id()),
   );
   const compatibleCount = () => (versions() ?? []).length;
   const [versionScroll, setVersionScroll] = createSignal<HTMLDivElement>();
@@ -251,7 +252,7 @@ export function MarketDetailPage() {
       const el = versionScroll();
       return el?.isConnected ? el : null;
     },
-    estimateSize: () => 96,
+    estimateSize: () => 80,
     overscan: 8,
   });
   createEffect(() => {
@@ -298,7 +299,7 @@ export function MarketDetailPage() {
   const onInstallClick = (version: MarketVersion): void => {
     const instance = adapterInstance();
     if (!instance) {
-      if (!instancesQ.data || instancesQ.data.length === 0) {
+      if (!settledData(instancesQ)?.length) {
         toast.warning("请先创建一个实例");
         return;
       }
@@ -337,14 +338,23 @@ export function MarketDetailPage() {
     <div class="fabric-page page page--market-detail">
       <A class="detail-back" href={detailLink()}>
         <AppIcon name="arrow_back" size={14} />
-        返回{returnView() === "all" ? "市场" : returnView() === "favorites" ? "收藏夹" : `${typeLabel(returnView())}分类`}
+        返回{returnView() === "all" ? "市场" : returnView() === "favorites" ? "收藏夹" : `${typeLabel(returnView())}${returnView() === "mod" ? " " : ""}分类`}
       </A>
 
       <Show when={Boolean(id()) && !item() && !itemQ.error}>
+        <>
         <div class="fk-card market-detail-loading" aria-busy="true">
-          <Skeleton width={80} height={80} radius={22} />
-          <div><Skeleton width="30%" height={25} /><Skeleton width="52%" height={11} /><Skeleton width="40%" height={22} radius={999} /></div>
+          <Skeleton width={60} height={60} radius={8} />
+          <div><Skeleton width={120} height={14} /><Skeleton width="30%" height={20} /><Skeleton width="40%" height={11} /></div>
         </div>
+        <div class="fk-card market-versions" aria-hidden="true">
+          <div class="version-list">
+            <For each={[0, 1, 2, 3]}>
+              {() => <div class="version-row"><div class="version-row__main"><Skeleton width="26%" height={13} /><Skeleton width="42%" height={10} /></div><Skeleton width={64} height={24} radius={6} /></div>}
+            </For>
+          </div>
+        </div>
+        </>
       </Show>
 
       <Show when={itemQ.error}>
@@ -381,18 +391,18 @@ export function MarketDetailPage() {
                   <span class="home-hero__dot" />
                   {compact.format(current().downloads)} 次下载
                   <span class="home-hero__dot" />
-                  {compatibleCount()} 个版本
+                  {versions() || versionsQ.error ? `${compatibleCount()} 个版本` : "正在读取版本"}
                 </p>
               </div>
               <div class="market-detail-hero__actions">
-                <Show when={store.instanceId && (updatesQ.data ?? []).length > 0}>
+                <Show when={store.instanceId && (settledData(updatesQ) ?? []).length > 0}>
                   <Button
                     size="sm"
                     variant="soft"
                     icon={<AppIcon name="sync" size={14} />}
                     loading={applyUpdatesMutation.isPending}
                     disabled={applyUpdatesMutation.isPending}
-                    title={`为当前实例更新 ${(updatesQ.data ?? []).length} 个项目`}
+                    title={`为当前实例更新 ${(settledData(updatesQ) ?? []).length} 个项目`}
                     onClick={() => {
                       const instanceId = store.instanceId;
                       if (!instanceId) return;
@@ -408,7 +418,7 @@ export function MarketDetailPage() {
                       });
                     }}
                   >
-                    全部更新{(updatesQ.data ?? []).length}
+                    全部更新（{(settledData(updatesQ) ?? []).length}）
                   </Button>
                 </Show>
                 <Tip label={favorite() ? "取消收藏" : "收藏到工作室"}>
@@ -499,7 +509,7 @@ export function MarketDetailPage() {
                 <div class="market-import-panel__text">
                   <strong>整合包会创建独立实例并自动安装</strong>
                   <p>
-                    {oneClickVersion()
+                    {oneClickVersion() || (!versions() && !versionsQ.error)
                       ? "一键安装会下载整合包、解析版本与加载器、写入覆盖文件并下载依赖，然后启动正常的游戏安装。也可以只下载文件后手动导入。"
                       : "这个版本没有可导入的整合包文件；可打开项目页查看安装说明。"}
                   </p>
@@ -525,7 +535,9 @@ export function MarketDetailPage() {
                 <div>
                   <h2>可用版本</h2>
                   <p>
-                    {showAll()
+                    {!versions() && !versionsQ.error
+                      ? "正在读取版本列表…"
+                      : showAll()
                       ? `全部 ${versions()?.length ?? 0} 个${current().type === "modpack" ? "文件" : "版本"}`
                       : adapterInstance()
                         ? `${compatible().length} 个适配${current().type === "modpack" ? "文件" : "版本"}`
@@ -542,16 +554,16 @@ export function MarketDetailPage() {
                   </Button>
                 </Show>
                 <Show when={showAll()}>
-                  <Button size="sm" variant="ghost" icon={<AppIcon name="filter_none" size={14} />} onClick={() => setShowAll(false)}>
+                  <Button size="sm" variant="ghost" icon={<AppIcon name="tune" size={14} />} onClick={() => setShowAll(false)}>
                     只看适配版本
                   </Button>
                 </Show>
               </header>
 
-              <Show when={Boolean(id()) && !versionsQ.data && !versionsQ.error}>
+              <Show when={Boolean(id()) && !settledData(versionsQ) && !versionsQ.error}>
                 <div class="version-list" aria-busy="true">
                   <For each={[0, 1, 2]}>
-                    {() => <div class="version-row"><div class="version-row__main"><Skeleton width="26%" height={13} /><Skeleton width="42%" height={10} /></div><Skeleton width={64} height={26} radius={8} /></div>}
+                    {() => <div class="version-row"><div class="version-row__main"><Skeleton width="26%" height={13} /><Skeleton width="42%" height={10} /></div><Skeleton width={64} height={24} radius={6} /></div>}
                   </For>
                 </div>
               </Show>
@@ -560,7 +572,7 @@ export function MarketDetailPage() {
                 {(error) => <ErrorState error={error()} onRetry={() => void versionsQ.refetch()} title="无法读取版本列表" />}
               </Show>
 
-              <Show when={Boolean(versionsQ.data) && !versionsQ.error && compatible().length === 0}>
+              <Show when={Boolean(settledData(versionsQ)) && !versionsQ.error && compatible().length === 0}>
                 <EmptyState
                   compact
                   icon={<AppIcon name="inbox" size={24} />}
@@ -658,7 +670,7 @@ export function MarketDetailPage() {
         actions={<Button variant="ghost" onClick={() => setPickerOpen(false)}>取消</Button>}
       >
         <div class="instance-picker">
-          <For each={instancesQ.data ?? []}>
+          <For each={settledData(instancesQ) ?? []}>
             {(instance) => {
               const supported = () => Boolean(pending() && item() && supportsInstance(pending()!, item()!.type, instance));
               return (
@@ -700,7 +712,10 @@ export function MarketDetailPage() {
             <div class="instance-picker__row"><Skeleton width="55%" height={14} /><Skeleton width="30%" height={10} /></div>
           </div>
         </Show>
-        <Show when={!worldsQ.isLoading && (worldsQ.data?.length ?? 0) === 0}>
+        <Show when={worldsQ.error}>
+          {(error) => <ErrorState error={error()} onRetry={() => void worldsQ.refetch()} title="无法读取世界列表" />}
+        </Show>
+        <Show when={!worldsQ.isLoading && !worldsQ.error && (settledData(worldsQ)?.length ?? 0) === 0}>
           <EmptyState
             compact
             icon={<AppIcon name="public" size={24} />}
@@ -709,7 +724,7 @@ export function MarketDetailPage() {
           />
         </Show>
         <div class="instance-picker">
-          <For each={worldsQ.data ?? []}>
+          <For each={settledData(worldsQ) ?? []}>
             {(world) => (
               <button
                 type="button"

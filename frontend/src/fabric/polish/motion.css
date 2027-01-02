@@ -1,0 +1,88 @@
+/* Shared motion contract: one critically damped spring, no overshoot, no 3D. */
+html:root {
+  --motion-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --motion-speed: var(--pz-anim-speed, 1);
+  --motion-fast: calc(160ms / var(--motion-speed));
+  --motion-base: calc(260ms / var(--motion-speed));
+  --motion-slow: calc(340ms / var(--motion-speed));
+  --motion-exit: calc(180ms / var(--motion-speed));
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  html:root { --motion-spring: linear(0 0%, 0.031 3%, 0.103 6%, 0.228 10%, 0.391 15%, 0.537 20%, 0.657 25%, 0.751 30%, 0.874 40%, 0.939 50%, 0.971 60%, 0.991 75%, 1 100%); }
+}
+html:root:root:root,
+html:root:root:root[data-theme] {
+  --dusk-ease: var(--motion-spring);
+  --dusk-ease-out: var(--motion-spring);
+  --lq-ease: var(--motion-spring);
+  --fabric-ease-in: var(--motion-spring);
+  --flu-ease-exit: var(--motion-spring);
+  --flu-out: var(--motion-spring);
+  --md-ease-emphasized: var(--motion-spring);
+  --md-ease-standard: var(--motion-spring);
+}
+
+::view-transition-old(root), ::view-transition-new(root) {
+  animation-duration: var(--motion-slow);
+  animation-timing-function: var(--motion-spring);
+}
+
+/* Route changes */
+html:root .keep-alive-page[data-page-leaving] { translate: 0 var(--leave-shift, 0px); }
+
+/* Exit copies are visual only. */
+[data-motion-ghost], [data-motion-ghost] *, [data-motion-ghost]::before, [data-motion-ghost]::after,
+[data-motion-ghost] *::before, [data-motion-ghost] *::after {
+  pointer-events: none !important;
+  animation: none !important;
+  transition: none !important;
+  user-select: none !important;
+}
+[data-motion-ghost] { content-visibility: visible !important; contain: layout style; }
+
+/* Baseline state transitions for surfaces that have none of their own. */
+:where(.fk-shell, .fk-modal-layer, .fk-menu, .fk-select__panel, .fk-command-layer) :where(section, article, header, aside, nav, form, fieldset, [class*="badge"], [class*="chip"], [class*="tag"], [class*="pill"], [class*="dot"], [class*="panel"], [class*="bar"], [class*="banner"]) {
+  transition: color var(--motion-fast) var(--motion-spring), background-color var(--motion-fast) var(--motion-spring), border-color var(--motion-fast) var(--motion-spring), box-shadow var(--motion-fast) var(--motion-spring), opacity var(--motion-fast) var(--motion-spring);
+}
+html[data-fluid-ready]:root :is(button, a[href], [role="option"], [role="button"], .instance-card, .instance-row, .home-row, .account-card, .help-card, .studio-card, .fk-card--interactive) {
+  transition-property: color, background-color, border-color, box-shadow, opacity, translate, scale, filter !important;
+  transition-timing-function: var(--motion-spring) !important;
+}
+html[data-fluid-ready]:root :is(input, textarea, select, .fk-input, .fk-search, .fk-select__trigger) {
+  transition-timing-function: var(--motion-spring);
+}
+:where(button, a, summary) > svg { transition: transform var(--motion-base) var(--motion-spring), color var(--motion-fast) var(--motion-spring), opacity var(--motion-fast) var(--motion-spring); }
+
+/* In fade mode disclosures change size at once and only fade. */
+html[data-pz-anim="fade"]:root:root :is(.official-more[data-phase] .official-more__fold, .d-fold) { transition-property: opacity, visibility !important; }
+
+/* Loading */
+@keyframes motion-fade-in { from { opacity: 0; } }
+@keyframes motion-breathe { 0%, 100% { opacity: 1; scale: 1; } 50% { opacity: 0.55; scale: 0.9; } }
+html:root .morph-loader:not([data-done]) svg { animation: motion-breathe 1.4s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+html[data-pz-anim="fade"] .morph-loader:not([data-done]) svg { animation-name: dusk-pulse; }
+html:root .morph-loader[data-done] svg { animation: motion-fade-in var(--motion-base) var(--motion-spring) backwards; }
+html:root .fk-toast { animation: none !important; }
+html:root :is(.fk-tip__bubble) { transition-timing-function: var(--motion-spring); }
+html:root .fk-progress:not([data-indeterminate]) .fk-progress__fill { transition-timing-function: var(--motion-spring); }
+
+/* Motion off and reduced motion */
+html:root:is([data-motion="reduced"], [data-motion="off"], [data-pz-anim="off"]) { --motion-fast: 0ms; --motion-base: 0ms; --motion-slow: 0ms; --motion-exit: 0ms; }
+html:root:is([data-motion="reduced"], [data-motion="off"], [data-pz-anim="off"]) .morph-loader svg,
+html:root[data-fluid-ready]:is([data-motion="reduced"], [data-motion="off"], [data-pz-anim="off"]) :is(button, a[href], [role="option"], [role="button"]) {
+  transition-duration: 0ms !important;
+  transition-delay: 0ms !important;
+  animation: none !important;
+}
+html:root:is([data-motion="reduced"], [data-motion="off"], [data-pz-anim="off"]) *,
+html:root:is([data-motion="reduced"], [data-motion="off"], [data-pz-anim="off"]) *::before,
+html:root:is([data-motion="reduced"], [data-motion="off"], [data-pz-anim="off"]) *::after {
+  transition-delay: 0ms !important;
+  animation-delay: 0ms !important;
+}
+html:root[data-pz-anim="off"] *, html:root[data-pz-anim="off"] *::before, html:root[data-pz-anim="off"] *::after { transition-duration: 0ms !important; }
+@media (prefers-reduced-motion: reduce) {
+  html:root { --motion-fast: 0ms; --motion-base: 0ms; --motion-slow: 0ms; --motion-exit: 0ms; }
+  html:root .morph-loader svg { transition: none !important; animation: none !important; }
+  *, *::before, *::after { transition-delay: 0ms !important; animation-delay: 0ms !important; scroll-behavior: auto !important; }
+}

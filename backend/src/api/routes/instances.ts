@@ -70,7 +70,7 @@ export async function instanceRoutes(app: FastifyInstance, c: AppContainer): Pro
     const instance = await c.instances.require(params.id);
     let modCount = 0;
     try {
-      modCount = (await c.content.list(params.id, "mod")).length;
+      modCount = await c.content.countMods(params.id);
     } catch {
       modCount = 0;
     }

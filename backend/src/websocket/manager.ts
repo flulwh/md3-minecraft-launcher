@@ -76,12 +76,20 @@ export class WebSocketManager {
   }
 
   private broadcast(envelope: EventEnvelope): void {
+    if (this.clients.size === 0) return;
+    let frame: string | undefined;
     for (const conn of this.clients.values()) {
       const wantsInstance =
         conn.subscribedInstanceId === undefined ||
         envelope.instanceId === undefined ||
         conn.subscribedInstanceId === envelope.instanceId;
-      if (wantsInstance) this.send(conn.socket, envelope);
+      if (!wantsInstance || conn.socket.readyState !== conn.socket.OPEN) continue;
+      try {
+        frame ??= JSON.stringify(envelope);
+        conn.socket.send(frame);
+      } catch (err) {
+        this.logger.debug({ err }, "ws send failed");
+      }
     }
   }
 

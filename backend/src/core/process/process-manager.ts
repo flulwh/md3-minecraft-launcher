@@ -7,6 +7,7 @@ import { LaunchError } from "../../errors/index.js";
 import { LaunchCommand } from "../launch/launch-command-builder.js";
 import { EventBus, Events, MinecraftLogData } from "../../websocket/events.js";
 import { launchSecrets, redactProcessLine } from "./log-redaction.js";
+import { raiseProcessPriority } from "./process-priority.js";
 import { analyzeCrash, CrashDiagnosis, renderCrashReport } from "./crash-analyzer.js";
 
 export type MinecraftProcessStatus =
@@ -109,6 +110,7 @@ export class MinecraftProcessManager {
       // POSIX: separate process group so tree-kill can terminate descendants too.
       detached: process.platform !== "win32",
     });
+    raiseProcessPriority(child.pid);
 
     const proc: ManagedProcess = {
       sessionId: opts.sessionId,
@@ -219,14 +221,18 @@ export class MinecraftProcessManager {
     // consumers can still observe the terminal state without the map growing
     // unbounded for long-running processes.
     child.on("close", () => {
+      clearTimeout(runningTimer);
       const timer = setTimeout(() => {
-        if (this.sessions.get(opts.sessionId) === proc) this.sessions.delete(opts.sessionId);
+        if (this.sessions.get(opts.sessionId) === proc) {
+          this.sessions.delete(opts.sessionId);
+          this.tails.delete(opts.sessionId);
+        }
       }, 60_000);
       timer.unref?.();
     });
 
     // Consider the game "running" once it survives the immediate-failure window.
-    setTimeout(() => {
+    const runningTimer = setTimeout(() => {
       if (this.sessions.get(opts.sessionId) === proc && proc.status === "starting") {
         proc.status = "running";
         this.bus.publish(
@@ -235,7 +241,8 @@ export class MinecraftProcessManager {
           opts.instanceId,
         );
       }
-    }, 3000).unref?.();
+    }, 3000);
+    runningTimer.unref?.();
 
     return proc;
   }
@@ -350,6 +357,7 @@ export class MinecraftProcessManager {
       if (proc.status === "stopping") this.kill(sessionId);
     }, timeoutMs);
     forceTimer.unref?.();
+    proc.child.once("close", () => clearTimeout(forceTimer));
 
     return true;
   }

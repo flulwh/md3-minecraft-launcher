@@ -74,7 +74,7 @@ export class VersionManifestService {
           validate: (raw) => manifestSchema.safeParse(raw).success,
         });
         // Keep the shared copy fresh for cross-mirror fallback.
-        this.cachedFetcher.writeDisk(
+        this.cachedFetcher.writeDiskIfChanged(
           VersionManifestService.FALLBACK_KEY,
           data as VersionManifest,
         );

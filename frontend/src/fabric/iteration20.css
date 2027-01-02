@@ -17,14 +17,8 @@
 .fk-sidebar__count,
 .fk-page-meta,
 .fk-section-title__hint,
-.home-deck__label,
-.home-deck__stats dt,
-.home-deck__stats .fk-field__label,
 .home-recent__head p,
-.home-row__meta,
-.home-row__time,
 .home-quick__item small,
-.home-transfer__idle p,
 .home-servers__error,
 .page-toolbar .fk-segmented__option,
 .instance-row__tag,
@@ -147,17 +141,9 @@
 }
 
 /* 5. Page heads: one title rhythm across routes. */
-.fk-page,
 .fabric-page,
 .page {
   padding: 28px var(--fk-page-pad) 48px;
-}
-.fk-page-eyebrow,
-.fabric-page-kicker {
-  font-size: 12px;
-  font-weight: 650;
-  letter-spacing: 0.04em;
-  color: var(--md-primary);
 }
 .fk-page-title,
 .fabric-page-title {
@@ -187,12 +173,6 @@
   border-radius: 24px;
   overflow: hidden;
 }
-.home-hero__grid {
-  min-height: 332px;
-  gap: 24px;
-  padding: 28px;
-  align-items: stretch;
-}
 .home-hero__title {
   font-size: clamp(32px, 3.6vw, 44px) !important;
   line-height: 1.12;
@@ -216,30 +196,11 @@
   padding: 20px 20px 18px;
   border-radius: 20px;
 }
-.home-deck__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.home-deck__actions .launch-cluster,
-.home-deck__actions .launch-btn {
-  flex: 1 1 180px;
-  min-width: 0;
-}
 .home-deck .fk-tip {
   flex: 0 0 auto;
 }
-.home-deck__select .fk-select__trigger {
-  font-size: 20px;
-}
 
 /* 8. Home secondary surfaces: equal card padding and quieter lists. */
-.home-grid {
-  gap: 16px;
-  margin-top: 0;
-}
 .home-recent,
 .home-transfer,
 .home-quick,
@@ -248,8 +209,7 @@
   border-radius: 20px;
 }
 .home-recent__head h2,
-.home-card-head h2,
-.home-quick__title {
+.home-card-head h2 {
   font-size: 16px;
 }
 .home-row {
@@ -262,9 +222,6 @@
   padding: 10px 12px;
   gap: 12px;
 }
-.home-quick__list {
-  min-width: 0;
-}
 
 /* 9. Server card: compact query block, less page push. */
 .home-servers {
@@ -274,7 +231,6 @@
 .home-servers .home-recent__head {
   margin-bottom: 12px;
 }
-.home-servers__form,
 .home-servers .fk-field {
   gap: 8px;
 }
@@ -308,19 +264,15 @@
 }
 
 /* 11. Instance detail: hero and tabs breathe. */
-.detail-hero,
-.instance-hero {
+.detail-hero {
   padding: 20px 22px;
   border-radius: 20px;
 }
 .detail-tabs,
-.instance-tabs,
 .fk-tabs {
   gap: 6px;
 }
-.detail-tabs button,
-.instance-tabs button,
-.fk-tab {
+.detail-tabs button {
   min-height: 36px;
   border-radius: 12px;
 }
@@ -353,31 +305,19 @@
 }
 
 /* 13. Downloads: rows and filters match instance density. */
-.dl-summary,
-.downloads-hero {
-  gap: 12px;
-}
 .dl-filters {
   gap: 8px;
 }
-.download-row,
-.dl-list .download-row {
-  min-height: 68px;
-  padding: 12px 14px;
-}
 
 /* 14. Studio: overview metrics and tool cards. */
-.studio-overview,
-.studio-metrics {
+.studio-overview {
   gap: 12px;
 }
-.studio-card,
-.studio-metric {
+.studio-card {
   padding: 16px 18px;
   border-radius: 18px;
 }
-.studio-tabs,
-.studio-nav {
+.studio-tabs {
   gap: 6px;
 }
 
@@ -386,8 +326,7 @@
   padding: 18px 20px 16px;
   border-radius: 20px;
 }
-.account-card h2,
-.account-card__name {
+.account-card h2 {
   font-size: 18px;
 }
 .account-detail {
@@ -409,8 +348,7 @@
   min-height: 48px;
   padding: 8px 12px;
 }
-.set-section,
-.settings-panel {
+.set-section {
   padding: 18px 20px;
   border-radius: 18px;
 }
@@ -420,8 +358,7 @@
 }
 
 /* 17. Help: search and task cards. */
-.help-search,
-.help-page .fk-input {
+.help-search {
   min-height: 44px;
   border-radius: 14px;
 }
@@ -439,22 +376,14 @@
 
 /* 18. Dialogs and overlays: consistent inset and title. */
 .fk-dialog,
-.fk-modal,
 [role="dialog"] .fk-card {
   border-radius: 20px;
 }
-.fk-dialog__title,
-.fk-modal__title {
-  font-size: 18px;
-  font-weight: 700;
-}
-.fk-dialog__body,
-.fk-modal__body {
+.fk-dialog__body {
   font-size: 14px;
   line-height: 1.6;
 }
-.fk-menu,
-.fk-popover {
+.fk-menu {
   border-radius: 14px;
   padding: 6px;
 }
@@ -465,7 +394,6 @@
   padding-inline: 14px;
   border-radius: 12px;
 }
-.fk-btn--lg,
 .launch-btn {
   min-height: 44px;
   border-radius: 14px;
@@ -507,16 +435,6 @@
 [data-theme="dark"] .fk-nav-item__hint {
   color: color-mix(in srgb, var(--md-on-surface-variant) 92%, white);
 }
-@media (max-width: 1100px) {
-  .home-hero__grid {
-    grid-template-columns: 1fr;
-    min-height: 0;
-    padding: 22px;
-  }
-  .home-grid {
-    grid-template-columns: 1fr;
-  }
-}
 @media (max-width: 860px) {
   .fk-sidebar {
     width: 80px;
@@ -524,7 +442,6 @@
   .tb__command {
     min-width: 0;
   }
-  .fk-page,
   .fabric-page,
   .page {
     padding: 20px 16px 40px;

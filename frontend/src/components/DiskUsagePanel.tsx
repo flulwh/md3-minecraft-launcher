@@ -35,7 +35,7 @@ export function DiskUsagePanel(props: { instanceId: string; scrollKey: string })
         when={!summary.isPending}
         fallback={
           <div class="disk-panel__loading" aria-busy="true">
-            <Skeleton width="100%" height={7} radius={999} />
+            <Skeleton width="100%" height={6} radius={999} />
             <Skeleton width="62%" height={10} />
             <Skeleton width="48%" height={10} />
           </div>
@@ -43,11 +43,11 @@ export function DiskUsagePanel(props: { instanceId: string; scrollKey: string })
       >
         <Show
           when={breakdown().length > 0}
-          fallback={<p class="confirm-muted disk-panel__empty">实例尚未产生本地文件。</p>}
+          fallback={<p class="confirm-muted disk-panel__empty">{summary.isError ? "暂时无法统计磁盘占用。" : "实例尚未产生本地文件。"}</p>}
         >
           <div class="disk-bar" aria-hidden="true">
             <For each={breakdown()}>
-              {(item, index) => (
+              {(item, index) => item.sizeBytes > 0 && (
                 <span style={{ width: `${pct(item.sizeBytes)}%`, "background-color": `var(--disk-${index() % 5})` }} />
               )}
             </For>

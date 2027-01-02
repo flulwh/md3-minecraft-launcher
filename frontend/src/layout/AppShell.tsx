@@ -1,13 +1,16 @@
-import { Toaster } from "../fabrickit";
-import { ShortcutDialog } from "../components/ShortcutDialog";
+import { NAV_NAMES } from "../lib/navNames";
+import { Portal } from "solid-js/web";
+import { warm } from "../lib/deferred";
+import { LazyCommandPalette, LazyShortcutDialog, LazyToastList } from "./deferredUi";
 import { useLocation, useNavigate } from "@solidjs/router";
-import { createEffect, createSignal, For, lazy, on, onCleanup, onMount, Show, Suspense, type JSX } from "solid-js";
+import { createEffect, createSignal, For, on, onCleanup, onMount, Show, type JSX } from "solid-js";
 import { KeepAliveOutlet, prefetchKeepAlivePages } from "./KeepAlivePages";
+import { pinLeavingPage } from "../fluid/pageFlow";
 import type { DownloadProgressData, EventEnvelope } from "../api/types";
-import { CommandPalette } from "./CommandPalette";
-import { LaunchDock } from "./LaunchDock";
-import { TitleBar } from "./TitleBar";
-const SkiaShell = lazy(() => import("../skia/SkiaShell").then((mod) => ({ default: mod.SkiaShell })));
+import { SideNav } from "./SideNav";
+import { useCurrentInstance } from "./duskUi";
+import { WindowControls } from "./WindowControls";
+import { Backdrop } from "../personalize/Backdrop";
 import { downloadStore } from "../stores/downloadStore";
 import { installStore } from "../stores/installStore";
 import { launchStore } from "../stores/launchStore";
@@ -159,16 +162,17 @@ export function dispatchWsEvent(env: EventEnvelope, qc: ReturnType<typeof useQue
 }
 
 function pageTitle(path: string): string {
-  if (path === "/") return "启动";
-  if (path.startsWith("/instances/")) return "实例详情";
-  if (path.startsWith("/instances")) return "游戏";
-  if (path.startsWith("/marketplace")) return "下载";
-  if (path.startsWith("/downloads")) return "下载任务";
-  if (path.startsWith("/multiplayer")) return "联机";
-  if (path.startsWith("/studio")) return "工作室";
-  if (path.startsWith("/accounts")) return "账户";
-  if (path.startsWith("/help")) return "帮助";
-  return "设置";
+  if (path === "/") return NAV_NAMES.home;
+  if (path.startsWith("/versions")) return NAV_NAMES.versions;
+  if (path.startsWith("/instances/")) return NAV_NAMES.instanceDetail;
+  if (path.startsWith("/instances")) return NAV_NAMES.instances;
+  if (path.startsWith("/marketplace")) return NAV_NAMES.market;
+  if (path.startsWith("/downloads")) return NAV_NAMES.downloads;
+  if (path.startsWith("/multiplayer")) return NAV_NAMES.multiplayer;
+  if (path.startsWith("/studio")) return NAV_NAMES.studio;
+  if (path.startsWith("/accounts")) return NAV_NAMES.accounts;
+  if (path.startsWith("/help")) return NAV_NAMES.help;
+  return NAV_NAMES.settings;
 }
 
 export function AppShell(_props: { children?: JSX.Element }): JSX.Element {
@@ -181,6 +185,16 @@ export function AppShell(_props: { children?: JSX.Element }): JSX.Element {
   let popPending = false;
   const live = useLiveSessions();
   const downloads = useDownloads();
+  const paletteOpen = uiStore((state) => state.paletteOpen);
+  const { current, selected } = useCurrentInstance();
+  createEffect(() => {
+    const id = current()?.id;
+    if (id && id !== selected()) uiStore.getState().setCurrentInstance(id);
+  });
+  const playing = launchStore((state) => Object.values(state.byInstance).some((item) => item?.phase === "running"));
+  createEffect(() => { document.documentElement.toggleAttribute("data-lq-low", playing()); });
+  onCleanup(() => document.documentElement.removeAttribute("data-lq-low"));
+  const hasToasts = toastStore((state) => state.toasts.length > 0);
 
   onMount(() => {
     const onPopState = (): void => {
@@ -201,10 +215,15 @@ export function AppShell(_props: { children?: JSX.Element }): JSX.Element {
         if (!main) return;
         const isPop = popPending;
         popPending = false;
-        if (previousPathname !== undefined) scrollPositions.set(previousPathname, main.scrollTop);
+        // The cleanup below already recorded the previous position; read it only once.
+        if (previousPathname !== undefined && !scrollPositions.has(previousPathname)) scrollPositions.set(previousPathname, main.scrollTop);
         // Keep-alive revisits restore the previous scroll instead of jumping to the top.
         const cached = scrollPositions.get(pathname);
         main.scrollTop = cached !== undefined && (isPop || cached > 0) ? cached : 0;
+        const left = previousPathname === undefined ? undefined : scrollPositions.get(previousPathname);
+        if (left !== undefined && previousPathname !== pathname) {
+          queueMicrotask(() => pinLeavingPage(main, main.scrollTop - left));
+        }
         document.title = `${pageTitle(pathname)} · ${APP_NAME}`;
         onCleanup(() => {
           if (mainEl) scrollPositions.set(pathname, mainEl.scrollTop);
@@ -223,9 +242,10 @@ export function AppShell(_props: { children?: JSX.Element }): JSX.Element {
     wsClient.connect();
     const off = wsClient.on((env) => dispatchWsEvent(env, qc));
     onCleanup(off);
-    prefetchKeepAlivePages();
+    onCleanup(prefetchKeepAlivePages());
     const idle = window.requestIdleCallback ?? ((cb: IdleRequestCallback) => window.setTimeout(() => cb({ didTimeout: false, timeRemaining: () => 0 } as IdleDeadline), 600));
     const idleId = idle(() => {
+      warm(LazyToastList, LazyCommandPalette, LazyShortcutDialog);
       const provider = marketStore().provider;
       void qc.prefetchQuery({
         queryKey: ["market", "home", { provider }],
@@ -303,7 +323,7 @@ export function AppShell(_props: { children?: JSX.Element }): JSX.Element {
       if (!typing && e.key === "Enter" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
         const target = e.target as HTMLElement | null;
         if (target && (["INPUT", "TEXTAREA", "SELECT", "BUTTON", "A"].includes(target.tagName) || target.isContentEditable)) return;
-        if (document.querySelector("[role='dialog'], [role='listbox']")) return;
+        if (document.querySelector("[role='dialog'], [role='listbox'], [role='menu']")) return;
         const selected = uiStore.getState().currentInstanceId;
         if (!selected) return;
         e.preventDefault();
@@ -349,14 +369,15 @@ export function AppShell(_props: { children?: JSX.Element }): JSX.Element {
   });
 
   return (
-    <div class="fk-shell">
-      <Suspense fallback={null}>
-        <SkiaShell />
-      </Suspense>
+    <div class="fk-shell" data-route={location.pathname === "/" ? "home" : "page"}>
+      <div class="dusk-backdrop" aria-hidden="true">
+        <Backdrop />
+      </div>
       <a class="fk-skip" href="#main-content" onClick={(event) => { event.preventDefault(); mainEl?.focus(); }}>
         跳转到主要内容
       </a>
-      <TitleBar />
+      <WindowControls />
+      <SideNav onShortcuts={() => setShortcutsOpen(true)} />
       <div class="fk-shell__body">
         <main
           class="fk-main"
@@ -367,12 +388,16 @@ export function AppShell(_props: { children?: JSX.Element }): JSX.Element {
           <KeepAliveOutlet />
         </main>
       </div>
-      <LaunchDock />
-      <CommandPalette />
-      <ShortcutDialog open={shortcutsOpen()} onClose={() => setShortcutsOpen(false)} />
+      <LazyCommandPalette when={paletteOpen()} />
+      <LazyShortcutDialog when={shortcutsOpen()} open={shortcutsOpen()} onClose={() => setShortcutsOpen(false)} />
       <UpdatePrompt />
       <MemoryCleanBanner />
-      <Toaster />
+      {/* The live region exists up front so the first toast is announced. */}
+      <Portal>
+        <div class="fk-toaster" aria-live="polite" aria-label="通知">
+          <LazyToastList when={hasToasts()} />
+        </div>
+      </Portal>
     </div>
   );
 }

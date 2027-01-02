@@ -52,7 +52,6 @@
 @keyframes fui-badge-breathe { 50% { opacity: 0.3; } }
 
 /* ---------- Count: a number on an icon button ---------- */
-.badge-anchor:where(.fui-badge, .fui-badge *) { position: relative; display: inline-grid; }
 .badge-count:where(.fui-badge, .fui-badge *) {
   --h: 18px;
   position: absolute;

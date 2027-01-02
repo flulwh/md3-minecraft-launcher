@@ -7,7 +7,7 @@ export {
   Checkbox, ChipToggle, FileDrop, SearchInput, Segmented, Select, Slider, Switch, TextArea, TextInput,
 } from "./fields";
 export type { SelectOption, SegmentedOption, TextInputProps } from "./fields";
-export { Confirm, Dialog, Menu, MenuItem, MenuSeparator, Tip, Toaster } from "./overlays";
+export { Confirm, Dialog, Menu, MenuItem, MenuSeparator, Tip } from "./overlays";
 export type { DialogProps, MenuProps } from "./overlays";
 export { Tabs } from "./tabs";
 export type { TabItem } from "./tabs";

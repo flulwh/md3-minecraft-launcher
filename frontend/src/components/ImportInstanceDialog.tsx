@@ -74,7 +74,7 @@ export function ImportInstanceDialog(props: { open: boolean; onClose: () => void
             fullWidth
             value={source()}
             onInput={(event) => setSource(event.currentTarget.value)}
-            placeholder="Modrinth / CurseForge / Technic / FTB 链接，或 ftb:编号"
+            placeholder="粘贴整合包链接或 ftb:编号"
             aria-label="整合包链接或项目 ID"
             disabled={busy()}
             onKeyDown={(event) => {
@@ -96,7 +96,7 @@ export function ImportInstanceDialog(props: { open: boolean; onClose: () => void
         </Show>
         <p class="import-note">
           <AppIcon name="info" size={13} />
-          导入后会创建独立实例并解析 Minecraft 版本与加载器。CurseForge 需要 CURSEFORGE_API_KEY；FTB 请使用 ftb:编号 或官网链接。
+          <span>导入后会创建独立实例并解析 Minecraft 版本与加载器。CurseForge 需要 CURSEFORGE_API_KEY；FTB 请使用 ftb:编号 或官网链接。</span>
         </p>
       </div>
     </Dialog>

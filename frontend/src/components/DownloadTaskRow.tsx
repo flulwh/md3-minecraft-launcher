@@ -1,4 +1,4 @@
-import { Show, onCleanup, onMount } from "solid-js";
+import { Show, batch, createMemo, onCleanup, onMount } from "solid-js";
 import type { DownloadTaskSnapshot } from "../api/types";
 import { AppIcon } from "../design-system/AppIcon";
 import { basename, fmtBytes, fmtEta, fmtSpeed } from "../lib/format";
@@ -10,7 +10,7 @@ import { Badge, IconButton, ProgressBar, Tip, type BadgeTone } from "../fabricki
 const KIND_META: Record<string, { icon: string; label: string }> = {
   client: { icon: "sports_esports", label: "游戏本体" },
   "client-mappings": { icon: "description", label: "映射表" },
-  library: { icon: "extension", label: "组件库" },
+  library: { icon: "layers", label: "组件库" },
   native: { icon: "memory", label: "本地库" },
   "asset-index": { icon: "list_alt", label: "资源索引" },
   asset: { icon: "image", label: "资源文件" },
@@ -50,16 +50,47 @@ interface DownloadTaskRowProps {
   onHeight?: (taskId: string, height: number) => void;
 }
 
+// One observer serves every row, so a burst of resizes recomputes the list once.
+type HeightSink = (height: number) => void;
+const sinks = new Map<Element, HeightSink>();
+let shared: { observer: ResizeObserver; ctor: typeof ResizeObserver } | undefined;
+
+function observeHeight(el: Element, sink: HeightSink): () => void {
+  if (shared?.ctor !== ResizeObserver) {
+    sinks.clear();
+    shared = {
+      ctor: ResizeObserver,
+      observer: new ResizeObserver((entries) => batch(() => {
+        for (const entry of entries) {
+          const borderBox = entry.borderBoxSize?.[0];
+          sinks.get(entry.target)?.(borderBox ? borderBox.blockSize : entry.contentRect.height);
+        }
+      })),
+    };
+  }
+  const { observer } = shared;
+  sinks.set(el, sink);
+  observer.observe(el);
+  return () => {
+    sinks.delete(el);
+    observer.unobserve(el);
+    if (sinks.size === 0) {
+      observer.disconnect();
+      if (shared?.observer === observer) shared = undefined;
+    }
+  };
+}
+
 export function DownloadTaskRow(props: DownloadTaskRowProps) {
   // Subscribe only to this task's live progress so each progress frame only
   // updates this row instead of the whole page. This keeps the list smooth
   // (and other pages responsive) while batch asset downloads stream in.
   const live = downloadStore((s) => s.overrides[props.task.taskId]);
   // Progress frames contain counters, not the file path; keep API metadata.
-  const t = (): DownloadTaskSnapshot => {
+  const t = createMemo((): DownloadTaskSnapshot => {
     const l = live();
     return l ? { ...props.task, ...l, dest: props.task.dest } : props.task;
-  };
+  });
   const meta = () => KIND_META[t().kind] ?? FALLBACK_META;
   const indeterminate = () =>
     (t().status === "pending" || t().status === "downloading") && t().totalBytes === null;
@@ -88,14 +119,7 @@ export function DownloadTaskRow(props: DownloadTaskRowProps) {
     if (!el) return;
     reportHeight(el.getBoundingClientRect().height);
     if (typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (!entry) return;
-      const borderBox = entry.borderBoxSize?.[0];
-      reportHeight(borderBox ? borderBox.blockSize : entry.contentRect.height);
-    });
-    observer.observe(el);
-    onCleanup(() => observer.disconnect());
+    onCleanup(observeHeight(el, reportHeight));
   });
 
   return (

@@ -1,20 +1,16 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { findRippleHost, rippleGeometry } from "../src/interaction/ripple";
+import { bindFluid } from "../src/fluid/bindFluid";
 
-describe("material ripple", () => {
-  it("covers the farthest corner from the pointer", () => {
-    const geometry = rippleGeometry({ left: 0, top: 0, width: 100, height: 40 }, 10, 20);
-    expect(geometry.x).toBe(10);
-    expect(geometry.y).toBe(20);
-    expect(geometry.size).toBeCloseTo(Math.hypot(90, 20) * 2);
-  });
-
-  it("ignores disabled hosts", () => {
-    const button = document.createElement("button");
-    button.disabled = true;
-    document.body.append(button);
-    expect(findRippleHost(button)).toBeNull();
-    button.remove();
+describe("removed effects", () => {
+  it("adds no ripple, glow or flowing pill layers", () => {
+    document.body.innerHTML = '<main class="fk-main"><nav class="fk-topnav"><button>go</button></nav></main>';
+    const stop = bindFluid();
+    window.dispatchEvent(new MouseEvent("pointermove", { clientX: 20, clientY: 20 }));
+    document.querySelector("button")!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    expect(document.querySelector(".md-ripple, .space-glow, .fk-flow-pill")).toBeNull();
+    stop();
+    expect(document.documentElement.dataset.fluidReady).toBeUndefined();
+    document.body.innerHTML = "";
   });
 });

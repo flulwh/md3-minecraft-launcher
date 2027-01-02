@@ -1,6 +1,8 @@
-import { createSignal, For, onMount, Show, type JSX } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onMount, Show, type JSX } from "solid-js";
+import { animateSurface } from "../fluid/compositor";
+import { motionAllows } from "../fluid/prefs";
 import { AppIcon } from "../design-system/AppIcon";
-import { Button, EmptyState, TextInput, cx } from "../fabrickit";
+import { Button, EmptyState, Spinner, TextInput, cx } from "../fabrickit";
 import { serverApi } from "../api/launcherApi";
 import { toolkitApi } from "../api/toolkitApi";
 import type { ServerStatus } from "../api/types";
@@ -70,17 +72,31 @@ function connectTarget(entry: ServerEntry): string {
   return entry.explicitPort ? `${entry.host}:${entry.port}` : entry.host;
 }
 
-export function ServerStatusCard(props: { instanceId?: string }): JSX.Element {
+export function ServerStatusCard(props: { instanceId?: string; focus?: string }): JSX.Element {
   const [servers, setServers] = createSignal<ServerEntry[]>(loadServers());
   const [statusBy, setStatusBy] = createSignal<Record<string, ServerStatus>>({});
   const [pinging, setPinging] = createSignal<Record<string, boolean>>({});
   const [hostInput, setHostInput] = createSignal("");
   const [error, setError] = createSignal<string | null>(null);
 
+  // Keep the last message so it stays readable while the slot collapses.
+  const shownError = createMemo<string | null>((previous) => error() ?? previous, null);
+  const [brokenIcons, setBrokenIcons] = createSignal<Record<string, boolean>>({});
+
+  let section: HTMLElement | undefined;
+  const focused = (entry: ServerEntry): boolean => Boolean(props.focus) && connectTarget(entry).toLowerCase().includes(props.focus!.toLowerCase());
+  createEffect(() => {
+    const target = props.focus;
+    if (!target) return;
+    if (!loadServers().some(focused)) setHostInput(target);
+    queueMicrotask(() => section?.scrollIntoView?.({ block: "start", behavior: motionAllows() ? "smooth" : "auto" }));
+  });
+
   const keyOf = (entry: ServerEntry): string => `${entry.host}:${entry.port}`;
 
   const ping = async (entry: ServerEntry): Promise<void> => {
     const key = keyOf(entry);
+    if (pinging()[key]) return;
     setPinging((prev) => ({ ...prev, [key]: true }));
     try {
       const status = await serverApi.status(entry.host, entry.explicitPort ? entry.port : undefined);
@@ -133,6 +149,20 @@ export function ServerStatusCard(props: { instanceId?: string }): JSX.Element {
     void ping(parsed);
   };
 
+  const anyPinging = () => Object.values(pinging()).some(Boolean);
+
+  const leaveThenRemove = (entry: ServerEntry, row: HTMLElement | null): void => {
+    if (row?.hasAttribute("data-leaving")) return;
+    const animation = row ? animateSurface(row, { opacity: 1 }, { opacity: 0 }, "glide", 160, 0, "forwards") : undefined;
+    if (!row || !animation) {
+      removeServer(entry);
+      return;
+    }
+    row.setAttribute("data-leaving", "");
+    const done = () => removeServer(entry);
+    animation.finished.then(done, done);
+  };
+
   const removeServer = (entry: ServerEntry): void => {
     const next = servers().filter((item) => keyOf(item) !== keyOf(entry));
     setServers(next);
@@ -155,13 +185,13 @@ export function ServerStatusCard(props: { instanceId?: string }): JSX.Element {
   };
 
   return (
-    <section class="fk-card home-servers" aria-labelledby="home-servers-title">
+    <section ref={section} class="fk-card home-servers" aria-labelledby="home-servers-title">
       <header class="home-recent__head">
         <div>
           <h2 id="home-servers-title">服务器状态</h2>
           <p>查询多人服务器的在线状态、延迟与版本</p>
         </div>
-        <Button variant="link" icon={<AppIcon name="refresh" size={13} />} onClick={() => void pingAll()}>
+        <Button variant="link" class={cx("home-servers__refresh", anyPinging() && "is-pinging")} disabled={servers().length === 0} icon={<AppIcon name="refresh" size={13} />} onClick={() => void pingAll()}>
           全部刷新
         </Button>
       </header>
@@ -170,7 +200,7 @@ export function ServerStatusCard(props: { instanceId?: string }): JSX.Element {
           label="服务器地址"
           placeholder="例如 mc.example.com 或 mc.example.com:25565"
           value={hostInput()}
-          onInput={(event) => setHostInput(event.currentTarget.value)}
+          onInput={(event) => { setHostInput(event.currentTarget.value); setError(null); }}
           onKeyDown={(event: KeyboardEvent) => {
             if (event.key === "Enter") addServer();
           }}
@@ -179,9 +209,13 @@ export function ServerStatusCard(props: { instanceId?: string }): JSX.Element {
           添加
         </Button>
       </div>
-      <Show when={error()}>
-        <p class="home-servers__error" role="alert">{error()}</p>
-      </Show>
+      <div class="d-fold home-servers__alert" data-open={error() ? "" : undefined} aria-hidden={!error() || undefined}>
+        <div class="d-fold__inner">
+          <Show when={shownError()}>
+            <p class="home-servers__error" role={error() ? "alert" : undefined}>{shownError()}</p>
+          </Show>
+        </div>
+      </div>
       <Show
         when={servers().length > 0}
         fallback={
@@ -198,16 +232,16 @@ export function ServerStatusCard(props: { instanceId?: string }): JSX.Element {
             {(entry) => {
               const key = keyOf(entry);
               return (
-                <li class="home-servers__row">
+                <li class="home-servers__row" data-focused={focused(entry) ? "" : undefined} data-pinging={pinging()[key] ? "" : undefined} aria-busy={Boolean(pinging()[key])}>
                   <div class="home-servers__main">
                     <div class="home-servers__identity">
-                      <Show when={statusBy()[key]?.favicon} fallback={<span class="home-servers__icon home-servers__icon--empty" aria-hidden="true" />}>
-                        {(favicon) => <img class="home-servers__icon" src={favicon()} alt="" />}
+                      <Show when={brokenIcons()[statusBy()[key]?.favicon ?? ""] ? null : statusBy()[key]?.favicon} fallback={<span class="home-servers__icon home-servers__icon--empty" aria-hidden="true" />}>
+                        {(favicon) => <img class="home-servers__icon" src={favicon()} alt="" onError={() => { const src = favicon(); setBrokenIcons((prev) => ({ ...prev, [src]: true })); }} />}
                       </Show>
                       <div class="home-servers__copy">
-                        <span class="home-servers__addr">{entry.explicitPort ? key : entry.host}</span>
+                        <span class="home-servers__addr" title={connectTarget(entry)}>{entry.explicitPort ? key : entry.host}</span>
                         <Show when={statusBy()[key]}
-                          fallback={<span class="home-servers__muted">{pinging()[key] ? "查询中…" : "未查询"}</span>}
+                          fallback={<span class="home-servers__muted" data-loading={pinging()[key] ? "" : undefined}><Show when={pinging()[key]} fallback="未查询"><Spinner size={11} />查询中…</Show></span>}
                         >
                           {(status) => (
                             <span class={cx("home-servers__state", status().online ? "is-online" : "is-offline")}>
@@ -224,21 +258,21 @@ export function ServerStatusCard(props: { instanceId?: string }): JSX.Element {
                           )}
                         </Show>
                         <Show when={statusBy()[key]?.online && statusBy()[key]?.motd}>
-                          <span class="home-servers__motd">{statusBy()[key]?.motd}</span>
+                          <span class="home-servers__motd" title={statusBy()[key]?.motd ?? undefined}>{statusBy()[key]?.motd}</span>
                         </Show>
                       </div>
                     </div>
                   </div>
                   <div class="home-servers__actions">
                     <Show when={props.instanceId}>
-                      <Button variant="primary" size="sm" icon={<AppIcon name="play_arrow" size={13} />} onClick={() => void quickConnect(entry)}>
+                      <Button variant="soft" size="sm" icon={<AppIcon name="play_arrow" size={13} />} onClick={() => void quickConnect(entry)}>
                         连接
                       </Button>
                     </Show>
-                    <Button variant="ghost" size="sm" icon={<AppIcon name="refresh" size={13} />} onClick={() => void ping(entry)}>
+                    <Button variant="ghost" size="sm" class={cx("home-servers__refresh", pinging()[key] && "is-pinging")} icon={<AppIcon name="refresh" size={13} />} onClick={() => void ping(entry)}>
                       刷新
                     </Button>
-                    <Button variant="ghost" size="sm" icon={<AppIcon name="delete" size={13} />} onClick={() => removeServer(entry)}>
+                    <Button variant="ghost" size="sm" icon={<AppIcon name="delete" size={13} />} onClick={(event: MouseEvent) => leaveThenRemove(entry, (event.currentTarget as HTMLElement).closest("li"))}>
                       移除
                     </Button>
                   </div>

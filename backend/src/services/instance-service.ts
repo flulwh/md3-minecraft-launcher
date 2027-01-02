@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { externalGameDir, isStrictlyInside, samePath } from "../utils/game-dir.js";
 import path from "node:path";
 import { z } from "zod";
 import { AppConfig } from "../config/env.js";
@@ -8,6 +9,7 @@ import { AppError, InstanceNotFoundError, ValidationError } from "../errors/inde
 import { EventBus, Events } from "../websocket/events.js";
 import type { MinecraftProcessManager } from "../core/process/process-manager.js";
 import type { InstallationManager } from "../installation/manager.js";
+import type { StaleInstall } from "../instance/install-presence.js";
 
 export const instanceCreateSchema = z.object({
   name: z.string().min(1).max(64),
@@ -88,6 +90,24 @@ export class InstanceService {
     this.processes = processes;
   }
 
+  /** Lets reads report a READY row whose files are gone, without rewriting it. */
+  setReadinessProbe(probe: (target: InstanceDto) => Promise<StaleInstall>): void {
+    this.readinessProbe = probe;
+  }
+
+  private readinessProbe?: (target: InstanceDto) => Promise<StaleInstall>;
+
+  private async withLiveStatus(dto: InstanceDto): Promise<InstanceDto> {
+    if (dto.status !== "READY" || !this.readinessProbe || this.installs?.hasSession(dto.id)) return dto;
+    try {
+      const stale = await this.readinessProbe(dto);
+      return stale ? { ...dto, ...stale } : dto;
+    } catch (err) {
+      this.logger.warn({ id: dto.id, err }, "could not verify installed files");
+      return dto;
+    }
+  }
+
   private installs?: InstallationManager;
   private processes?: MinecraftProcessManager;
 
@@ -123,11 +143,11 @@ export class InstanceService {
 
   async list(): Promise<InstanceDto[]> {
     const rows = await this.db.client.instance.findMany({ orderBy: { createdAt: "desc" } });
-    return rows.map((r) => this.toDto(r));
+    return Promise.all(rows.map((r) => this.withLiveStatus(this.toDto(r))));
   }
 
   async get(id: string): Promise<InstanceDto> {
-    return this.toDto(await this.require(id));
+    return this.withLiveStatus(this.toDto(await this.require(id)));
   }
 
   async update(id: string, patch: InstancePatchInput): Promise<InstanceDto> {
@@ -158,18 +178,23 @@ export class InstanceService {
       },
     });
     this.bus.publish(Events.INSTANCE_UPDATED, { id, action: "updated" }, id);
-    return this.toDto(row);
+    return this.withLiveStatus(this.toDto(row));
   }
 
   async delete(id: string): Promise<void> {
-    await this.require(id);
+    const row = await this.require(id);
     await this.assertIdle(id);
     await this.db.client.instance.delete({ where: { id } });
     // Remove the instance's on-disk game files (including saves) together with
     // the database row. This is destructive and confirmed on the client side.
     const dir = path.join(this.config.instancesDir, id);
     assertInsideInstances(this.config.instancesDir, dir);
-    await fs.promises.rm(dir, { recursive: true, force: true });
+    const custom = externalGameDir(this.config, id, row);
+    if (custom && (samePath(dir, custom) || isStrictlyInside(dir, custom))) {
+      this.logger.warn({ id }, "custom game dir lies inside the instance directory; files kept");
+    } else {
+      await fs.promises.rm(dir, { recursive: true, force: true });
+    }
     this.logger.info({ id }, "instance deleted (files removed)");
     this.bus.publish(Events.INSTANCE_UPDATED, { id, action: "deleted" }, id);
   }
@@ -315,7 +340,7 @@ export class InstanceService {
 }
 
 function parseJsonArray(value: string | null): string[] {
-  if (!value) return [];
+  if (!value || value === "[]") return [];
   try {
     const parsed: unknown = JSON.parse(value);
     return Array.isArray(parsed) ? parsed.filter((v): v is string => typeof v === "string") : [];
@@ -325,7 +350,7 @@ function parseJsonArray(value: string | null): string[] {
 }
 
 function parseJsonObject(value: string | null): Record<string, string> {
-  if (!value) return {};
+  if (!value || value === "{}") return {};
   try {
     const parsed: unknown = JSON.parse(value);
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return {};

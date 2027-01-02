@@ -3,6 +3,7 @@ import { ApiError } from "../api/http";
 import { launchApi } from "../api/launcherApi";
 import type { PreflightCheck, PublicAccount } from "../api/types";
 import { qk } from "../hooks/queries";
+import { bindQueryCache } from "./queryCache";
 import { launchStore, markLaunchStart } from "../stores/launchStore";
 import { toastStore } from "../stores/toastStore";
 import { uiStore } from "../stores/uiStore";
@@ -16,6 +17,7 @@ let deps: ActionDeps | null = null;
 
 export function bindActions(d: ActionDeps): void {
   deps = d;
+  bindQueryCache(d.qc);
 }
 
 function getDeps(): ActionDeps | null {

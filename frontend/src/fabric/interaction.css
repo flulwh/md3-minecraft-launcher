@@ -9,32 +9,8 @@
   --md-state-hover: 0.08;
   --md-state-focus: 0.12;
   --md-state-press: 0.12;
-  --md-ease-emphasized: cubic-bezier(0.2, 0, 0, 1);
-  --md-ease-standard: cubic-bezier(0.2, 0, 0, 1);
-}
-
-.md-ripple-host { position: relative; }
-.md-ripple-layer {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  border-radius: inherit;
-  pointer-events: none;
-  z-index: 2;
-}
-.md-ripple {
-  position: absolute;
-  border-radius: 50%;
-  background: var(--md-ripple);
-  transform: scale(0);
-  opacity: 1;
-  animation: md-ripple 480ms var(--md-ease-emphasized) forwards;
-  will-change: transform, opacity;
-}
-@keyframes md-ripple {
-  0% { transform: scale(0); opacity: 1; }
-  62% { transform: scale(1); opacity: 0.85; }
-  100% { transform: scale(1); opacity: 0; }
+  --md-ease-emphasized: cubic-bezier(0.32, 0.72, 0, 1);
+  --md-ease-standard: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .fk-btn,
@@ -66,61 +42,12 @@
     transform 120ms var(--md-ease-standard);
 }
 
-.fk-btn--primary,
-.launch-btn {
-  --md-ripple: color-mix(in srgb, var(--md-on-primary) 28%, transparent);
-}
-.fk-btn--danger { --md-ripple: color-mix(in srgb, var(--md-on-error) 28%, transparent); }
-.fk-btn--soft {
-  --md-ripple: color-mix(in srgb, var(--md-on-secondary-container) 18%, transparent);
-}
-.fk-btn--ghost,
-.fk-btn--link {
-  --md-ripple: color-mix(in srgb, var(--md-primary) 16%, transparent);
-}
-.fk-nav-item[data-active],
-.settings-nav__item[aria-current="true"],
-.market-rail__item[data-active] {
-  --md-ripple: color-mix(in srgb, var(--md-on-primary-container) 18%, transparent);
-}
-
-.fk-btn[data-pressed],
-.launch-btn[data-pressed],
-.fk-icon-btn[data-pressed],
-.tb__ghost[data-pressed],
-.tb__command[data-pressed] {
-  transform: scale(0.98);
-}
-.fk-btn--primary[data-pressed],
-.launch-btn[data-pressed] {
-  background: color-mix(in srgb, var(--md-primary) 84%, var(--md-on-primary));
-}
-.fk-btn--soft[data-pressed] {
-  background: color-mix(in srgb, var(--md-secondary-container) 74%, var(--md-on-surface));
-}
-.fk-btn--ghost[data-pressed],
-.fk-btn--link[data-pressed] {
-  background: color-mix(in srgb, var(--md-primary) 12%, transparent);
-}
-.fk-icon-btn[data-pressed],
-.tb__ghost[data-pressed] {
-  background: color-mix(in srgb, var(--md-on-surface) 12%, transparent);
-}
-.fk-nav-item[data-pressed],
-.home-row[data-pressed],
-.home-quick__item[data-pressed],
-.instance-card[data-pressed],
-.market-item-card[data-pressed] {
-  transform: scale(0.995);
-}
-
 .fk-btn:hover,
 .fk-icon-btn:hover,
 .tb__ghost:hover,
 .tb__command:hover {
   filter: none;
 }
-.fk-btn--primary:hover,
 .launch-btn:hover {
   background: color-mix(in srgb, var(--md-primary) 92%, var(--md-on-primary));
 }
@@ -150,65 +77,6 @@
     background-color 220ms var(--md-ease-emphasized),
     color 180ms var(--md-ease-standard),
     transform 120ms var(--md-ease-standard);
-}
-
-.fk-sidebar {
-  transition: width 280ms var(--md-ease-emphasized);
-}
-
-[data-motion-page] {
-  animation: md-fade-through 240ms var(--md-ease-emphasized) both;
-}
-@keyframes md-fade-through {
-  from { opacity: 1; transform: translateY(8px); }
-  to { opacity: 1; transform: none; }
-}
-html[data-motion="balanced"] [data-motion-page] {
-  animation-name: md-fade-only;
-}
-@keyframes md-fade-only {
-  from { opacity: 1; transform: translateY(4px); }
-  to { opacity: 1; transform: none; }
-}
-
-.home-hero__title,
-.home-hero__sub,
-.home-hero__facts,
-.home-hero__actions,
-.home-deck {
-  animation: md-rise 320ms var(--md-ease-emphasized) both;
-}
-.home-hero__sub { animation-delay: 40ms; }
-.home-hero__facts { animation-delay: 70ms; }
-.home-hero__actions { animation-delay: 100ms; }
-.home-deck { animation-delay: 60ms; }
-@keyframes md-rise {
-  from { opacity: 0; transform: translateY(10px); }
-  to { opacity: 1; transform: none; }
-}
-
-.fk-dialog,
-.fk-command {
-  animation: md-dialog-in 240ms var(--md-ease-emphasized) both;
-}
-@keyframes md-dialog-in {
-  from { opacity: 0; transform: translateY(12px) scale(0.98); }
-  to { opacity: 1; transform: none; }
-}
-
-.fk-toast {
-  animation: md-toast-in 220ms var(--md-ease-emphasized) both;
-}
-@keyframes md-toast-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: none; }
-}
-
-.launch-btn {
-  transition:
-    background-color 180ms var(--md-ease-standard),
-    transform 120ms var(--md-ease-standard),
-    filter 180ms var(--md-ease-standard);
 }
 
 html[data-motion="reduced"] .md-ripple,

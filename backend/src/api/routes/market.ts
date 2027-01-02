@@ -25,6 +25,8 @@ const installSchema = z.object({
   versionId: z.string().min(1),
   /** Data packs install into a specific world save. */
   worldName: z.string().min(1).max(200).optional(),
+  /** Lets hybrid mod/data pack projects install as a data pack. */
+  type: z.enum(MARKET_CONTENT_TYPES).optional(),
 });
 
 const modpackInstallSchema = z.object({
@@ -141,7 +143,7 @@ export async function marketRoutes(app: FastifyInstance, c: AppContainer): Promi
       body.provider as MarketProviderId,
       body.projectId,
       body.versionId,
-      body.worldName ? { worldName: body.worldName } : {},
+      { ...(body.worldName ? { worldName: body.worldName } : {}), ...(body.type ? { type: body.type } : {}) },
     );
     return ok(reply, result, 201);
   });

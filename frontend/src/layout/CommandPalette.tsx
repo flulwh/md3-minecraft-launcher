@@ -1,3 +1,4 @@
+import { NAV_NAMES } from "../lib/navNames";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, type JSX } from "solid-js";
 import { Portal } from "solid-js/web";
 import { useNavigate } from "@solidjs/router";
@@ -34,17 +35,17 @@ export function CommandPalette(): JSX.Element {
 
   const commands = createMemo<Command[]>(() => {
     const nav: Command[] = [
-      { id: "nav-home", icon: "home", label: "前往启动页", group: "页面", run: () => navigate("/") },
-      { id: "nav-instances", icon: "widgets", label: "前往实例", group: "页面", run: () => navigate("/instances") },
-      { id: "nav-marketplace", icon: "storefront", label: "前往市场", group: "页面", run: () => navigate("/marketplace") },
-      { id: "nav-downloads", icon: "download", label: "前往下载", group: "页面", run: () => navigate("/marketplace") },
-      { id: "nav-tasks", icon: "downloading", label: "前往下载任务", group: "页面", run: () => navigate("/downloads") },
-      { id: "nav-multiplayer", icon: "public", label: "前往联机", group: "页面", run: () => navigate("/multiplayer") },
-      { id: "nav-accounts", icon: "person", label: "前往账户", group: "页面", run: () => navigate("/accounts") },
-      { id: "nav-studio", icon: "auto_fix", label: "前往工作室", hint: "集合、统计与工具", group: "页面", run: () => navigate("/studio") },
-      { id: "nav-settings", icon: "settings", label: "前往设置", group: "页面", run: () => navigate("/settings") },
-      { id: "nav-help", icon: "help", label: "前往帮助", hint: "安装、导入与排查", group: "页面", run: () => navigate("/help") },
-      { id: "nav-utilities", icon: "handyman", label: "前往实用工具", hint: "设置页中的换算、哈希与目录", group: "页面", run: () => navigate("/settings?tab=utilities") },
+      { id: "nav-home", icon: "home", label: `前往${NAV_NAMES.home}`, group: "页面", run: () => navigate("/") },
+      { id: "nav-instances", icon: "widgets", label: `前往${NAV_NAMES.instances}`, group: "页面", run: () => navigate("/instances") },
+      { id: "nav-marketplace", icon: "storefront", label: `前往${NAV_NAMES.market}`, group: "页面", run: () => navigate("/marketplace") },
+      { id: "nav-downloads", icon: "download", label: `前往${NAV_NAMES.versions}`, group: "页面", run: () => navigate("/versions") },
+      { id: "nav-tasks", icon: "downloading", label: `前往${NAV_NAMES.downloads}`, group: "页面", run: () => navigate("/downloads") },
+      { id: "nav-multiplayer", icon: "public", label: `前往${NAV_NAMES.multiplayer}`, group: "页面", run: () => navigate("/multiplayer") },
+      { id: "nav-accounts", icon: "account_circle", label: `前往${NAV_NAMES.accounts}`, group: "页面", run: () => navigate("/accounts") },
+      { id: "nav-studio", icon: "space_dashboard", label: `前往${NAV_NAMES.studio}`, hint: "集合、统计与工具", group: "页面", run: () => navigate("/studio") },
+      { id: "nav-settings", icon: "settings", label: `前往${NAV_NAMES.settings}`, group: "页面", run: () => navigate("/settings") },
+      { id: "nav-help", icon: "help", label: `前往${NAV_NAMES.help}`, hint: "安装、导入与排查", group: "页面", run: () => navigate("/help") },
+      { id: "nav-utilities", icon: "handyman", label: `前往${NAV_NAMES.utilities}`, hint: "设置页中的换算、哈希与目录", group: "页面", run: () => navigate("/settings?tab=utilities") },
     ];
     const actions: Command[] = [
       {
@@ -59,7 +60,7 @@ export function CommandPalette(): JSX.Element {
         id: "action-theme",
         icon: "palette",
         label: "切换浅色 / 深色主题",
-        hint: "当前跟随标题栏按钮",
+        hint: "也可以在侧栏菜单切换",
         group: "操作",
         run: () => {
           const current = document.documentElement.dataset.theme;
@@ -164,6 +165,10 @@ export function CommandPalette(): JSX.Element {
   };
 
   const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.isComposing) return;
+    if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+      queueMicrotask(() => document.getElementById(`command-option-${activeIndex()}`)?.scrollIntoView?.({ block: "nearest" }));
+    }
     if (event.key === "ArrowDown") {
       event.preventDefault();
       setActiveIndex((index) => Math.min(index + 1, filtered().length - 1));

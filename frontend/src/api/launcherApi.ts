@@ -88,6 +88,25 @@ export const playtimeApi = {
   get: (): Promise<PlaytimeStats> => http.get("/api/v1/launch/playtime"),
 };
 
+export interface TerracottaStatus {
+  version: string;
+  phase: string;
+  ready: boolean;
+  room: string | null;
+  url: string | null;
+  difficulty: string | null;
+  message: string | null;
+  members: Array<{ id: string; name: string; kind: string }>;
+}
+
+export const terracottaApi = {
+  status: (): Promise<TerracottaStatus> => http.get("/api/v1/terracotta/status"),
+  prepare: (): Promise<TerracottaStatus> => http.post("/api/v1/terracotta/prepare"),
+  host: (player: string): Promise<TerracottaStatus> => http.post("/api/v1/terracotta/host", { player }),
+  join: (room: string, player: string): Promise<TerracottaStatus> => http.post("/api/v1/terracotta/join", { room, player }),
+  idle: (): Promise<TerracottaStatus> => http.post("/api/v1/terracotta/idle"),
+};
+
 export const serverApi = {
   status: (host: string, port?: number): Promise<ServerStatus> => {
     const query = port === undefined

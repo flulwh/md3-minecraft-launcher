@@ -24,14 +24,15 @@ export async function ensureSchema(client: PrismaClient, rootDir: string, logger
     .map((entry) => entry.name)
     .sort();
 
+  const statements: string[] = [];
   for (const folder of folders) {
     const file = path.join(migrationsDir, folder, "migration.sql");
     if (!fs.existsSync(file)) continue;
-    const sql = fs.readFileSync(file, "utf8");
-    for (const statement of splitSql(sql)) {
-      await client.$executeRawUnsafe(statement);
-    }
+    statements.push(...splitSql(fs.readFileSync(file, "utf8")));
   }
+  // A single commit for the whole schema. The tables are empty here, so the
+  // foreign-key toggles in the migrations have no rows to affect.
+  await client.$transaction(statements.map((statement) => client.$executeRawUnsafe(statement)));
   logger.info({ migrations: folders.length }, "database schema created");
 }
 

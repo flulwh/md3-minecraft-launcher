@@ -77,6 +77,19 @@ function formatArgs(inputArgs: unknown[]): string {
   return extra.length ? `${resolved}  ${extra.join("  ")}` : resolved;
 }
 
+const moduleByLogger = new WeakMap<object, { module: string | undefined }>();
+
+function moduleOf(logger: unknown): string | undefined {
+  if (!logger || typeof logger !== "object") return undefined;
+  let cached = moduleByLogger.get(logger);
+  if (!cached) {
+    const value = (logger as { bindings?: () => Record<string, unknown> }).bindings?.().module;
+    cached = { module: typeof value === "string" ? value : undefined };
+    moduleByLogger.set(logger, cached);
+  }
+  return cached.module;
+}
+
 /** Pino hook: mirror every emitted log record into the in-memory history buffer. */
 function logMethod(
   this: unknown,
@@ -85,11 +98,10 @@ function logMethod(
   level: number,
 ): void {
   try {
-    const bindings = (this as { bindings?: () => Record<string, unknown> }).bindings?.() ?? {};
     rootLogBuffer.push(
       levelNameFromRank(level),
       formatArgs(inputArgs),
-      typeof bindings.module === "string" ? bindings.module : undefined,
+      moduleOf(this),
     );
   } catch {
     // The log view must never break normal logging.
@@ -100,21 +112,20 @@ function logMethod(
 export function createLogger(config: AppConfig): Logger {
   if (rootLogger) return rootLogger;
   fs.mkdirSync(config.logsDir, { recursive: true });
-  const targets: pino.TransportSingleOptions[] = [
-    {
-      target: config.isProd ? "pino/file" : "pino-pretty",
-      options: config.isProd
-        ? { destination: path.join(config.logsDir, "launcher.log"), mkdir: true }
-        : { colorize: true, translateTime: "SYS:HH:MM:ss.l" },
-    },
-  ];
+  const options: pino.LoggerOptions = { level: config.env.LOG_LEVEL, hooks: { logMethod } };
   if (config.isProd) {
-    targets.push({
-      target: "pino/file",
-      options: { destination: 1, mkdir: false },
-    });
+    // Plain JSON sinks need no worker thread; pino flushes them on exit.
+    const stream = pino.multistream([
+      { stream: pino.destination({ dest: path.join(config.logsDir, "launcher.log"), mkdir: true }) },
+      { stream: pino.destination({ dest: 1, mkdir: false }) },
+    ]);
+    rootLogger = pino(options, stream);
+  } else {
+    rootLogger = pino(options, pino.transport({
+      target: "pino-pretty",
+      options: { colorize: true, translateTime: "SYS:HH:MM:ss.l" },
+    }));
   }
-  rootLogger = pino({ level: config.env.LOG_LEVEL, hooks: { logMethod } }, pino.transport(targets.length === 1 ? targets[0]! : { targets: targets as pino.TransportMultiOptions["targets"] }));
   return rootLogger;
 }
 

@@ -35,7 +35,7 @@ const EnvSchema = z.object({
   LIBRARIES_DIR: z.string().optional(),
   ASSETS_DIR: z.string().optional(),
   LAUNCHER_NAME: z.string().default("flu"),
-  LAUNCHER_VERSION: z.string().default("1.2.2"),
+  LAUNCHER_VERSION: z.string().default("1.3.0"),
   /** owner/name of the release feed used for in-app updates; empty disables checks. */
   UPSTREAM_REPO: z.string().default("flulwh/md3-minecraft-launcher"),
   /**

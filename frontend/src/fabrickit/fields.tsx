@@ -205,7 +205,7 @@ export function Select<T = string>(props: SelectProps<T>): JSX.Element {
     const onScroll = () => place();
     document.addEventListener("mousedown", onPointer);
     window.addEventListener("resize", onScroll);
-    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") { event.preventDefault(); hide(); trigger?.focus(); }
     };
@@ -406,6 +406,7 @@ export function Slider(props: {
   const max = () => props.max ?? 100;
   const fraction = () => Math.max(0, Math.min(1, (props.value - min()) / (max() - min() || 1)));
   const label = () => (props.format ?? String)(props.value);
+  const markAt = (mark: number) => Math.max(0, Math.min(1, (mark - min()) / (max() - min() || 1)));
   return (
     <div class={cx("fk-slider", props.class, props.disabled && "is-disabled")}>
       <Show when={props.label || true}>
@@ -417,7 +418,7 @@ export function Slider(props: {
       <div class="fk-slider__track-wrap">
         <span class="fk-slider__track" aria-hidden="true">
           <span class="fk-slider__fill" style={{ transform: `scaleX(${fraction()})` }} />
-          <span class="fk-slider__position" style={{ transform: `translate3d(${fraction() * 100}%,0,0)` }}>
+          <span class="fk-slider__position" style={{ transform: `translateX(${fraction() * 100}%)` }}>
             <span class="fk-slider__thumb" />
           </span>
         </span>
@@ -436,7 +437,7 @@ export function Slider(props: {
       </div>
       <Show when={props.marks && props.marks.length > 0}>
         <div class="fk-slider__marks" aria-hidden="true">
-          <For each={props.marks}>{(mark) => <span>{mark >= 1024 && mark % 1024 === 0 ? `${mark / 1024}G` : String(mark)}</span>}</For>
+          <For each={props.marks}>{(mark) => <span style={{ left: `${markAt(mark) * 100}%`, transform: `translateX(${markAt(mark) < 0.08 ? 0 : markAt(mark) > 0.92 ? -100 : -50}%)` }}>{mark >= 1024 && mark % 1024 === 0 ? `${mark / 1024}G` : String(mark)}</span>}</For>
         </div>
       </Show>
       <Show when={props.hint}><span class="field__hint">{props.hint}</span></Show>

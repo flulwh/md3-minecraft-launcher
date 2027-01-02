@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { effectiveGameDir } from "../../utils/game-dir.js";
 import path from "node:path";
 import { Logger } from "../../config/logger.js";
 import { InstanceService } from "../../services/instance-service.js";
@@ -74,8 +75,8 @@ export class AutoDependencyService {
     }
 
     // Skip if already installed (file already in mods/).
-    const gameDir = this.instances.gameDirectory(instanceId);
-    const modsDir = path.join(gameDir, ".minecraft", "mods");
+    const gameDir = effectiveGameDir(this.instances, instanceId, await this.instances.require(instanceId));
+    const modsDir = path.join(gameDir, "mods");
     if (this.isFileInstalled(modsDir, match.fileName)) {
       this.logger.debug(
         { projectId: dep.projectId, fileName: match.fileName },

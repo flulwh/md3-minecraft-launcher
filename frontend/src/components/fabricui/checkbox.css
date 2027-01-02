@@ -32,7 +32,7 @@
   border-radius: 7px;
   background: var(--fabric-surface);
   box-shadow: var(--fabric-check-edge);
-  transition: box-shadow 150ms ease-out, transform 260ms cubic-bezier(0.3, 1.5, 0.5, 1);
+  transition: box-shadow 150ms ease-out, transform 260ms ease-out;
 }
 .gc__ink:where(.fui-checkbox, .fui-checkbox *) {
   position: absolute;

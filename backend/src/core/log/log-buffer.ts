@@ -62,13 +62,17 @@ export class LogBuffer {
 
   list(opts: { level?: LogLevel; limit?: number; afterId?: number } = {}): LogEntry[] {
     const minRank = opts.level !== undefined ? LEVEL_RANK[opts.level] : 0;
-    let out = this.entries.filter((e) => LEVEL_RANK[e.level] >= minRank);
     const afterId = opts.afterId;
-    if (afterId !== undefined) {
-      out = out.filter((e) => e.id > afterId);
-    }
     const limit = opts.limit ?? 1000;
-    return limit > 0 ? out.slice(-limit) : out;
+    const max = limit > 0 ? Math.trunc(limit) || this.entries.length : this.entries.length;
+    // Walk newest-first and stop once the requested window is full.
+    const out: LogEntry[] = [];
+    for (let i = this.entries.length - 1; i >= 0 && out.length < max; i--) {
+      const entry = this.entries[i]!;
+      if (afterId !== undefined && !(entry.id > afterId)) break;
+      if (LEVEL_RANK[entry.level] >= minRank) out.push(entry);
+    }
+    return out.reverse();
   }
 
   clear(): void {

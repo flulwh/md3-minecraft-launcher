@@ -18,7 +18,7 @@ const colors = {
     action: { active: "#1e1e1e", hover: "rgba(30, 30, 30, 0.04)", selected: "rgba(30, 30, 30, 0.08)", focus: "rgba(30, 30, 30, 0.12)", disabled: "rgba(30, 30, 30, 0.38)", disabledBackground: "rgba(30, 30, 30, 0.12)" },
   },
   dark: {
-    primary: { main: "#e0e0e0", light: "#ffffff", dark: "#b3b3b3", contrastText: "#111111", container: "#2a2a2a", onContainer: "#e0e0e0" },
+    primary: { main: "#c4b5fd", light: "#ddd6fe", dark: "#a78bfa", contrastText: "#1c1640", container: "#3a3270", onContainer: "#ede9fe" },
     secondary: { main: "#8c8c8c", light: "#b8b8b8", dark: "#666666", contrastText: "#111111", container: "#343434", onContainer: "#e0e0e0" },
     error: { main: "#ff7a7a", light: "#ffaaaa", dark: "#e65555", contrastText: "#2b0f0f", container: "#5a2525", onContainer: "#ffb0b0" },
     success: { main: "#74d39b", light: "#a5e5be", dark: "#4aaf76", contrastText: "#0b2415", container: "#214d35", onContainer: "#a5e5be" },
@@ -35,5 +35,5 @@ function buildTheme(mode: ThemeMode): FabricTheme {
 
 export const lightTheme = buildTheme("light");
 export const darkTheme = buildTheme("dark");
-export const createAppTheme = (mode: ThemeMode = "light"): FabricTheme => mode === "dark" ? darkTheme : lightTheme;
-export const theme = lightTheme;
+export const createAppTheme = (mode: ThemeMode = "dark"): FabricTheme => mode === "dark" ? darkTheme : lightTheme;
+export const theme = darkTheme;

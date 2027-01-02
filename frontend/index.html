@@ -3,16 +3,19 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#12140e" />
+    <meta name="theme-color" content="#ececee" />
     <link rel="icon" type="image/svg+xml" href="./flu.svg" />
     <title>flu · Minecraft 启动器</title>
+    <script src="./boot-theme.js"></script>
     <style>
-      html, body { margin: 0; height: 100%; background: #12140e; color: #f4f1e8; }
+      html, body { margin: 0; height: 100%; background: #ececee; color: #1d1d1f; }
+      html[data-boot="dark"], html[data-boot="dark"] body { background: #15132b; color: #f3f1ff; }
       #root:empty::before {
         content: "flu";
+        position: fixed;
+        inset: 0;
         display: grid;
         place-items: center;
-        height: 100%;
         font: 600 28px "Segoe UI", "Microsoft YaHei UI", sans-serif;
         letter-spacing: 0.04em;
       }

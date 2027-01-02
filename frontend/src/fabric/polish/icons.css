@@ -1,0 +1,77 @@
+/* icons polish — one outline icon language, shared badge, avatar and thumbnail treatment. */
+
+:root {
+  --i-stroke: 1.25px;
+  --i-edge: 0 0 0 0.5px var(--fl-line-strong, rgb(0 0 0 / 0.12));
+}
+
+/* Alignment. Zero specificity so per-page rules still win. */
+:where(svg.app-icon) { flex: none; vertical-align: -0.125em; }
+:where(.fk-badge__icon, .fk-chip__icon, .fk-tabs__icon, .fk-input__icon, .fk-select__icon, .fk-menu__icon, .fk-section-title__icon, .fui-alert__icon, .health-row__icon) {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+}
+:where(.set-section__icon, .studio-card__icon, .studio-tool__icon, .install-panel__mark, .health-summary__mark, .dl-stat__icon, .dl-row__icon,
+  .memory-status__icon, .home-card-head__icon, .detail-card-head__icon, .fk-dialog__icon, .fk-error__mark, .fk-empty__mark, .fk-command__icon,
+  .content-row__icon, .backup-row__icon, .crash-banner__icon, .create-version-selected__icon, .instance-picker__icon, .market-import-panel__icon,
+  .tb-notify-list__icon, .settings-nav__icon, .market-rail__icon) {
+  display: inline-grid; place-items: center; flex: none; line-height: 0;
+}
+
+/* Constant rendered stroke, whatever size a stylesheet gives the svg. */
+html:root svg.app-icon { stroke-width: var(--i-stroke); }
+html:root svg.app-icon > * { vector-effect: non-scaling-stroke; }
+html:root svg.app-icon--heavy { --i-stroke: 1.5px; }
+html:root :is(.fk-badge, .fk-tag, .fk-account-chip) svg.app-icon { --i-stroke: 1.1px; }
+html:root :is(.fk-empty__mark, .fk-drop__icon, .versions-placeholder__mark) svg.app-icon { --i-stroke: 1.4px; }
+html:root svg.app-icon[data-icon="more_vert"] { --i-stroke: 1.6px; }
+
+/* Shared sizes for slots the compact scale missed. */
+html:root :is(.fk-badge, .fk-tag, .fk-chip__icon) svg.app-icon { width: 12px; height: 12px; }
+html:root :is(.content-row__icon, .backup-row__icon, .create-version-selected__icon, .crash-banner__icon, .instance-picker__icon,
+  .market-import-panel__icon, .help-card__icon, .fk-menu__icon, .fk-section-title__icon, .fui-alert__icon) svg.app-icon { width: 14px; height: 14px; }
+html:root :is(.fk-drop__icon, .versions-placeholder__mark) svg.app-icon { width: 18px; height: 18px; }
+html:root .fk-drop__icon { display: inline-grid; place-items: center; }
+html:root :is(.crash-banner__icon, .instance-picker__icon) { flex: none; border-radius: var(--c-r-sm); }
+
+/* Optical balance: a solid square outweighs the play triangle; the close cross is narrower than the maximize square. */
+html:root svg.app-icon--filled[data-icon="stop"] > * { transform-box: view-box; transform-origin: 12px 12px; transform: scale(0.84); }
+html:root .dusk-window svg.app-icon[data-icon="crop_square"] > * { transform-box: view-box; transform-origin: 12px 12px; transform: scale(0.86); }
+html:root .dusk-window svg.app-icon[data-icon="filter_none"] > * { transform-box: view-box; transform-origin: 12px 12px; transform: scale(0.86); }
+html:root .dusk-window svg.app-icon[data-icon="remove"] > * { transform-box: view-box; transform-origin: 12px 12px; transform: scaleX(1.1); }
+html:root .dusk-window svg.app-icon[data-icon="close"] > * { transform-box: view-box; transform-origin: 12px 12px; transform: scale(1.2); }
+
+/* Shell glyphs. */
+html:root svg.dusk-glyph.app-icon { --i-stroke: calc(var(--k) * 1.33); }
+html:root .dusk-nav__item:not([data-active]) .dusk-glyph { opacity: 0.9; }
+html:root:root .dusk-tools__icon .dusk-glyph { width: calc(var(--k) * 16); height: calc(var(--k) * 16); }
+html:root:root .dusk-home .dusk-shortcut > svg.dusk-glyph { --i-stroke: calc(var(--k) * 1.46); }
+
+/* Badges and tags. */
+html:root .fk-badge { align-items: center; justify-content: center; font-variant-numeric: tabular-nums; letter-spacing: 0; vertical-align: middle; }
+html:root :is(.fk-tag, .fk-kbd, .instance-row__tag) { align-items: center; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+html:root :is(.create-size__x, .detail-window > span) { align-self: center; color: var(--fl-ink-3); line-height: 1; }
+
+/* Avatars. */
+html:root .fk-avatar { border-radius: var(--c-r-sm); line-height: 1; letter-spacing: 0; font-weight: 600; }
+html:root .fk-avatar--sm { width: 24px; height: 24px; font-size: 10px; }
+html:root .fk-avatar--md { font-size: 11px; }
+html:root .fk-avatar--lg { font-size: 13px; }
+html:root .fk-avatar--xl { font-size: 15px; border-radius: var(--c-r); }
+html:root .dusk-account .fk-avatar { border-radius: var(--c-r-sm); box-shadow: var(--i-edge); font-size: 10px; }
+html:root .fk-account-chip .fk-avatar { border-radius: 3px; font-size: 7px; }
+html:root .fk-avatar__img { display: block; width: 100%; height: 100%; object-fit: cover; }
+
+/* Thumbnails and placeholders. */
+html:root :is(.fk-cover, .market-card__icon, .market-detail-hero__icon, .home-packs__icon, .home-servers__icon) { flex: none; overflow: hidden; }
+html:root .fk-cover:not(.dusk-activity *) { box-shadow: var(--i-edge) !important; }
+html:root .fk-cover--hero:not(.dusk-activity *) { border-radius: var(--c-r) !important; }
+html:root[data-theme="dark"] .fk-cover:has(> .fk-cover__img) { filter: none; }
+html:root :is(.fk-cover__img, .market-card__icon img, .market-detail-hero__icon img, .studio-favorite > span > img) {
+  display: block; width: 100%; height: 100%; object-fit: cover; object-position: center;
+}
+html:root :is(img.home-packs__icon, img.home-servers__icon, .dusk-activity__thumb, .dusk-news-list__thumb, .shot-grid__img) { object-fit: cover; object-position: center; }
+html:root :is(img.home-packs__icon, img.home-servers__icon, .market-card__icon) { box-shadow: var(--i-edge); }
+html:root :is(.market-card__fallback, .market-detail-hero__fallback) { display: grid; place-items: center; line-height: 1; font-weight: 600; text-transform: uppercase; user-select: none; }
+html:root span.home-packs__icon { display: grid; place-items: center; }
+html:root .studio-favorite > span { flex: none; overflow: hidden; line-height: 1; }
+html:root .shot-grid__img { color: transparent; }

@@ -1,0 +1,261 @@
+/* multiplayer polish: 联机页、账户页与账户相关浮层 */
+
+html:root :is(.page--multiplayer, .page--accounts, .account-dialog, .account-profile-panel, .fk-account-chip) {
+  --d-spring: linear(0 0%, 0.031 3%, 0.103 6%, 0.228 10%, 0.391 15%, 0.537 20%, 0.657 25%, 0.751 30%, 0.874 40%, 0.939 50%, 0.971 60%, 0.991 75%, 1 100%);
+  --d-mono: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  --d-well: color-mix(in srgb, var(--fl-ink) 4.5%, transparent);
+  --d-danger-soft: color-mix(in srgb, var(--md-error) 10%, transparent);
+}
+
+/* ---------- Collapsible slots (open and close) ---------- */
+html:root :is(.page--multiplayer, .page--accounts, .account-dialog) .d-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition: grid-template-rows var(--dusk-t-out) var(--d-spring), margin var(--dusk-t-out) var(--d-spring),
+    opacity var(--dusk-t-out) var(--dusk-ease-out), visibility 0s linear var(--dusk-t-out);
+}
+html:root :is(.page--multiplayer, .page--accounts, .account-dialog) .d-fold[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition: grid-template-rows var(--dusk-t-in) var(--d-spring), margin var(--dusk-t-in) var(--d-spring),
+    opacity var(--dusk-t-in) var(--d-spring), visibility 0s;
+}
+html:root :is(.page--multiplayer, .page--accounts, .account-dialog) .d-fold__inner { min-height: 0; min-width: 0; overflow: hidden; }
+html:root :is(.page--multiplayer, .page--accounts, .account-dialog) .d-fold > .d-fold__inner { display: block; }
+
+/* ---------- Multiplayer: Terracotta ---------- */
+html:root .page--multiplayer .lan-rooms { gap: var(--c-5) !important; padding: var(--c-6); color: var(--fl-ink); }
+html:root .page--multiplayer .lan-rooms__head { align-items: flex-start; margin: 0 !important; text-shadow: none; }
+html:root .page--multiplayer .lan-rooms__head > div { min-width: 0; }
+html:root .page--multiplayer :is(.lan-rooms__head h2, .home-servers .home-recent__head h2) { margin: 0; font-weight: 620; letter-spacing: 0; color: var(--fl-ink); }
+html:root .page--multiplayer :is(.lan-rooms__note, .home-servers .home-recent__head p) { margin: var(--c-1) 0 0 !important; color: var(--fl-ink-3); }
+html:root .page--multiplayer .lan-rooms__note a { color: var(--fl-ink-2); text-decoration-color: var(--fl-line-strong); text-underline-offset: 2px; }
+html:root .page--multiplayer .lan-rooms__note a:hover { color: var(--dusk-accent); text-decoration-color: currentColor; }
+
+html:root .page--multiplayer .lan-rooms__phase {
+  flex: none; gap: 6px; min-height: var(--c-h-sm); padding: 0 9px; border-radius: var(--c-r-sm);
+  background: var(--d-well); color: var(--fl-ink-2); font-size: var(--c-fs-sm); line-height: 1.3;
+}
+html:root .page--multiplayer .lan-rooms__phase::before { flex: none; width: 6px; height: 6px; background: var(--md-outline); transition: background-color var(--dusk-t-in) var(--d-spring); }
+html:root .page--multiplayer .lan-rooms__phase:is([data-phase="waiting"], [data-phase="host-ok"], [data-phase="guest-ok"])::before { background: var(--md-success); }
+html:root .page--multiplayer .lan-rooms__phase[data-phase="exception"]::before { background: var(--md-error); }
+html:root .page--multiplayer .lan-rooms__phase[data-pending]::before { display: none; }
+html:root .page--multiplayer .lan-rooms__phase .fk-spinner { color: var(--dusk-accent); }
+
+html:root .page--multiplayer .lan-rooms__alert:not([data-open]) { margin-top: calc(var(--c-5) * -1); }
+html:root .page--multiplayer .lan-rooms__error,
+html:root .account-dialog .login-error {
+  display: flex; align-items: flex-start; gap: 6px; margin: 0; padding: 7px 10px; border-radius: var(--c-r-sm);
+  background: var(--d-danger-soft); color: var(--md-error); font-size: var(--c-fs-sm); line-height: 18px; overflow-wrap: anywhere;
+}
+html:root .page--multiplayer .lan-rooms__error svg,
+html:root .account-dialog .login-error svg { flex: none; margin-top: 2px; }
+
+html:root .page--multiplayer .lan-rooms__card {
+  gap: var(--c-3) !important; padding: var(--c-6) !important; min-width: 0;
+  border: 0 !important; border-radius: var(--c-r-sm) !important; background: var(--d-well) !important; box-shadow: none !important;
+}
+html:root .page--multiplayer .lan-rooms__card h3 {
+  display: flex; align-items: center; gap: var(--c-4); margin: 0;
+  font-size: var(--c-fs) !important; line-height: 1.4 !important; font-weight: 600; color: var(--fl-ink);
+}
+html:root .page--multiplayer .lan-rooms__mark {
+  display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: var(--c-r-sm);
+  background: var(--dusk-accent-soft); color: var(--dusk-accent);
+}
+html:root .page--multiplayer .lan-rooms__card p { margin: 0; font-size: var(--c-fs-sm); line-height: 1.5; color: var(--fl-ink-3); }
+html:root .page--multiplayer .lan-rooms__grid .lan-rooms__card > p { flex: 1 0 auto; padding-bottom: var(--c-2); }
+html:root .page--multiplayer .lan-rooms__join { display: flex; align-items: center; gap: var(--c-3); align-self: stretch; margin-top: auto; }
+html:root .page--multiplayer .lan-rooms__join .fk-field { flex: 1; min-width: 0; }
+html:root .page--multiplayer .lan-rooms__join .fk-input { font-family: var(--d-mono); }
+html:root .page--multiplayer .lan-rooms__join .fk-btn { flex: none; }
+
+html:root .page--multiplayer .lan-rooms__session { gap: var(--c-5) !important; }
+html:root .page--multiplayer .lan-rooms__stage { display: flex; flex-direction: column; align-items: flex-start; gap: var(--c-3); align-self: stretch; min-width: 0; }
+html:root .page--multiplayer .lan-rooms__code {
+  gap: var(--c-4) !important; min-height: 40px; margin-block: var(--c-1); padding: var(--c-3) var(--c-3) var(--c-3) var(--c-6) !important;
+  background: var(--dusk-control); box-shadow: inset 0 0 0 1px var(--fl-line);
+}
+html:root .page--multiplayer .lan-rooms__code strong { min-width: 0; font-family: var(--d-mono); font-size: var(--c-fs-lg); font-weight: 600; letter-spacing: 0.02em; overflow-wrap: anywhere; }
+html:root .page--multiplayer .lan-rooms__progress { position: relative; align-self: stretch; max-width: 320px; height: 3px; margin-top: var(--c-2); overflow: hidden; border-radius: 2px; background: var(--fl-line); }
+html:root .page--multiplayer .lan-rooms__progress i { position: absolute; inset: 0 auto 0 0; width: 36%; border-radius: inherit; background: var(--dusk-accent); animation: d-slide 1.4s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+@keyframes d-slide { from { transform: translateX(-100%); } to { transform: translateX(280%); } }
+
+html:root .page--multiplayer .lan-rooms__list { gap: var(--c-3); }
+html:root .page--multiplayer .lan-rooms__list li {
+  min-height: var(--c-h-sm); padding: 2px 8px !important; font-size: var(--c-fs-sm); line-height: 18px;
+  background: var(--dusk-control); box-shadow: inset 0 0 0 1px var(--fl-line);
+}
+html:root .page--multiplayer .lan-rooms__list small { font-size: var(--c-fs-xs); color: var(--fl-ink-3); }
+html:root .page--multiplayer .lan-rooms__list li[data-kind="HOST"] small { color: var(--dusk-accent); font-weight: 600; }
+html:root .page--multiplayer .lan-rooms__actions { gap: var(--c-3); flex-wrap: wrap; }
+
+/* ---------- Multiplayer: server list ---------- */
+html:root .page--multiplayer .home-servers .home-recent__head { align-items: flex-start; padding: 0 !important; margin: 0 0 var(--c-5) !important; border: 0; }
+html:root .page--multiplayer .home-servers .home-recent__head .fk-btn { flex: none; height: var(--c-h-sm) !important; min-height: var(--c-h-sm) !important; padding: 0 6px !important; font-size: var(--c-fs-sm) !important; border-radius: var(--c-r-sm); }
+html:root .page--multiplayer .home-servers__add { gap: var(--c-3); padding: 0 !important; margin: 0 0 var(--c-5) !important; }
+html:root .page--multiplayer .home-servers__add .fk-btn { flex: none; }
+html:root .page--multiplayer .home-servers__error { margin: 0 0 var(--c-4); padding: 7px 10px; border-radius: var(--c-r-sm); background: var(--d-danger-soft); color: var(--md-error); font-size: var(--c-fs-sm); line-height: 18px; }
+html:root .page--multiplayer .home-servers .fk-empty { background: var(--d-well); border: 0; border-radius: var(--c-r-sm) !important; }
+html:root .page--multiplayer .home-servers__list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: var(--c-3) 0 0; border-top: 1px solid var(--fl-line); }
+html:root .page--multiplayer .home-servers__row { gap: var(--c-5); padding: var(--c-3) var(--c-4) !important; border: 0; border-radius: var(--c-r-sm); }
+html:root .page--multiplayer .home-servers__row:not([data-focused]):hover { background: var(--fl-hover); }
+html:root .page--multiplayer .home-servers__row[data-focused] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dusk-accent) 35%, transparent); }
+html:root .page--multiplayer .home-servers__icon { width: 32px; height: 32px; border-radius: var(--c-r-sm); background: var(--d-well); image-rendering: pixelated; }
+html:root .page--multiplayer .home-servers__icon--empty {
+  background: var(--d-well) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238e8e93' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20M2 12h20'/%3E%3C/svg%3E") center / 16px no-repeat;
+  image-rendering: auto;
+}
+html:root .page--multiplayer .home-servers__copy { gap: 1px; }
+html:root .page--multiplayer .home-servers__addr { font-weight: 600; color: var(--fl-ink); }
+html:root .page--multiplayer :is(.home-servers__muted, .home-servers__motd, .home-servers__state.is-offline) { color: var(--fl-ink-3); }
+html:root .page--multiplayer .home-servers__state { font-variant-numeric: tabular-nums; }
+html:root .page--multiplayer .home-servers__state.is-online { color: var(--md-success); }
+html:root .page--multiplayer .home-servers__actions { gap: var(--c-2); align-items: center; }
+html:root .page--multiplayer .home-servers__actions .fk-btn:last-child:hover { color: var(--md-error) !important; background: var(--d-danger-soft) !important; }
+
+/* ---------- Accounts page ---------- */
+html:root .page--accounts .accounts-meta { gap: 6px; min-height: 16px; margin: 0; font-size: var(--c-fs-xs); color: var(--fl-ink-3); }
+html:root .page--accounts .accounts-meta > .fk-skeleton { display: inline-block; flex: none; background: var(--fl-press); }
+html:root .page--accounts .accounts-meta strong { color: var(--fl-ink); font-weight: 600; }
+html:root .page--accounts .fk-page-actions { flex-wrap: wrap; }
+
+html:root .page--accounts .accounts-note {
+  align-items: center; padding: var(--c-4) var(--c-6) !important;
+  border: 1px solid var(--glass-edge); background: var(--glass-sheen), var(--glass-card); box-shadow: var(--glass-card-shadow);
+}
+html:root .page--accounts .accounts-note__icon { width: 16px; height: 16px; background: none; color: var(--dusk-accent); }
+html:root .page--accounts .accounts-note p { margin: 0; font-size: var(--c-fs-sm) !important; line-height: 1.45; color: var(--fl-ink-2); }
+html:root .page--accounts .empty-actions { gap: var(--c-3); }
+
+html:root .page--accounts .account-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); align-items: start; }
+html:root .page--accounts .account-skeleton { gap: var(--c-4); padding: var(--c-6); }
+html:root .page--accounts .account-card__loading-lines { gap: 6px; }
+html:root .page--accounts .account-card { min-width: 0; gap: var(--c-5) !important; }
+html:root .page--accounts .account-card[data-current] { border-color: color-mix(in srgb, var(--dusk-accent) 55%, transparent) !important; }
+html:root .page--accounts .account-card[data-current]::before { display: none; }
+html:root .page--accounts .account-card .fk-avatar,
+html:root .account-profile-panel .fk-avatar { flex: none; border-radius: var(--c-r-sm) !important; box-shadow: 0 0 0 1px var(--fl-line); }
+html:root .page--accounts .account-card__head .fk-avatar { width: 36px; height: 36px; }
+html:root .page--accounts .account-card__name-line { gap: 6px; min-height: 18px; }
+html:root .page--accounts .account-card__name-line h3 { margin: 0; min-width: 0; font-size: var(--c-fs-md) !important; font-weight: 620; letter-spacing: 0; color: var(--fl-ink); }
+html:root .page--accounts .account-card__name-line .fk-badge { flex: none; }
+html:root .page--accounts .account-card__uuid { margin-top: 1px; font-family: var(--d-mono); font-size: var(--c-fs-xs) !important; line-height: 16px; color: var(--fl-ink-3); }
+html:root .page--accounts .account-card__toggle {
+  display: inline-flex; align-items: center; flex: none; gap: 3px; height: var(--c-h-sm); padding: 0 6px 0 8px;
+  border: 0; border-radius: var(--c-r-sm); background: transparent; color: var(--fl-ink-2);
+  font: inherit; font-size: var(--c-fs-sm); cursor: pointer;
+}
+html:root .page--accounts .account-card__toggle:hover,
+html:root .page--accounts .account-card__toggle[aria-expanded="true"] { background: var(--fl-hover); color: var(--fl-ink); }
+html:root .page--accounts .account-card__toggle:focus-visible { outline: 2px solid var(--dusk-accent); outline-offset: 1px; }
+html:root .page--accounts .account-card__toggle > svg { transition: transform var(--dusk-t-in) var(--d-spring); }
+html:root .page--accounts .account-card__toggle[aria-expanded="true"] > svg { transform: rotate(180deg); }
+
+html:root .page--accounts .account-card__badges { gap: var(--c-2); }
+html:root .page--accounts .account-card .fk-badge { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+html:root .page--accounts .account-card .fk-badge svg { flex: none; width: 12px; height: 12px; }
+
+html:root .page--accounts .account-card__fold:not([data-open]) { margin-top: calc(var(--c-5) * -1); }
+html:root .page--accounts .account-details { gap: var(--c-4) !important; padding-top: var(--c-5) !important; border-top: 1px solid var(--fl-line); }
+html:root .page--accounts .account-details__title { font-size: var(--c-fs-sm) !important; line-height: 18px; font-weight: 600; color: var(--fl-ink); }
+html:root .page--accounts .account-details__facts + .account-details__title { margin-top: var(--c-2); }
+html:root .page--accounts :is(.account-details__facts, .account-profile__facts) { gap: var(--c-2); }
+html:root .page--accounts .account-detail { grid-template-columns: 72px minmax(0, 1fr); gap: var(--c-4) !important; }
+html:root .page--accounts .account-detail :is(dt, dd) { padding: 0; line-height: 18px !important; }
+html:root .page--accounts .account-detail dt { color: var(--fl-ink-3); }
+html:root .page--accounts .account-detail dd { color: var(--fl-ink-2); }
+html:root .page--accounts .account-detail dd.account-detail__muted { color: var(--fl-ink-3); opacity: 0.75; }
+html:root .page--accounts .account-detail code { font-family: var(--d-mono); font-size: var(--c-fs-xs) !important; color: inherit; user-select: all; }
+html:root .page--accounts :is(.account-detail__link, .account-texture__url) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 18px !important; color: var(--dusk-accent); text-underline-offset: 2px; }
+html:root .page--accounts .account-details__note { font-size: var(--c-fs-xs) !important; color: var(--fl-ink-3); }
+html:root .page--accounts .account-profile { gap: var(--c-4) !important; padding: var(--c-5) !important; background: var(--d-well); box-shadow: none; }
+html:root .page--accounts .account-profile + .account-profile { margin-top: 0; }
+html:root .page--accounts .account-profile__head { gap: var(--c-4); }
+html:root .page--accounts .account-profile__head .fk-avatar { width: 24px; height: 24px; font-size: 10px; }
+html:root .page--accounts .account-profile__name { font-size: var(--c-fs-sm); }
+html:root .page--accounts .account-profile__name strong { font-weight: 600; color: var(--fl-ink); }
+html:root .page--accounts .account-profile .account-detail { grid-template-columns: calc(72px - var(--c-5)) minmax(0, 1fr); }
+html:root .page--accounts .account-texture { align-items: center; }
+html:root .page--accounts .account-texture__img { width: 40px; height: 40px; border-radius: var(--c-r-xs); background: var(--dusk-control); outline: 1px solid var(--fl-line); outline-offset: -1px; box-shadow: none; }
+html:root .page--accounts .account-texture__img--cape { width: 64px; height: 32px; }
+
+html:root .page--accounts .account-card__foot { min-height: calc(var(--c-h-sm) + var(--c-4) + 1px); box-sizing: border-box; border-top: 1px solid var(--fl-line); }
+html:root .page--accounts .account-card__current { gap: 5px; font-size: var(--c-fs-sm) !important; font-weight: 550; color: var(--dusk-accent); }
+html:root .page--accounts .account-card__actions { gap: var(--c-2); margin-right: -4px; }
+html:root .page--accounts .account-card__remove { color: var(--fl-ink-2); }
+html:root .page--accounts .account-card__remove:hover { color: var(--md-error) !important; background: var(--d-danger-soft) !important; }
+
+/* ---------- Account chip ---------- */
+html:root .fk-account-chip {
+  gap: 4px; height: 20px; max-width: 100%; padding: 0 5px 0 3px; border-radius: var(--c-r-xs);
+  font-size: var(--c-fs-xs) !important; line-height: 16px; color: var(--fl-ink-2); box-shadow: inset 0 0 0 1px var(--fl-line-strong);
+}
+html:root .fk-account-chip:is(:hover, [aria-expanded="true"]) { background: var(--fl-hover); color: var(--fl-ink); box-shadow: inset 0 0 0 1px var(--fl-line-strong); }
+html:root .fk-account-chip:focus-visible { outline: 2px solid var(--dusk-accent); outline-offset: 1px; }
+html:root .fk-account-chip .fk-avatar { flex: none; width: 14px; height: 14px; border-radius: 3px; font-size: 7px; }
+html:root .fk-account-chip__name { max-width: 104px; }
+html:root .fk-account-chip > svg { flex: none; width: 12px; height: 12px; }
+html:root .fk-account-chip > svg:first-child { margin-left: 2px; }
+html:root .fk-account-chip > svg:last-child:not(:first-child) { transition: transform var(--dusk-t-in) var(--d-spring); }
+html:root .fk-account-chip[aria-expanded="true"] > svg:last-child:not(:first-child) { transform: rotate(180deg); }
+html:root .fk-account-chip .fk-spinner { color: inherit; }
+
+/* ---------- Account profile popover ---------- */
+html:root .account-profile-panel {
+  display: flex; flex-direction: column; box-sizing: border-box; width: min(320px, calc(100vw - 16px)); max-height: calc(100vh - 16px);
+  padding: var(--c-6) !important; gap: var(--c-5) !important; outline: none;
+}
+html:root .account-profile-panel > * { flex: none; margin: 0; }
+html:root .account-profile-panel :is(.account-profile-panel__head, .account-profile-panel__empty) { gap: var(--c-5); padding: 0; border: 0; }
+html:root .account-profile-panel .fk-avatar--lg { width: 36px; height: 36px; }
+html:root .account-profile-panel__identity { gap: 1px; }
+html:root .account-profile-panel :is(.account-profile-panel__identity, .account-profile-panel__empty) strong {
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-family: inherit; font-size: var(--c-fs-md); line-height: 20px; font-weight: 620; letter-spacing: 0;
+}
+html:root .account-profile-panel :is(.account-profile-panel__identity span, .account-profile-panel__empty p) { margin: 0; font-size: var(--c-fs-sm); line-height: 1.4; color: var(--fl-ink-3); }
+html:root .account-profile-panel__facts { padding: 2px var(--c-5); border-radius: var(--c-r-sm); background: var(--d-well); box-shadow: none; }
+html:root .account-profile-panel .account-profile-panel__facts div { grid-template-columns: 36px minmax(0, 1fr); gap: var(--c-4); min-height: 28px; padding-block: 4px; align-items: center; box-sizing: border-box; }
+html:root .account-profile-panel .account-profile-panel__facts dt { font-size: var(--c-fs-sm); font-weight: 400; color: var(--fl-ink-3); }
+html:root .account-profile-panel .account-profile-panel__facts dd { font-size: var(--c-fs-sm); font-weight: 500; color: var(--fl-ink); text-align: right; }
+html:root .account-profile-panel .account-profile-panel__facts div:nth-child(2) dd { font-family: var(--d-mono); font-size: 10.5px; font-weight: 400; letter-spacing: -0.2px; line-height: 15px; color: var(--fl-ink-2); user-select: all; }
+html:root .account-profile-panel .account-profile-panel__switch { flex: 0 1 auto; gap: 2px; min-height: 0; max-height: 180px; overflow-y: auto; padding: 0; border: 0; }
+html:root .account-profile-panel .account-profile-panel__option { min-height: var(--c-h) !important; padding: 4px 6px !important; border-radius: var(--c-r-sm) !important; }
+html:root .account-profile-panel .account-profile-panel__option:hover { background: var(--fl-hover); }
+html:root .account-profile-panel .account-profile-panel__option[aria-selected="true"] { background: var(--dusk-accent-soft); font-weight: 550; }
+html:root .account-profile-panel .account-profile-panel__option:focus-visible { outline: 2px solid var(--dusk-accent); outline-offset: -2px; }
+html:root .account-profile-panel .account-profile-panel__option .fk-avatar { width: 20px; height: 20px; font-size: 9px; border-radius: var(--c-r-xs) !important; }
+html:root .account-profile-panel__name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
+html:root .account-profile-panel .account-profile-panel__option > svg { flex: none; color: var(--dusk-accent); }
+
+/* ---------- Account dialogs ---------- */
+html:root .account-dialog .fk-dialog__heading p { text-wrap: pretty; }
+html:root .account-dialog .fk-dialog__actions .fk-btn { min-width: 64px; justify-content: center; }
+html:root .account-dialog :is(.field__hint, .field__error) { color: var(--fl-ink-3); }
+html:root .account-dialog .field__error { color: var(--md-error); }
+html:root .account-dialog .login-fold:not([data-open]) { margin-top: calc(var(--c-5) * -1); }
+html:root .account-dialog .login-note { background: var(--d-well); color: var(--fl-ink-3); font-size: var(--c-fs-xs); line-height: 17px; }
+html:root .account-dialog .login-note svg { margin-top: 2px; }
+html:root .account-dialog .microsoft-login { gap: var(--c-4); }
+html:root .account-dialog .microsoft-login p { margin: 0; font-size: var(--c-fs-sm); line-height: 1.45; color: var(--fl-ink-2); text-align: center; }
+html:root .account-dialog .microsoft-login__code {
+  display: grid; place-items: center; min-height: 44px; padding: 0 12px; border-radius: var(--c-r-sm);
+  background: var(--d-well); box-shadow: inset 0 0 0 1px var(--fl-line); color: var(--fl-ink);
+  font-family: var(--d-mono); font-size: 20px; font-weight: 600; letter-spacing: 0.14em; user-select: all;
+  transition: opacity var(--dusk-t-in) var(--d-spring);
+}
+html:root .account-dialog .microsoft-login__code[data-stale] { opacity: 0.45; }
+html:root .account-dialog .microsoft-login__actions { display: flex; justify-content: center; gap: var(--c-3); }
+html:root .account-dialog .microsoft-login .microsoft-login__wait { display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--fl-ink-3); }
+html:root .account-dialog .microsoft-login__wait .fk-spinner { color: var(--dusk-accent); }
+
+/* ---------- Reduced motion ---------- */
+html:is([data-motion="reduced"], [data-motion="off"], [data-pz-anim="off"]) :is(.page--multiplayer, .page--accounts, .account-dialog, .fk-account-chip) *,
+html:is([data-motion="reduced"], [data-motion="off"], [data-pz-anim="off"]) .page--multiplayer .lan-rooms__phase::before { transition: none !important; }
+html:is([data-motion="reduced"], [data-motion="off"], [data-pz-anim="off"]) .page--multiplayer .lan-rooms__progress i { animation: none; width: 100%; opacity: 0.5; }
+@media (prefers-reduced-motion: reduce) {
+  html:root .page--multiplayer .lan-rooms__progress i { animation: none; width: 100%; opacity: 0.5; }
+}

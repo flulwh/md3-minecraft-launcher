@@ -75,6 +75,7 @@ const DEEP_SCAN_MAX_DEPTH = 8;
 const DEEP_SCAN_MAX_DIRS = 40_000;
 const DEEP_SCAN_TIME_BUDGET_MS = 20_000;
 const PROBE_CACHE_VERSION = 1;
+const PROBE_CACHE_MAX_ENTRIES = 256;
 
 interface ProbeCacheEntry {
   mtimeMs: number;
@@ -469,7 +470,13 @@ export class JavaRuntimeManager {
         return null;
       }
       stats.probed += 1;
+      this.probeCache.delete(cacheKey);
       this.probeCache.set(cacheKey, { mtimeMs: stat.mtimeMs, size: stat.size, runtime: probed });
+      while (this.probeCache.size > PROBE_CACHE_MAX_ENTRIES) {
+        const oldest = this.probeCache.keys().next();
+        if (oldest.done) break;
+        this.probeCache.delete(oldest.value);
+      }
       return probed;
     } catch (err) {
       stats.failed += 1;
@@ -568,10 +575,16 @@ export class JavaRuntimeManager {
     const entries: Record<string, ProbeCacheEntry> = {};
     for (const [key, entry] of this.probeCache) entries[key] = entry;
     try {
-      fs.mkdirSync(this.config.cacheDir, { recursive: true });
       const file = this.probeCachePath();
+      const body = JSON.stringify({ version: PROBE_CACHE_VERSION, entries });
+      try {
+        if (fs.readFileSync(file, "utf8") === body) return;
+      } catch {
+        /* absent or unreadable: write it */
+      }
+      fs.mkdirSync(this.config.cacheDir, { recursive: true });
       const tmp = `${file}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify({ version: PROBE_CACHE_VERSION, entries }), "utf8");
+      fs.writeFileSync(tmp, body, "utf8");
       fs.renameSync(tmp, file);
     } catch (err) {
       this.logger.debug({ err }, "failed to persist java probe cache");
