@@ -6,3 +6,8 @@ allowBuilds:
   "@prisma/engines": true
   "esbuild": true
   "prisma": true
+
+# @prisma/config@6.19.3 pins vulnerable versions of these packages.
+overrides:
+  effect: ^3.22.1
+  deepmerge-ts: ^8.0.0

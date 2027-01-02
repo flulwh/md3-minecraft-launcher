@@ -48,7 +48,7 @@ interface Md3Manifest {
 
 const mrpackFileSchema = z.object({
   path: z.string().min(1),
-  hashes: z.record(z.string()).optional(),
+  hashes: z.record(z.string(), z.string()).optional(),
   env: z.object({ client: z.enum(["required", "optional", "unsupported"]).optional(), server: z.string().optional() }).optional(),
   downloads: z.array(z.string().url()).optional(),
   fileSize: z.number().int().nonnegative().optional(),
@@ -60,7 +60,7 @@ const mrpackSchema = z.object({
   name: z.string().optional(),
   versionId: z.string().optional(),
   summary: z.string().optional(),
-  dependencies: z.record(z.string().min(1)),
+  dependencies: z.record(z.string(), z.string().min(1)),
   files: z.array(mrpackFileSchema),
 });
 

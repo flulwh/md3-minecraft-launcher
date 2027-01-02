@@ -20,7 +20,7 @@ export const instanceCreateSchema = z.object({
   memoryMinMb: z.number().int().min(128).max(65536).optional(),
   memoryMaxMb: z.number().int().min(256).max(65536).optional(),
   jvmArgs: z.array(z.string().max(1024)).max(256).optional(),
-  gameArgs: z.record(z.string().max(1024)).optional(),
+  gameArgs: z.record(z.string(), z.string().max(1024)).optional(),
   width: z.number().int().min(320).max(16384).nullable().optional(),
   height: z.number().int().min(240).max(16384).nullable().optional(),
   fullscreen: z.boolean().optional(),
@@ -34,7 +34,10 @@ export const instanceCreateSchema = z.object({
   preferredAccountId: z.string().max(64).nullable().optional(),
 });
 
-export const instancePatchSchema = instanceCreateSchema.partial();
+// Zod 4 applies defaults inside .partial(); strip it so a PATCH never resets the loader.
+export const instancePatchSchema = instanceCreateSchema
+  .extend({ loader: instanceCreateSchema.shape.loader.unwrap() })
+  .partial();
 
 export type InstanceCreateInput = z.infer<typeof instanceCreateSchema>;
 export type InstancePatchInput = z.infer<typeof instancePatchSchema>;

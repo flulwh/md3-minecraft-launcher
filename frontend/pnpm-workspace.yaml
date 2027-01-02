@@ -5,3 +5,10 @@ allowBuilds:
   "electron": true
   "esbuild": true
 
+overrides:
+  "tar": "^8.2.1"
+  "parse5@<8.1.1": "^8.1.1"
+  "minimatch@>=7 <11.0.8": "^11.0.8"
+  "semver@>=7 <7.8.6": "^7.8.6"
+  "@electron/rebuild>node-gyp": "^13.2.0"
+

@@ -24,14 +24,23 @@
   "devDependencies": {
     "@solidjs/testing-library": "0.8.10",
     "@types/node": "^26.3.0",
-    "electron": "^44.0.0",
-    "electron-builder": "^26.0.12",
+    "electron": "^44.9.1",
+    "electron-builder": "^26.18.1",
     "jsdom": "^31.3.0",
     "typescript": "^7.0.2",
-    "vite": "^8.2.2",
+    "vite": "~8.2.6",
     "vite-plugin-electron": "^1.1.1",
     "vite-plugin-solid": "2.11.17",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "tar": "^8.2.1",
+    "parse5@<8.1.1": "^8.1.1",
+    "minimatch@>=7 <11.0.8": "^11.0.8",
+    "semver@7.7.4": "^7.8.6",
+    "@electron/rebuild": {
+      "node-gyp": "^13.2.0"
+    }
   },
   "build": {
     "appId": "app.flu.launcher",

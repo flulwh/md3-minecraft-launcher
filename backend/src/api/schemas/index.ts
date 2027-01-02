@@ -51,7 +51,10 @@ export const createInstanceSchema = z.object({
   preferredAccountId: z.string().max(64).nullable().optional(),
 });
 
-export const patchInstanceSchema = createInstanceSchema.partial();
+// Zod 4 applies defaults inside .partial(); strip it so a PATCH never resets the loader.
+export const patchInstanceSchema = createInstanceSchema
+  .extend({ loader: createInstanceSchema.shape.loader.unwrap() })
+  .partial();
 
 export const idParamSchema = z.object({
   id: z.string().min(1),

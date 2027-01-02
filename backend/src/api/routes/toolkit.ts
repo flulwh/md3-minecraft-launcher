@@ -6,7 +6,7 @@ import { parseBody } from "./health.js";
 
 const runSchema = z.object({
   action: z.string().min(1).max(80),
-  params: z.record(z.unknown()).optional(),
+  params: z.record(z.string(), z.unknown()).optional(),
 });
 
 export async function toolkitRoutes(app: FastifyInstance, c: AppContainer): Promise<void> {

@@ -10,7 +10,7 @@ export const ruleSchema = z.lazy(() =>
   z.object({
     action: z.enum(["allow", "disallow"]),
     os: ruleOsSchema.optional(),
-    features: z.record(z.boolean()).optional(),
+    features: z.record(z.string(), z.boolean()).optional(),
   }),
 );
 
@@ -37,12 +37,12 @@ const librarySchema = z.object({
   downloads: z
     .object({
       artifact: libraryArtifactSchema.optional(),
-      classifiers: z.record(artifactSchema).optional(),
+      classifiers: z.record(z.string(), artifactSchema).optional(),
     })
     .optional(),
   url: z.string().optional(),
   rules: z.array(ruleSchema).optional(),
-  natives: z.record(z.string()).optional(),
+  natives: z.record(z.string(), z.string()).optional(),
   extract: z.object({ exclude: z.array(z.string()).optional() }).optional(),
   checksums: z.array(z.string()).optional(),
 });
@@ -72,7 +72,7 @@ export const versionJsonSchema = z.object({
     .optional(),
   minecraftArguments: z.string().optional(),
   libraries: z.array(librarySchema).optional(),
-  downloads: z.record(artifactSchema).optional(),
+  downloads: z.record(z.string(), artifactSchema).optional(),
   assetIndex: z
     .object({
       id: z.string(),
