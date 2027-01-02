@@ -30,6 +30,8 @@ import {
   Skeleton,
   Tip,
 } from "../fabrickit";
+import { OfficialMore } from "../features/OfficialGroup";
+import { DownloadTrendPanel } from "../features/OfficialPanels";
 
 type StatusFilter = "all" | "downloading" | "paused" | "completed" | "failed" | "cancelled";
 
@@ -368,6 +370,10 @@ export function DownloadsPage() {
           </div>
         </section>
       </Show>
+
+      <DownloadTrendPanel />
+
+      <OfficialMore page="downloads" label="下载工具" />
 
       <Confirm
         open={confirmCancelAll()}

@@ -465,6 +465,8 @@ export interface SettingsPayload {
   mirrorMode?: "auto" | "official" | "bmclapi" | "custom";
   customMirrorBase?: string | null;
   microsoftClientId?: string | null;
+  downloadSpeedLimitKBps?: number;
+  httpProxy?: string | null;
 }
 
 export interface InstanceReadiness {
@@ -581,6 +583,7 @@ export const Events = {
   JAVA_SCAN_DONE: "java.scan.done",
   PROVISIONING_FAILED: "provisioning.failed",
   INSTALL: "install.progress",
+  MEMORY_TRIM: "memory.trim",
 } as const;
 
 export interface MinecraftLogData {

@@ -1,9 +1,29 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, session, shell } from "electron";
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, session, shell, Tray } from "electron";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { packagedApiBase, packagedApiPort, packagedTokenFile, startPackagedBackend, stopPackagedBackend, waitForPackagedBackend } from "./backend-host";
+import { readDesktopMemory, startDesktopIdleTrim, trimDesktopMemory } from "./memory-trim";
 import { checkDesktopUpdate, downloadDesktopUpdate, installDesktopUpdate } from "./app-update";
+
+/**
+ * Must run before app ready. The same main process serves `npm run dev`
+ * and the packaged launcher, so both paths keep hardware compositing,
+ * GPU raster, and WebGL on the system GPU.
+ */
+function enableDesktopGpu(): void {
+  app.commandLine.appendSwitch("ignore-gpu-blocklist");
+  app.commandLine.appendSwitch("enable-gpu-rasterization");
+  app.commandLine.appendSwitch("enable-zero-copy");
+  app.commandLine.appendSwitch("enable-accelerated-2d-canvas");
+  app.commandLine.appendSwitch("enable-webgl");
+  app.commandLine.appendSwitch("disable-software-rasterizer");
+  if (process.platform === "win32") {
+    app.commandLine.appendSwitch("use-angle", "d3d11");
+  }
+}
+
+enableDesktopGpu();
 
 const DEV_URL = app.isPackaged ? undefined : "http://127.0.0.1:5173";
 
@@ -215,10 +235,45 @@ function installLocalApiBridge(): void {
   });
 }
 
+function boundsFile(): string {
+  return path.join(app.getPath("userData"), "window-bounds.json");
+}
+
+function readBounds(): { width: number; height: number; x?: number; y?: number } {
+  try {
+    const raw = JSON.parse(fs.readFileSync(boundsFile(), "utf8")) as { width?: number; height?: number; x?: number; y?: number };
+    return {
+      width: Math.max(960, raw.width ?? 1280),
+      height: Math.max(640, raw.height ?? 820),
+      ...(typeof raw.x === "number" ? { x: raw.x } : {}),
+      ...(typeof raw.y === "number" ? { y: raw.y } : {}),
+    };
+  } catch {
+    return { width: 1280, height: 820 };
+  }
+}
+
+let tray: Tray | null = null;
+
+function ensureTray(win: BrowserWindow): void {
+  if (tray) return;
+  const icon = nativeImage.createEmpty();
+  tray = new Tray(icon);
+  tray.setToolTip("flu");
+  tray.setContextMenu(Menu.buildFromTemplate([
+    { label: "显示启动器", click: () => { win.show(); win.focus(); } },
+    { label: "退出", click: () => app.quit() },
+  ]));
+  tray.on("click", () => { win.show(); win.focus(); });
+}
+
 function createWindow(): void {
+  const bounds = readBounds();
   const win = new BrowserWindow({
-    width: 1280,
-    height: 820,
+    width: bounds.width,
+    height: bounds.height,
+    ...(bounds.x !== undefined ? { x: bounds.x } : {}),
+    ...(bounds.y !== undefined ? { y: bounds.y } : {}),
     minWidth: 960,
     minHeight: 640,
     show: true,
@@ -230,6 +285,9 @@ function createWindow(): void {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      spellcheck: false,
+      backgroundThrottling: true,
+      offscreen: false,
     },
   });
 
@@ -256,6 +314,13 @@ function createWindow(): void {
   });
   win.on("maximize", () => win.webContents.send("window:maximized", true));
   win.on("unmaximize", () => win.webContents.send("window:maximized", false));
+  const persistBounds = (): void => {
+    if (win.isMaximized()) return;
+    fs.writeFileSync(boundsFile(), JSON.stringify(win.getBounds()), "utf8");
+  };
+  win.on("resize", persistBounds);
+  win.on("move", persistBounds);
+  win.on("close", persistBounds);
 
   if (!app.isPackaged) {
     win.webContents.on("console-message", (...args: unknown[]) => {
@@ -340,6 +405,28 @@ ipcMain.handle("clipboard:writeText", (_e, text: string) => {
   clipboard.writeText(text);
 });
 
+ipcMain.handle("desktop:tray", (e) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  if (!win) return "没有可用窗口";
+  ensureTray(win);
+  return "托盘图标已启用";
+});
+
+ipcMain.handle("desktop:rememberBounds", (e) => {
+  const win = BrowserWindow.fromWebContents(e.sender);
+  if (!win) return "没有可用窗口";
+  fs.writeFileSync(boundsFile(), JSON.stringify(win.getBounds()), "utf8");
+  return "窗口尺寸已记住";
+});
+
+ipcMain.handle("desktop:shortcut", (_e, name: string, instanceId: string) => {
+  const desktop = app.getPath("desktop");
+  const file = path.join(desktop, `${name.replace(/[<>:"/\\|?*]/g, "_")}.url`);
+  const target = app.isPackaged ? process.execPath : "http://127.0.0.1:5173";
+  fs.writeFileSync(file, `[InternetShortcut]\nURL=${target}#/instances/${instanceId}\n`, "utf8");
+  return `已创建快捷方式 ${file}`;
+});
+
 ipcMain.handle("update:check", () => checkDesktopUpdate());
 ipcMain.handle("update:download", async (event, url: string, assetName: string | null) => {
   const win = BrowserWindow.fromWebContents(event.sender);
@@ -348,6 +435,8 @@ ipcMain.handle("update:download", async (event, url: string, assetName: string |
   });
 });
 ipcMain.handle("update:install", (_e, filePath: string) => installDesktopUpdate(filePath));
+ipcMain.handle("memory:snapshot", () => readDesktopMemory());
+ipcMain.handle("memory:trim", () => trimDesktopMemory());
 
 app.setName("flu");
 
@@ -362,27 +451,70 @@ if (!gotLock) {
     win.focus();
   });
 
-  app.whenReady().then(async () => {
+  app.whenReady().then(() => {
+    const startedAt = Date.now();
+    const writeGpuStatus = (): void => {
+      const gpu = app.getGPUFeatureStatus();
+      try {
+        fs.appendFileSync(
+          path.join(app.getPath("userData"), "startup.log"),
+          `gpu hardware=${app.isHardwareAccelerationEnabled() ? "on" : "off"} compositing=${gpu.gpu_compositing} raster=${gpu.rasterization} webgl=${gpu.webgl} webgl2=${gpu.webgl2}\n`,
+          "utf8",
+        );
+      } catch {
+        /* GPU status is optional */
+      }
+    };
+    app.once("gpu-info-update", writeGpuStatus);
+    writeGpuStatus();
     installLocalApiBridge();
-    // Show the window before the API finishes booting. The renderer retries
-    // until the local backend answers, so a slow disk no longer looks like a hang.
-    try {
-      await startPackagedBackend();
-    } catch (err) {
-      dialog.showErrorBox("flu 启动失败", err instanceof Error ? err.message : String(err));
-      app.quit();
-      return;
-    }
+    // Paint the window first. The renderer retries until the local API answers,
+    // so a slow backend boot no longer delays the first frame.
     createWindow();
+    startDesktopIdleTrim(() => {
+      for (const win of BrowserWindow.getAllWindows()) {
+        if (!win.isDestroyed()) win.webContents.send("memory:trimmed");
+      }
+    });
+    try {
+      fs.appendFileSync(
+        path.join(app.getPath("userData"), "startup.log"),
+        `window-created ${Date.now() - startedAt}ms\n`,
+        "utf8",
+      );
+    } catch {
+      /* timing is optional */
+    }
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
-    try {
-      await waitForPackagedBackend();
-    } catch (err) {
-      dialog.showErrorBox("flu 启动失败", err instanceof Error ? err.message : String(err));
-      app.quit();
-    }
+    if (!app.isPackaged) return;
+    void startPackagedBackend()
+      .then(async () => {
+        try {
+          fs.appendFileSync(
+            path.join(app.getPath("userData"), "startup.log"),
+            `backend-spawned ${Date.now() - startedAt}ms\n`,
+            "utf8",
+          );
+        } catch {
+          /* timing is optional */
+        }
+        await waitForPackagedBackend();
+        try {
+          fs.appendFileSync(
+            path.join(app.getPath("userData"), "startup.log"),
+            `backend-ready ${Date.now() - startedAt}ms\n`,
+            "utf8",
+          );
+        } catch {
+          /* timing is optional */
+        }
+      })
+      .catch((err) => {
+        dialog.showErrorBox("flu 启动失败", err instanceof Error ? err.message : String(err));
+        app.quit();
+      });
   });
 }
 

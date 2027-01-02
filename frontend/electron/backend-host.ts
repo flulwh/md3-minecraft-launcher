@@ -55,7 +55,7 @@ function requestStatus(port: number, pathname: string, token?: string | null): P
       },
     );
     req.on("error", () => resolve(0));
-    req.setTimeout(800, () => {
+    req.setTimeout(250, () => {
       req.destroy();
       resolve(0);
     });
@@ -73,9 +73,10 @@ function canListen(port: number): Promise<boolean> {
 }
 
 async function pickPort(): Promise<number> {
-  for (let port = DEFAULT_PORT; port < DEFAULT_PORT + 20; port++) {
-    if (await canListen(port)) return port;
-  }
+  const ports = Array.from({ length: 20 }, (_, index) => DEFAULT_PORT + index);
+  const available = await Promise.all(ports.map(async (port) => ((await canListen(port)) ? port : 0)));
+  const port = available.find((value) => value > 0);
+  if (port) return port;
   throw new Error("没有可用的本地服务端口");
 }
 
@@ -83,7 +84,7 @@ async function waitFor(check: () => Promise<boolean> | boolean, timeoutMs: numbe
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (await check()) return true;
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await new Promise((resolve) => setTimeout(resolve, 30));
   }
   return false;
 }
@@ -125,6 +126,7 @@ export async function startPackagedBackend(): Promise<void> {
       ...process.env,
       ELECTRON_RUN_AS_NODE: "1",
       NODE_ENV: "production",
+      NODE_OPTIONS: [process.env.NODE_OPTIONS, "--expose-gc"].filter(Boolean).join(" "),
       LAUNCHER_ROOT: backendRoot,
       LAUNCHER_VERSION: app.getVersion(),
       HOST: "127.0.0.1",
@@ -139,6 +141,7 @@ export async function startPackagedBackend(): Promise<void> {
   child.stderr?.pipe(log);
   child.on("exit", (code) => {
     log.write(`backend exited ${code ?? "null"}\n`);
+    log.end();
     child = null;
   });
 
@@ -164,6 +167,9 @@ export async function waitForPackagedBackend(): Promise<void> {
 export function stopPackagedBackend(): void {
   if (!child || child.killed) return;
   const pid = child.pid;
+  child.stdout?.removeAllListeners();
+  child.stderr?.removeAllListeners();
+  child.removeAllListeners("exit");
   child.kill();
   if (pid && process.platform === "win32") {
     spawn("taskkill", ["/pid", String(pid), "/t", "/f"], { windowsHide: true, stdio: "ignore" });

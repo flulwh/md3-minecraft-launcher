@@ -41,6 +41,7 @@ import { WebSocketManager } from "./websocket/manager.js";
 import { LogBuffer, rootLogBuffer } from "./core/log/log-buffer.js";
 import { HealthChecker } from "./instance/HealthChecker.js";
 import { UpdateCheckService } from "./services/update-check-service.js";
+import { ToolkitService } from "./core/toolkit/toolkit-service.js";
 
 /**
  * Composition root. Manual DI keeps the dependency graph explicit:
@@ -92,6 +93,7 @@ export class AppContainer {
   readonly modpacks: ModpackInstaller;
   readonly autoDeps: AutoDependencyService;
   readonly updateCheck: UpdateCheckService;
+  readonly toolkit: ToolkitService;
 
   constructor(config: AppConfig) {
     this.config = config;
@@ -324,6 +326,7 @@ export class AppContainer {
     this.instances.setRuntimeGuards(this.installs, this.processes);
 
     this.ws = new WebSocketManager(this.bus, this.logger.child({ module: "ws" }));
+    this.toolkit = new ToolkitService(this);
   }
 
   /** Rebuilds the download queue from tasks interrupted by a previous shutdown/crash. */

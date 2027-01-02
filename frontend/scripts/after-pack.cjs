@@ -15,4 +15,33 @@ exports.default = async function afterPack(context) {
     const file = path.join(context.appOutDir, name);
     if (fs.existsSync(file)) fs.rmSync(file, { force: true });
   }
+  prunePackedBackend(path.join(context.appOutDir, "resources", "backend", "node_modules"));
 };
+
+function prunePackedBackend(modulesDir) {
+  if (!fs.existsSync(modulesDir)) return;
+  const dropFiles = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else dropFiles.push(full);
+    }
+  };
+  walk(modulesDir);
+  for (const file of dropFiles) {
+    if (/\.wasm-base64\.(js|mjs)$/i.test(file) || /query_engine_bg|query_compiler_bg/i.test(file)) {
+      fs.rmSync(file, { force: true });
+    }
+  }
+  const engines = path.join(modulesDir, "@prisma", "engines");
+  if (fs.existsSync(engines)) {
+    for (const name of fs.readdirSync(engines)) {
+      if (!/windows/i.test(name) && name !== "package.json") {
+        fs.rmSync(path.join(engines, name), { recursive: true, force: true });
+      }
+    }
+    const cache = path.join(engines, "node_modules");
+    if (fs.existsSync(cache)) fs.rmSync(cache, { recursive: true, force: true });
+  }
+}

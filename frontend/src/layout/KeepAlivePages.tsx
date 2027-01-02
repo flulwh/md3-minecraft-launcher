@@ -15,7 +15,9 @@ import {
 } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { HomePage } from "../pages/HomePage";
-import { enterPage } from "../fluid/pageFlow";
+import { enterPage, flipDirection, leavePage } from "../fluid/pageFlow";
+import { motionAllows } from "../fluid/prefs";
+import { MAX_CACHED_PAGES, trimCachedPaths } from "./pageCache";
 import { PagePending } from "./PagePending";
 
 const loadAccountsPage = () => import("../pages/AccountsPage");
@@ -28,6 +30,7 @@ const loadMarketplacePage = () => import("../pages/MarketplacePage");
 const loadMarketSearchPage = () => import("../pages/MarketSearchPage");
 const loadSettingsPage = () => import("../pages/SettingsPage");
 const loadStudioPage = () => import("../pages/StudioPage");
+const loadMultiplayerPage = () => import("../pages/MultiplayerPage");
 
 const AccountsPage = lazy(() => loadAccountsPage().then((mod) => ({ default: mod.AccountsPage })));
 const DownloadsPage = lazy(() => loadDownloadsPage().then((mod) => ({ default: mod.DownloadsPage })));
@@ -39,6 +42,7 @@ const MarketplacePage = lazy(() => loadMarketplacePage().then((mod) => ({ defaul
 const MarketSearchPage = lazy(() => loadMarketSearchPage().then((mod) => ({ default: mod.MarketSearchPage })));
 const SettingsPage = lazy(() => loadSettingsPage().then((mod) => ({ default: mod.SettingsPage })));
 const StudioPage = lazy(() => loadStudioPage().then((mod) => ({ default: mod.StudioPage })));
+const MultiplayerPage = lazy(() => loadMultiplayerPage().then((mod) => ({ default: mod.MultiplayerPage })));
 
 const PAGE_LOADERS = [
   loadInstancesPage,
@@ -51,13 +55,18 @@ const PAGE_LOADERS = [
   loadDownloadsPage,
   loadMarketSearchPage,
   loadMarketDetailPage,
+  loadMultiplayerPage,
 ];
 
-/** Warm lazy route chunks after first paint so the first visit does not flash a skeleton. */
+/** Warm lazy route chunks after the first screen is idle so startup stays cheap. */
 export function prefetchKeepAlivePages(): void {
   if (typeof window === "undefined") return;
   const schedule = (cb: () => void): void => {
-    window.setTimeout(cb, 32);
+    if (typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(() => cb(), { timeout: 1600 });
+      return;
+    }
+    window.setTimeout(cb, 240);
   };
   const run = (index: number): void => {
     const load = PAGE_LOADERS[index];
@@ -65,34 +74,6 @@ export function prefetchKeepAlivePages(): void {
     void load().finally(() => schedule(() => run(index + 1)));
   };
   schedule(() => run(0));
-}
-
-const MAX_CACHED_PAGES = 10;
-const STICKY_PATHS = new Set([
-  "/",
-  "/instances",
-  "/marketplace",
-  "/marketplace/search",
-  "/downloads",
-  "/studio",
-  "/accounts",
-  "/settings",
-  "/help",
-]);
-
-function trimCachedPaths(paths: string[], recency: readonly string[]): string[] {
-  if (paths.length <= MAX_CACHED_PAGES) return paths;
-  const next = [...paths];
-  while (next.length > MAX_CACHED_PAGES) {
-    const victim =
-      recency.find((path) => next.includes(path) && !STICKY_PATHS.has(path)) ??
-      next.find((path) => !STICKY_PATHS.has(path)) ??
-      next[0];
-    const dropAt = victim === undefined ? -1 : next.indexOf(victim);
-    if (dropAt === -1) break;
-    next.splice(dropAt, 1);
-  }
-  return next;
 }
 
 interface KeepAlivePageValue {
@@ -114,6 +95,7 @@ function resolvePage(pathname: string): Component | null {
   if (pathname === "/studio") return StudioPage;
   if (pathname === "/settings") return SettingsPage;
   if (pathname === "/help") return HelpPage;
+  if (pathname === "/multiplayer") return MultiplayerPage;
   return null;
 }
 
@@ -188,13 +170,19 @@ export function usePageSearchParams<T extends Record<string, string | undefined>
   return [params, setParams];
 }
 
-function KeepAlivePage(props: { path: string; active: boolean; children: JSX.Element }): JSX.Element {
+function KeepAlivePage(props: { path: string; active: boolean; leaving: boolean; direction: number; children: JSX.Element }): JSX.Element {
   let content!: HTMLDivElement;
+  let pageEl!: HTMLDivElement;
   let visited = false;
   createEffect(() => {
     if (!props.active) return;
-    const animation = enterPage(content, props.path, visited);
+    const stop = enterPage(content, props.path, visited, props.direction);
     visited = true;
+    onCleanup(stop);
+  });
+  createEffect(() => {
+    if (!props.leaving) return;
+    const animation = leavePage(pageEl, props.direction);
     onCleanup(() => animation?.cancel());
   });
   const value: KeepAlivePageValue = {
@@ -204,9 +192,11 @@ function KeepAlivePage(props: { path: string; active: boolean; children: JSX.Ele
   return (
     <KeepAlivePageContext.Provider value={value}>
       <div
+        ref={pageEl}
         class="keep-alive-page"
         data-keep-alive-path={props.path}
         data-page-active={props.active ? "" : undefined}
+        data-page-leaving={props.leaving ? "" : undefined}
         aria-hidden={props.active ? undefined : "true"}
         inert={!props.active}
       >
@@ -236,13 +226,28 @@ export function KeepAliveOutlet(): JSX.Element {
   const navigate = useNavigate();
   const initial = resolvePage(location.pathname) ? [location.pathname] : [];
   const [paths, setPaths] = createSignal<string[]>(initial);
+  const [leaving, setLeaving] = createSignal<string | null>(null);
+  const [direction, setDirection] = createSignal(1);
   let recency = [...initial];
+  let previous = initial[0] ?? "/";
+  let leaveTimer = 0;
 
   createEffect(() => {
     const pathname = location.pathname;
+    if (pathname === "/beta") {
+      navigate("/studio", { replace: true });
+      return;
+    }
     if (!resolvePage(pathname)) {
       navigate("/", { replace: true });
       return;
+    }
+    if (previous !== pathname) {
+      setDirection(flipDirection(previous, pathname));
+      setLeaving(previous);
+      window.clearTimeout(leaveTimer);
+      leaveTimer = window.setTimeout(() => setLeaving(null), motionAllows() ? 320 : 0);
+      previous = pathname;
     }
     recency = [...recency.filter((path) => path !== pathname), pathname];
     setPaths((prev) => {
@@ -253,12 +258,14 @@ export function KeepAliveOutlet(): JSX.Element {
     });
   });
 
+  onCleanup(() => window.clearTimeout(leaveTimer));
+
   const isActive = createSelector(() => location.pathname);
 
   return (
     <For each={paths()}>
       {(path) => (
-        <KeepAlivePage path={path} active={isActive(path)}>
+        <KeepAlivePage path={path} active={isActive(path)} leaving={leaving() === path} direction={direction()}>
           <CachedRoute path={path} />
         </KeepAlivePage>
       )}

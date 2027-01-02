@@ -9,11 +9,13 @@ interface UiState {
   sidebarExpanded: boolean;
   motionPreference: MotionPreference;
   currentAccountId: string | null;
+  currentInstanceId: string | null;
   paletteOpen: boolean;
   setMode: (mode: ThemeMode) => void;
   setMotionPreference: (preference: MotionPreference) => void;
   toggleSidebar: () => void;
   setCurrentAccount: (id: string | null) => void;
+  setCurrentInstance: (id: string | null) => void;
   setPaletteOpen: (open: boolean) => void;
 }
 
@@ -24,11 +26,13 @@ export const uiStore = create<UiState>()(
       sidebarExpanded: true,
       motionPreference: "balanced",
       currentAccountId: null,
+      currentInstanceId: null,
       paletteOpen: false,
       setMode: (mode) => set({ mode }),
       setMotionPreference: (motionPreference) => set({ motionPreference }),
       toggleSidebar: () => set((s) => ({ sidebarExpanded: !s.sidebarExpanded })),
       setCurrentAccount: (currentAccountId) => set({ currentAccountId }),
+      setCurrentInstance: (currentInstanceId) => set({ currentInstanceId }),
       setPaletteOpen: (paletteOpen) => set({ paletteOpen }),
     }),
     {
@@ -38,6 +42,7 @@ export const uiStore = create<UiState>()(
         motionPreference: s.motionPreference,
         sidebarExpanded: s.sidebarExpanded,
         currentAccountId: s.currentAccountId,
+        currentInstanceId: s.currentInstanceId,
       }),
     },
   ),

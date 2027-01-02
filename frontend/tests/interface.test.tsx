@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, within } from "@solidjs/testing-library";
 import { MemoryRouter, Route } from "@solidjs/router";
 import { HomePage } from "../src/pages/HomePage";
+import { LaunchDock } from "../src/layout/LaunchDock";
 import { CommandPalette } from "../src/layout/CommandPalette";
 import { MarketItemCard } from "../src/components/MarketItemCard";
 import { uiStore } from "../src/stores/uiStore";
@@ -19,6 +20,8 @@ vi.mock("../src/hooks/queries", () => ({
   useJavaEnsure: () => ({ mutate: () => undefined, isPending: false }),
   useInstanceReadiness: () => ({ data: undefined, refetch: () => undefined }),
   useMarketUpdates: () => ({ data: [], isFetching: false, isPending: false, error: null, refetch: () => undefined }),
+  useNews: () => ({ data: { source: "mojang", featured: { id: "26-4-1", version: "26.4.1", title: "Minecraft Java 版 26.4.1", kind: "release", kindLabel: "正式版", date: "2026-12-17T14:36:40.000Z", excerpt: "修复崩溃。", highlights: [], imageUrl: null, articleUrl: "https://www.minecraft.net" }, entries: [] }, isLoading: false, isError: false, refetch: () => undefined }),
+  useMarketHome: () => ({ data: { featured: [], popular: [], updated: [] }, isLoading: false, isError: false }),
 }));
 vi.mock("../src/components/CreateInstanceDialog", () => ({ CreateInstanceDialog: () => null }));
 vi.mock("../src/components/AccountChip", () => ({ AccountChip: () => <span>测试账户</span> }));
@@ -39,14 +42,23 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("launcher interface", () => {
-  it("lets the user choose which instance to launch on the home page", async () => {
-    renderRouted(() => <HomePage />);
+  it("lets the user choose which instance to launch from the bottom bar", async () => {
+    renderRouted(() => <LaunchDock />);
     expect(screen.getByRole("button", { name: "启动 first" })).toBeTruthy();
     fireEvent.click(screen.getByRole("combobox", { name: "选择要启动的实例" }));
     // Fabric Kit renders the listbox through a portal; options carry the instance name plus metadata.
     const listbox = await screen.findByRole("listbox", { name: "选择要启动的实例" });
     fireEvent.click(within(listbox).getByRole("option", { name: /创造世界/ }));
     expect(screen.getByRole("button", { name: "启动 second" })).toBeTruthy();
+  });
+
+  it("shows the home news board and can rotate the tip", () => {
+    renderRouted(() => <HomePage />);
+    expect(screen.getByRole("heading", { name: "Minecraft 动态" })).toBeTruthy();
+    expect(screen.getByText("Minecraft Java 版 26.4.1")).toBeTruthy();
+    const tip = screen.getByText("F3 + G 可以显示区块边界。");
+    fireEvent.click(screen.getByRole("button", { name: "换一条" }));
+    expect(tip.textContent).not.toBe("F3 + G 可以显示区块边界。");
   });
 
   it("provides native links for market items", () => {

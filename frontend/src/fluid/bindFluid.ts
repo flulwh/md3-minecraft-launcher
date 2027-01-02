@@ -5,6 +5,7 @@ import { createDialogIslands } from "./dialogIsland";
 import { pillBindings } from "./flowPill";
 import { observeFluidNodes } from "./observe";
 import { createPageFlow } from "./pageFlow";
+import { bindSpaceStage } from "./spaceStage";
 import { bindSpringSwitch } from "./springSwitch";
 
 function installTokens(): void {
@@ -24,6 +25,7 @@ function installTokens(): void {
 export function bindFluid(): () => void {
   installTokens();
   const stopPress = bindScaleMotion();
+  const stopSpace = bindSpaceStage();
   const pages = createPageFlow();
   const dialogs = createDialogIslands();
   const stopNodes = observeFluidNodes({
@@ -35,6 +37,7 @@ export function bindFluid(): () => void {
   return () => {
     stopNodes();
     stopPress();
+    stopSpace();
     pages.dispose();
     dialogs.dispose();
     cancelSurfaces();

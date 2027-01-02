@@ -2,14 +2,16 @@ import { For, createSignal, onCleanup, onMount, Show, type JSX } from "solid-js"
 import { useLocation } from "@solidjs/router";
 import { AppIcon } from "../design-system/AppIcon";
 import { FluMark } from "../design-system/brand/FluMark";
-import { Button, Dialog, Kbd, Tip } from "../fabrickit";
+import { Button, Dialog, Tip } from "../fabrickit";
+import { TopNav } from "./TopNav";
 import { uiStore } from "../stores/uiStore";
 import { toastStore } from "../stores/toastStore";
 
 const PAGE_LABEL: Array<[string, string]> = [
-  ["/instances", "实例"],
-  ["/marketplace", "市场"],
-  ["/downloads", "下载"],
+  ["/instances", "游戏"],
+  ["/marketplace", "下载"],
+  ["/downloads", "下载任务"],
+  ["/multiplayer", "联机"],
   ["/studio", "工作室"],
   ["/accounts", "账户"],
   ["/settings", "设置"],
@@ -85,24 +87,42 @@ export function TitleBar(): JSX.Element {
         <span class="tb__wordmark">flu<span>.</span></span>
         <span class="tb__crumb">
           <span class="tb__crumb-sep">/</span>
+          <a href="#/" class="tb__crumb-link">启动</a>
+          <span class="tb__crumb-sep">/</span>
           {page()}
         </span>
       </div>
 
       <div class="tb__center">
-        <button
-          type="button"
-          class="tb__command"
-          aria-label="打开命令面板"
-          onClick={() => uiStore.getState().setPaletteOpen(true)}
-        >
-          <AppIcon name="search" size={14} />
-          <span>搜索或运行命令</span>
-          <Kbd>Ctrl K</Kbd>
-        </button>
+        <TopNav />
       </div>
 
       <div class="tb__actions">
+        <Tip label="搜索或运行命令" side="bottom">
+          <button
+            type="button"
+            class="tb__ghost"
+            aria-label="打开命令面板"
+            onClick={() => uiStore.getState().setPaletteOpen(true)}
+          >
+            <AppIcon name="search" size={15} />
+          </button>
+        </Tip>
+        <Tip label="下载任务" side="bottom">
+          <a class="tb__ghost" href="#/downloads" aria-label="下载任务">
+            <AppIcon name="downloading" size={15} />
+          </a>
+        </Tip>
+        <Tip label="账户" side="bottom">
+          <a class="tb__ghost" href="#/accounts" aria-label="账户">
+            <AppIcon name="account_circle" size={15} />
+          </a>
+        </Tip>
+        <Tip label="帮助搜索" side="bottom">
+          <a class="tb__ghost" href="#/help" aria-label="帮助搜索">
+            <AppIcon name="help" size={15} />
+          </a>
+        </Tip>
         <Tip label="通知中心" side="bottom">
           <button
             type="button"
@@ -160,21 +180,31 @@ export function TitleBar(): JSX.Element {
         }
       >
         <Show when={notifications().length > 0} fallback={<p class="tb-notify-empty">还没有通知。安装完成、下载失败或游戏崩溃时会出现在这里。</p>}>
-          <ul class="tb-notify-list">
-            <For each={notifications()}>
-              {(item) => (
-                <li data-kind={item.severity}>
-                  <span class="tb-notify-list__icon" aria-hidden="true">
-                    <AppIcon name={item.severity === "success" ? "check_circle" : item.severity === "error" ? "error" : item.severity === "warning" ? "warning" : "info"} size={16} />
-                  </span>
-                  <div>
-                    <p>{item.message}</p>
-                    <span>{item.at ? timeAgo(item.at) : "刚刚"}</span>
-                  </div>
-                </li>
-              )}
-            </For>
-          </ul>
+          <For each={["error", "warning", "success", "info"] as const}>
+            {(kind) => {
+              const items = () => notifications().filter((item) => item.severity === kind);
+              return (
+                <Show when={items().length > 0}>
+                  <p class="tb-notify-group">{kind === "error" ? "错误" : kind === "warning" ? "警告" : kind === "success" ? "完成" : "消息"}</p>
+                  <ul class="tb-notify-list">
+                    <For each={items()}>
+                      {(item) => (
+                        <li data-kind={item.severity}>
+                          <span class="tb-notify-list__icon" aria-hidden="true">
+                            <AppIcon name={item.severity === "success" ? "check_circle" : item.severity === "error" ? "error" : item.severity === "warning" ? "warning" : "info"} size={16} />
+                          </span>
+                          <div>
+                            <p>{item.message}</p>
+                            <span>{item.at ? timeAgo(item.at) : "刚刚"}</span>
+                          </div>
+                        </li>
+                      )}
+                    </For>
+                  </ul>
+                </Show>
+              );
+            }}
+          </For>
         </Show>
       </Dialog>
     </header>

@@ -6,6 +6,7 @@ import { AppConfig } from "../../config/env.js";
 import { Logger } from "../../config/logger.js";
 import { HttpClient } from "../../infrastructure/http/http-client.js";
 import { hashFile } from "../../utils/hash.js";
+import { throttleDownloadBytes } from "./download-throttle.js";
 import {
   ChecksumAlgorithm,
   DownloadKind,
@@ -87,6 +88,14 @@ export class DownloadTask {
     this.id = id;
     this.request = request;
     this.totalBytesValue = request.size ?? null;
+  }
+
+  requestPriority(): number {
+    return this.request.priority ?? 100;
+  }
+
+  setPriority(priority: number): void {
+    this.request.priority = priority;
   }
 
   get status(): DownloadStatus {
@@ -384,6 +393,10 @@ export class DownloadTask {
           hash?.update(chunk);
           this.samples.push({ t: Date.now(), bytes: this.receivedValue });
           this.emitThrottled(events);
+          res.stream.pause();
+          void throttleDownloadBytes(chunk.length).finally(() => {
+            if (!settled) res.stream.resume();
+          });
         });
         res.stream.on("error", failOnce);
         writeStream.on("error", failOnce);

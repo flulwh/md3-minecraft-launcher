@@ -92,6 +92,9 @@ export function App(): JSX.Element {
           <Route path="/studio" component={() => null} />
           <Route path="/settings" component={() => null} />
           <Route path="/help" component={() => null} />
+          <Route path="/multiplayer" component={() => null} />
+          <Route path="/beta" component={() => <Navigate href="/studio" />} />
+          <Route path="/tools" component={() => <Navigate href="/" />} />
           <Route path="*" component={() => <Navigate href="/" />} />
         </HashRouter>
       </MotionProvider>

@@ -275,6 +275,18 @@ export class LaunchService {
     if (this.processes.isRunning(instance.id)) {
       throw new LaunchError("Instance already has a running process");
     }
+    const liveOthers = this.processes.list().filter((session) => session.instanceId !== instance.id);
+    if (liveOthers.length > 0) {
+      try {
+        const raw = fs.readFileSync(path.join(this.config.dataDir, "toolkit-state.json"), "utf8");
+        const state = JSON.parse(raw) as { allowMultiInstance?: boolean };
+        if (state.allowMultiInstance === false) {
+          throw new LaunchError("当前设置不允许同时运行多个实例");
+        }
+      } catch (err) {
+        if (err instanceof LaunchError) throw err;
+      }
+    }
 
     // ---- Resolve Version (inheritance aware)
     let resolvedVersionId = instance.minecraftVersion;

@@ -1219,7 +1219,7 @@ html[data-motion="balanced"] [data-motion-page]:has(.home) {
 .keep-alive-page {
   min-width: 0;
 }
-.keep-alive-page:not([data-page-active]) {
+.keep-alive-page:not([data-page-active]):not([data-page-leaving]) {
   content-visibility: hidden;
 }
 

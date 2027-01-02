@@ -18,6 +18,10 @@ const api = {
   pickJava: (): Promise<string | null> => ipcRenderer.invoke("dialog:pickJava"),
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke("shell:openExternal", url),
   writeText: (text: string): Promise<void> => ipcRenderer.invoke("clipboard:writeText", text),
+  enableTray: (): Promise<string> => ipcRenderer.invoke("desktop:tray"),
+  rememberBounds: (): Promise<string> => ipcRenderer.invoke("desktop:rememberBounds"),
+  createShortcut: (name: string, instanceId: string): Promise<string> =>
+    ipcRenderer.invoke("desktop:shortcut", name, instanceId),
   /**
    * Local API token for direct backend requests from the packaged renderer.
    * Resolves to null outside Electron or when the backend has not created its
@@ -29,6 +33,15 @@ const api = {
   downloadUpdate: (url: string, assetName: string | null): Promise<string> =>
     ipcRenderer.invoke("update:download", url, assetName),
   installUpdate: (filePath: string): Promise<void> => ipcRenderer.invoke("update:install", filePath),
+  trimMemory: (): Promise<{ workingSetMb: number; privateMb: number; processes: number; gc: boolean }> =>
+    ipcRenderer.invoke("memory:trim"),
+  memorySnapshot: (): Promise<{ workingSetMb: number; privateMb: number; processes: number }> =>
+    ipcRenderer.invoke("memory:snapshot"),
+  onMemoryTrimmed: (cb: () => void): (() => void) => {
+    const listener = (): void => cb();
+    ipcRenderer.on("memory:trimmed", listener);
+    return () => ipcRenderer.removeListener("memory:trimmed", listener);
+  },
   onUpdateProgress: (cb: (progress: { received: number; total: number | null; filePath: string | null }) => void): (() => void) => {
     const listener = (_e: unknown, progress: { received: number; total: number | null; filePath: string | null }): void => cb(progress);
     ipcRenderer.on("update:progress", listener);

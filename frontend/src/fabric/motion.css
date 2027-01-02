@@ -56,8 +56,85 @@
 @keyframes fabric-css-toast-in { from { opacity: 0; transform: translateY(-10px) scale(.97); } }
 @keyframes fabric-css-toast-out { to { opacity: 0; transform: translateY(-6px) scale(.98); } }
 
+/* Official tools: expand/collapse explains disclosure. Short ease-out, no bounce. */
+.official-more__toggle svg {
+  transition: transform 180ms var(--fabric-ease-out);
+}
+.official-more[data-open] .official-more__toggle svg {
+  transform: rotate(180deg);
+}
+
+/* Top nav: keep the Fluid pill as the active key. Hover/press stay as color only. */
+.fk-topnav { isolation: isolate; }
+.fk-topnav .fk-flow-pill { border-radius: 12px; }
+.fk-topnav__item {
+  background: transparent;
+  box-shadow: none;
+  transition: color 140ms var(--fabric-ease-out), background-color 140ms var(--fabric-ease-out);
+}
+.fk-topnav__item[data-active],
+.fk-topnav__item[aria-current='page'] {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+.fk-topnav__item:hover:not([data-active]):not([aria-current='page']) {
+  background: color-mix(in srgb, var(--fabric-text) 6%, transparent);
+}
+.fk-topnav__item:active:not([data-active]),
+.fk-topnav__item[data-pressed]:not([data-active]) {
+  background: color-mix(in srgb, var(--fabric-text) 9%, transparent);
+}
+
+/* Dock actions: quiet hover/press, no lift. */
+.fk-dock__quick-btn,
+.fk-dock__account,
+.fk-dock__empty,
+.fk-dock__chip {
+  transition: background-color 140ms var(--fabric-ease-out), border-color 140ms var(--fabric-ease-out), color 140ms var(--fabric-ease-out);
+}
+.fk-dock__quick-btn:hover {
+  background: color-mix(in srgb, var(--fabric-text) 5%, var(--fabric-page, transparent));
+}
+.fk-dock__quick-btn:active,
+.fk-dock__quick-btn[data-pressed],
+.fk-dock__account:active,
+.fk-dock__account[data-pressed] {
+  background: color-mix(in srgb, var(--fabric-text) 8%, transparent);
+}
+
+/* Fluid spring writes inline scale/translate; chrome controls stay still. */
+html[data-flu-spring='on'] .fk-topnav__item,
+html[data-flu-spring='on'] .fk-dock__quick-btn,
+html[data-flu-spring='on'] .fk-dock__account,
+html[data-flu-spring='on'] .fk-dock__empty,
+html[data-flu-spring='on'] .fk-dock__chip,
+html[data-flu-spring='on'] .official-more__toggle {
+  scale: 1 !important;
+  translate: 0 0 !important;
+}
+
 /* Unified motion preference: app setting and OS setting are both ceilings. */
 html[data-motion='reduced'], html[data-motion='off'] { --fabric-motion-fast: 0ms; --fabric-motion-base: 0ms; --fabric-motion-slow: 0ms; }
+html[data-motion='reduced'] .official-more__toggle svg,
+html[data-motion='off'] .official-more__toggle svg,
+html[data-motion='reduced'] .official-groups,
+html[data-motion='off'] .official-groups,
+html[data-motion='reduced'] .official-chip,
+html[data-motion='off'] .official-chip,
+html[data-motion='reduced'] .official-more__fold,
+html[data-motion='off'] .official-more__fold,
+html[data-motion='reduced'] .fk-dock__fold,
+html[data-motion='off'] .fk-dock__fold,
+html[data-motion='reduced'] .fk-dock__fold .fk-dock__quick-btn,
+html[data-motion='off'] .fk-dock__fold .fk-dock__quick-btn {
+  animation: none !important;
+  transition: none !important;
+  transform: none;
+}
+html[data-motion='reduced'] .official-more[data-open] .official-more__toggle svg,
+html[data-motion='off'] .official-more[data-open] .official-more__toggle svg {
+  transform: rotate(180deg);
+}
 html[data-motion='reduced'] *, html[data-motion='reduced'] *::before, html[data-motion='reduced'] *::after,
 html[data-motion='off'] *, html[data-motion='off'] *::before, html[data-motion='off'] *::after {
   animation-duration: 0ms !important; animation-iteration-count: 1 !important; transition-duration: 0ms !important; scroll-behavior: auto !important;

@@ -75,6 +75,15 @@ export class LogBuffer {
     this.entries = [];
   }
 
+  /** Keeps only the newest `keep` records so an idle process does not retain a full log ring. */
+  trimTo(keep: number): number {
+    const limit = Math.max(0, Math.floor(keep));
+    if (this.entries.length <= limit) return 0;
+    const removed = this.entries.length - limit;
+    this.entries = this.entries.slice(-limit);
+    return removed;
+  }
+
   /** Id of the newest record ever pushed; restarts at 0 with the process. */
   get lastId(): number {
     return this.nextId - 1;

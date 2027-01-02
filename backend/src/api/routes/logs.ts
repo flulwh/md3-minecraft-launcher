@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { AppContainer } from "../../container.js";
+import { trimBackendMemory } from "../../core/memory/memory-trim.js";
 import { readSystemMemory } from "../../core/memory/system-memory.js";
 import { ok } from "../respond.js";
 import { listLogsQuerySchema } from "../schemas/index.js";
@@ -7,7 +8,14 @@ import { parseQuery } from "./health.js";
 
 export async function logsRoutes(app: FastifyInstance, c: AppContainer): Promise<void> {
   app.get("/api/v1/system/memory", async (_req, reply) => {
-    return ok(reply, readSystemMemory());
+    return ok(reply, {
+      ...readSystemMemory(),
+      process: process.memoryUsage(),
+    });
+  });
+
+  app.post("/api/v1/system/memory/trim", async (_req, reply) => {
+    return ok(reply, await trimBackendMemory(c, "manual"));
   });
 
   app.get("/api/v1/system/logs", async (req, reply) => {

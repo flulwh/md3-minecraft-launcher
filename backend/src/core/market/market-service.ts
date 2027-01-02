@@ -93,6 +93,13 @@ export class MarketService {
       () => this.provider(id).getVersion(versionId));
   }
 
+  /** Drops in-memory market responses. Disk copies stay for offline fallback. */
+  clearMemory(): number {
+    const size = this.memory.size;
+    this.memory.clear();
+    return size;
+  }
+
   /** Memory-first, then network (re-cached), then stale disk as an offline fallback. */
   private async fetch<T>(key: string, ttlMs: number, producer: () => Promise<T>): Promise<T> {
     const mem = this.memory.get<T>(key);

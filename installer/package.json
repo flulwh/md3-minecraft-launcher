@@ -1,7 +1,7 @@
 {
   "name": "flu-setup",
   "private": true,
-  "version": "1.0.1",
+  "version": "1.2.2",
   "description": "flu Windows installer",
   "author": "flu",
   "main": "dist-electron/main.js",

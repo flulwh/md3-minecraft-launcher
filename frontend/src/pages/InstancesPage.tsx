@@ -33,6 +33,8 @@ import {
   TextInput,
   Tip,
 } from "../fabrickit";
+import { OfficialMore } from "../features/OfficialGroup";
+import { InstanceHealthPanel } from "../features/OfficialPanels";
 
 type SortKey = "recent" | "name" | "version" | "created";
 type ViewKey = "grid" | "list";
@@ -258,6 +260,8 @@ export function InstancesPage() {
         }
       />
 
+      <InstanceHealthPanel />
+
       <div class="page-toolbar">
         <SearchInput
           value={query()}
@@ -458,6 +462,8 @@ export function InstancesPage() {
           </div>
         </Show>
       </Show>
+
+      <OfficialMore page="instances" label="实例工具" />
 
       <CreateInstanceDialog open={createOpen()} onClose={() => setCreateOpen(false)} onCreated={() => navigate("/downloads")} />
       <ImportInstanceDialog open={importOpen()} onClose={() => setImportOpen(false)} />

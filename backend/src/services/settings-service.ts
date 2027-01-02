@@ -13,6 +13,8 @@ export const settingsSchema = z.object({
   mirrorMode: z.enum(["auto", "official", "bmclapi", "custom"]).optional(),
   customMirrorBase: z.string().max(512).nullable().optional(),
   microsoftClientId: z.string().max(80).nullable().optional(),
+  downloadSpeedLimitKBps: z.number().int().min(0).max(102400).optional(),
+  httpProxy: z.string().max(512).nullable().optional(),
 });
 
 export type SettingsPayload = z.infer<typeof settingsSchema>;
@@ -47,11 +49,17 @@ export class SettingsService {
           if (value === null || typeof value === "string") out.customMirrorBase = value;
         } else if (row.key === "microsoftClientId") {
           if (value === null || typeof value === "string") out.microsoftClientId = value;
+        } else if (row.key === "downloadSpeedLimitKBps" && typeof value === "number") {
+          out.downloadSpeedLimitKBps = value;
+        } else if (row.key === "httpProxy") {
+          if (value === null || typeof value === "string") out.httpProxy = value;
         }
       } catch {
         /* skip malformed */
       }
     }
+    if (out.downloadSpeedLimitKBps === undefined) out.downloadSpeedLimitKBps = 0;
+    if (out.httpProxy === undefined) out.httpProxy = null;
     return out;
   }
 
@@ -78,6 +86,8 @@ export class SettingsService {
     if (patch.preferredJavaPath !== undefined) entries.push(["preferredJavaPath", patch.preferredJavaPath]);
     if (patch.extraJvmArgs !== undefined) entries.push(["extraJvmArgs", patch.extraJvmArgs]);
     if (patch.mirrorMode !== undefined) entries.push(["mirrorMode", patch.mirrorMode]);
+    if (patch.downloadSpeedLimitKBps !== undefined) entries.push(["downloadSpeedLimitKBps", patch.downloadSpeedLimitKBps]);
+    if (patch.httpProxy !== undefined) entries.push(["httpProxy", patch.httpProxy?.trim() || null]);
     if (patch.microsoftClientId !== undefined) {
       const value = patch.microsoftClientId?.trim() || null;
       if (value && !/^[0-9a-fA-F-]{8,80}$/.test(value)) throw new ValidationError("微软 Client ID 格式无效");

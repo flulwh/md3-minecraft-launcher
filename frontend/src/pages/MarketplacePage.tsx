@@ -24,6 +24,7 @@ import { marketStore } from "../stores/marketStore";
 import { toast } from "../stores/toastStore";
 import { workspaceStore } from "../stores/workspaceStore";
 import { Badge, Button, Confirm, EmptyState, ErrorState, Kbd, PageHeader } from "../fabrickit";
+import { OfficialMore } from "../features/OfficialGroup";
 
 type MarketView = MarketContentType | "all" | "favorites";
 
@@ -575,6 +576,8 @@ export function MarketplacePage() {
           </Show>
         </div>
       </div>
+
+      <OfficialMore page="marketplace" label="内容工具" />
 
       <Confirm
         open={clearOpen()}

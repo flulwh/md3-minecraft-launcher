@@ -109,6 +109,8 @@ export const updateSettingsSchema = z.object({
   mirrorMode: z.enum(["auto", "official", "bmclapi", "custom"]).optional(),
   customMirrorBase: z.string().max(512).nullable().optional(),
   microsoftClientId: z.string().max(80).nullable().optional(),
+  downloadSpeedLimitKBps: z.number().int().min(0).max(102400).optional(),
+  httpProxy: z.string().max(512).nullable().optional(),
 });
 
 export const importSourceSchema = z.object({

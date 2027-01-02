@@ -29,6 +29,8 @@ import { contentRoutes } from "./api/routes/content.js";
 import { marketRoutes } from "./api/routes/market.js";
 import { updateRoutes } from "./api/routes/update.js";
 import { serverRoutes } from "./api/routes/servers.js";
+import { newsRoutes } from "./api/routes/news.js";
+import { toolkitRoutes } from "./api/routes/toolkit.js";
 
 declare module "fastify" {
   interface FastifyRequest {
@@ -171,6 +173,8 @@ export async function buildApp(c: AppContainer): Promise<FastifyInstance> {
   void marketRoutes(app, c);
   void updateRoutes(app, c);
   void serverRoutes(app, c);
+  void newsRoutes(app, c);
+  void toolkitRoutes(app, c);
 
   // ---- structured error mapping (no stack traces in production)
   app.setErrorHandler((error: Error & Record<string, unknown>, req: FastifyRequest, reply: FastifyReply) => {

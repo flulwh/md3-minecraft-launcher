@@ -18,6 +18,7 @@ export function animateSurface(
   curve: keyof typeof curves,
   duration: number,
   delay = 0,
+  fill: FillMode = "backwards",
 ): Animation | undefined {
   if (!motionAllows() || !node.animate || !node.isConnected) return;
   const full = document.documentElement.dataset.motion === "full";
@@ -25,6 +26,25 @@ export function animateSurface(
     duration: full ? duration : duration * 0.8,
     easing: curves[curve].easing,
     delay: full ? delay : delay * 0.5,
+    fill,
+  });
+  live.add(animation);
+  const release = () => { live.delete(animation); };
+  animation.onfinish = release;
+  animation.oncancel = release;
+  return animation;
+}
+
+/** Multi-stop entrance. Each stop keeps its own curve so the path is not a straight ease. */
+export function animatePlay(
+  node: Element,
+  keyframes: Keyframe[],
+  duration: number,
+): Animation | undefined {
+  if (!motionAllows() || !node.animate || !node.isConnected || keyframes.length < 2) return;
+  const full = document.documentElement.dataset.motion === "full";
+  const animation = node.animate(keyframes, {
+    duration: full ? duration : duration * 0.78,
     fill: "backwards",
   });
   live.add(animation);

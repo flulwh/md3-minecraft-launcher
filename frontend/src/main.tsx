@@ -12,6 +12,7 @@ import "./fabric/premium.css";
 import "./fabric/iteration20.css";
 import "@usefluid/motion/theme.css";
 import "./fabric/fluid.css";
+import "./fabric/chrome.css";
 import { App } from "./App";
 
 const rootEl = document.getElementById("root");

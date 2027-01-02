@@ -43,6 +43,7 @@ function measure(host: HTMLElement, item: HTMLElement) {
 
 function bindTrack(host: HTMLElement, itemSelector: string): () => void {
   const pill = ensurePill(host);
+  host.style.isolation = "isolate";
   const x0 = createFlowSpring(0, FLOW_TRAIL);
   const x1 = createFlowSpring(0, FLOW_LEAD);
   const y0 = createFlowSpring(0, FLOW_TRAIL);
@@ -132,11 +133,13 @@ function bindTrack(host: HTMLElement, itemSelector: string): () => void {
     observer.disconnect();
     ro.disconnect();
     pill.remove();
+    host.style.removeProperty("isolation");
   };
 }
 
 export const pillBindings = {
   ".fk-sidebar": (host: HTMLElement) => bindTrack(host, ".fk-nav-item[data-active], .fk-nav-item[aria-current='page']"),
+  ".fk-topnav": (host: HTMLElement) => bindTrack(host, ".fk-topnav__item[data-active], .fk-topnav__item[aria-current='page']"),
   ".fk-segmented": (host: HTMLElement) => bindTrack(host, ".fk-segmented__option[aria-pressed='true']"),
   ".fk-tabs__list": (host: HTMLElement) => bindTrack(host, ".fk-tabs__tab[aria-selected='true']"),
   ".settings-nav nav": (host: HTMLElement) => bindTrack(host, ".settings-nav__item[aria-current='true']"),

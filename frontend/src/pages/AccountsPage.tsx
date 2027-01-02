@@ -10,6 +10,7 @@ import { toast } from "../stores/toastStore";
 import { uiStore } from "../stores/uiStore";
 import { resolveAccount } from "../lib/actions";
 import { Button, Confirm, EmptyState, ErrorState, PageHeader, Skeleton } from "../fabrickit";
+import { OfficialMore } from "../features/OfficialGroup";
 
 export function AccountsPage() {
   const accounts = useAccounts();
@@ -134,6 +135,8 @@ export function AccountsPage() {
           </For>
         </div>
       </Show>
+
+      <OfficialMore page="accounts" label="账户工具" />
 
       <LittleSkinDialog open={littleSkinOpen()} onClose={() => setLittleSkinOpen(false)} />
       <MicrosoftAccountDialog open={microsoftOpen()} onClose={() => setMicrosoftOpen(false)} />

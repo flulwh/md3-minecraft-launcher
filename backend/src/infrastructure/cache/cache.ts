@@ -32,6 +32,22 @@ export class MemoryCache {
   clear(): void {
     this.store.clear();
   }
+
+  get size(): number {
+    return this.store.size;
+  }
+
+  /** Drops expired entries and returns how many were removed. */
+  pruneExpired(now = Date.now()): number {
+    let removed = 0;
+    for (const [key, entry] of this.store) {
+      if (now > entry.expiresAt) {
+        this.store.delete(key);
+        removed += 1;
+      }
+    }
+    return removed;
+  }
 }
 
 /**

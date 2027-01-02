@@ -94,6 +94,7 @@ export class DownloadManager {
     this.deferreds.set(id, { d: deferred, task });
     if (restore?.paused) task.hold();
     this.queue.push(task);
+    this.queue.sort((a, b) => (a.requestPriority() - b.requestPriority()));
 
     this.events.emit("task-added", task.snapshot());
     this.schedule();
@@ -126,6 +127,21 @@ export class DownloadManager {
     return this.tasks.get(taskId)?.snapshot();
   }
 
+  /** Drops terminal task records immediately instead of waiting for the retention timer. */
+  pruneSettled(): number {
+    let removed = 0;
+    for (const [id, task] of this.tasks) {
+      if (task.status !== "completed" && task.status !== "failed" && task.status !== "cancelled") continue;
+      this.tasks.delete(id);
+      this.deferreds.delete(id);
+      for (const [dest, mapped] of this.byDest) {
+        if (mapped === id) this.byDest.delete(dest);
+      }
+      removed += 1;
+    }
+    return removed;
+  }
+
   stats(): ManagerStats {
     let speed = 0;
     for (const id of this.active) {
@@ -138,6 +154,15 @@ export class DownloadManager {
       completedTotal: this.completedTotal,
       failedTotal: this.failedTotal,
     };
+  }
+
+  setPriority(taskId: string, priority: number): boolean {
+    const task = this.tasks.get(taskId);
+    if (!task) return false;
+    task.setPriority(priority);
+    this.queue.sort((a, b) => a.requestPriority() - b.requestPriority());
+    this.schedule();
+    return true;
   }
 
   /** Dynamically update the max concurrent downloads. Triggers scheduling. */

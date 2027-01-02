@@ -13,6 +13,7 @@ import {
   type MarketSearchParams,
 } from "../api/marketApi";
 import { downloadsApi, healthApi, launchApi, playtimeApi, settingsApi } from "../api/launcherApi";
+import { newsApi } from "../api/newsApi";
 import { javaApi, loadersApi, systemApi, versionsApi, type VersionsFilter } from "../api/systemApi";
 import type {
   ContentKind,
@@ -48,6 +49,7 @@ export const qk = {
   contentDir: (id: string, kind: ContentKind) => ["instances", id, "content", kind, "dir"] as const,
   backups: (id: string) => ["instances", id, "backups"] as const,
   marketHome: ["market", "home"] as const,
+  news: ["news"] as const,
   marketSearch: (params: MarketSearchParams) => ["market", "search", params] as const,
   marketItem: (id: string) => ["market", "item", id] as const,
   marketVersions: (id: string) => ["market", "item", id, "versions"] as const,
@@ -525,6 +527,14 @@ export function useUploadContent(instanceId: MaybeAccessor<string>, kind: MaybeA
 }
 
 // ---- market ----
+
+export function useNews() {
+  return useQuery(() => ({
+    queryKey: qk.news,
+    queryFn: () => newsApi.feed(),
+    staleTime: 10 * 60_000,
+  }));
+}
 
 export function useMarketHome(
   filters?: MaybeAccessor<MarketHomeParams | undefined>,

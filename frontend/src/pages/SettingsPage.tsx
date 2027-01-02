@@ -13,6 +13,8 @@ import { APP_VERSION } from "../theme/tokens";
 import type { SettingsPayload } from "../api/types";
 import { appApi } from "../api/launcherApi";
 import { SystemLogPanel } from "../components/SystemLogPanel";
+import { OfficialMore } from "../features/OfficialGroup";
+import { DiskUsagePanel } from "../features/OfficialPanels";
 import {
   Badge,
   Button,
@@ -36,6 +38,7 @@ const SECTIONS = [
   { key: "downloads", icon: "download", label: "下载", hint: "并发与镜像" },
   { key: "advanced", icon: "code", label: "高级", hint: "全局 JVM 参数" },
   { key: "logs", icon: "article", label: "日志", hint: "客户端日志" },
+  { key: "utilities", icon: "handyman", label: "实用工具", hint: "换算、哈希与目录" },
 ] as const;
 
 type SettingsTab = (typeof SECTIONS)[number]["key"];
@@ -57,6 +60,8 @@ export function SettingsPage() {
   const [mirrorMode, setMirrorMode] = createSignal<SettingsPayload["mirrorMode"]>("auto");
   const [customMirrorBase, setCustomMirrorBase] = createSignal("");
   const [microsoftClientId, setMicrosoftClientId] = createSignal("");
+  const [speedLimit, setSpeedLimit] = createSignal(0);
+  const [httpProxy, setHttpProxy] = createSignal("");
   const [dirty, setDirty] = createSignal(false);
   const [searchParams, setSearchParams] = usePageSearchParams<{ tab?: string }>();
   const active = createMemo(() => parseTab(typeof searchParams.tab === "string" ? searchParams.tab : undefined));
@@ -71,6 +76,8 @@ export function SettingsPage() {
     setMirrorMode(data.mirrorMode ?? "auto");
     setCustomMirrorBase(data.customMirrorBase ?? "");
     setMicrosoftClientId(data.microsoftClientId ?? "");
+    setSpeedLimit(data.downloadSpeedLimitKBps ?? 0);
+    setHttpProxy(data.httpProxy ?? "");
     setDirty(false);
   });
 
@@ -86,6 +93,8 @@ export function SettingsPage() {
         mirrorMode: mirrorMode(),
         customMirrorBase: customMirrorBase().trim() ? customMirrorBase().trim() : null,
         microsoftClientId: microsoftClientId().trim() ? microsoftClientId().trim() : null,
+        downloadSpeedLimitKBps: speedLimit(),
+        httpProxy: httpProxy().trim() ? httpProxy().trim() : null,
       },
       {
         onSuccess: () => {
@@ -184,19 +193,48 @@ export function SettingsPage() {
             </Section>
           </Show>
 
-          <Show when={active() === "appearance"}><AppearanceSection /></Show>
+          <Show when={active() === "appearance"}>
+            <AppearanceSection />
+            <OfficialMore page="settings-appearance" label="外观工具" />
+          </Show>
           <Show when={active() === "workspace"}><WorkspaceSection /></Show>
 
           <Show when={active() === "java"}>
             <Section id="sec-java" icon="coffee" title="Java 运行时" hint="查看版本、下载 Temurin、设为默认或手动添加路径">
               <JavaRuntimePanel />
             </Section>
+            <OfficialMore page="settings-java" label="Java 工具" />
           </Show>
 
-          <Show when={active() === "about"}><AboutSection /></Show>
+          <Show when={active() === "about"}>
+            <AboutSection />
+            <OfficialMore page="settings-about" label="版本工具" />
+          </Show>
 
           <Show when={active() === "downloads"}>
             <Section id="sec-downloads" icon="download" title="下载" hint="并发连接与资源镜像">
+              <Row label="下载限速" description="0 表示不限速。限制会作用到后续下载的数据块。">
+                <div class="set-slider">
+                  <Slider
+                    value={speedLimit()}
+                    onChange={(value) => { setSpeedLimit(value); markDirty(); }}
+                    min={0}
+                    max={10240}
+                    step={128}
+                    format={(value) => value === 0 ? "不限速" : `${value} KB/s`}
+                    marks={[0, 1024, 4096, 10240]}
+                  />
+                </div>
+              </Row>
+              <Row label="HTTP 代理" description="填写后，启动器后续网络请求会带上该代理。留空表示直连。" wide>
+                <TextInput
+                  fullWidth
+                  value={httpProxy()}
+                  onInput={(event) => { setHttpProxy(event.currentTarget.value); markDirty(); }}
+                  placeholder="http://127.0.0.1:7890"
+                  aria-label="HTTP 代理"
+                />
+              </Row>
               <Row label="并发下载数" description="同时进行的文件下载数量；过高可能占用更多带宽。">
                 <div class="set-slider">
                   <Slider
@@ -236,6 +274,7 @@ export function SettingsPage() {
                 </Row>
               </Show>
             </Section>
+            <OfficialMore page="settings-downloads" label="下载源工具" />
           </Show>
 
           <Show when={active() === "advanced"}>
@@ -266,6 +305,16 @@ export function SettingsPage() {
             <Section id="sec-logs" icon="article" title="客户端日志" hint="后端运行日志的实时视图">
               <SystemLogPanel />
             </Section>
+            <OfficialMore page="settings-logs" label="诊断工具" />
+          </Show>
+
+          <Show when={active() === "utilities"}>
+            <OfficialMore page="settings-utilities" label="实用工具" />
+          </Show>
+
+          <Show when={active() === "general"}>
+            <DiskUsagePanel />
+            <OfficialMore page="settings-general" label="常规工具" />
           </Show>
         </div>
       </div>

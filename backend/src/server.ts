@@ -3,6 +3,7 @@ import { AppContainer } from "./container.js";
 import { buildApp } from "./app.js";
 import { loadOrCreateApiToken } from "./services/api-token.js";
 import { ensureSchema } from "./infrastructure/database/ensure-schema.js";
+import { startIdleMemoryTrim } from "./core/memory/memory-trim.js";
 
 async function main(): Promise<void> {
   const config = loadConfig();
@@ -46,9 +47,16 @@ async function main(): Promise<void> {
   }
 
   const app = await buildApp(container);
+  const idleTrim = startIdleMemoryTrim(container);
+  app.addHook("onRequest", async (req) => {
+    const url = req.url.split("?")[0] ?? "";
+    if (url === "/api/v1/health" || url === "/api/v1/system/memory" || url === "/api/v1/system/memory/trim") return;
+    idleTrim.touch();
+  });
 
   const shutdown = async (signal: string): Promise<void> => {
     container.logger.info({ signal }, "shutting down");
+    idleTrim.stop();
     try {
       await app.close();
     } finally {

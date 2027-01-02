@@ -6,8 +6,8 @@ import { scaleTokens } from "./scale";
 
 const cards = ".instance-card,.market-card,.home-row,.instance-row,.fk-card--interactive";
 const controls = `button,a[href],summary,[role=button],[role=option],.fk-check-row,.fk-switch-row,${cards}`;
-const down = { w: 47, z: 0.89 };
-const release = { w: 27, z: 0.66 };
+const down = { w: 52, z: 0.9 };
+const release = { w: 32, z: 0.72 };
 type State = { spring: FlowSpring; stop?: () => void };
 
 function hostFor(target: EventTarget | null): HTMLElement | null {
@@ -54,7 +54,8 @@ export function bindScaleMotion(): () => void {
     spring.config = held ? down : release;
     spring.target = 1 + ((held ? press : el === hovered ? hover : 1) - 1) * amount;
     if (held && !el.hasAttribute("data-pressed")) {
-      spring.velocity = Math.min(spring.velocity, (spring.target - 1) * 25);
+      spring.value = spring.target;
+      spring.velocity = 0;
     }
     el.toggleAttribute("data-pressed", held);
     if (state.stop) return;
@@ -116,7 +117,7 @@ export function bindScaleMotion(): () => void {
   }, opts);
   window.addEventListener("click", e => {
     if (!(e.target instanceof Element)) return;
-    const icon = e.target.closest("button:not(:disabled)")?.querySelector("svg,.material-symbols-rounded");
+    const icon = e.target.closest("button:not(:disabled)")?.querySelector("svg");
     if (icon && e.target.closest(".market-card__star,.instance-card__tools .fk-icon-btn,.fk-chip,.tb__ghost,.theme-option")) {
       animateSurface(icon, { scale: "0.76", rotate: "-9deg" }, { scale: "1", rotate: "0deg" }, "lift", 310);
     }

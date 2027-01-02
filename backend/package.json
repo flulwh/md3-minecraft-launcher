@@ -1,6 +1,6 @@
 {
   "name": "minecraft-launcher-backend",
-  "version": "1.0.1",
+  "version": "1.2.2",
   "description": "Professional Minecraft Launcher Runtime backend - Fastify API + Launcher Core",
   "private": true,
   "engines": {

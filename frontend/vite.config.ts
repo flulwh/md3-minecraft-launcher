@@ -1,6 +1,5 @@
 import { defineConfig, loadEnv, type ProxyOptions } from "vite";
 import solid from "vite-plugin-solid";
-import react from "@vitejs/plugin-react";
 import electron from "vite-plugin-electron/simple";
 import fs from "node:fs";
 import path from "node:path";
@@ -86,9 +85,6 @@ function createTokenInjector(env: Record<string, string | undefined>, frontendRo
   };
 }
 
-/** React (Fabric Kit) sources: only the verbatim registry components under components/fabricui. */
-const FABRIC_REACT_RE = /[\\/]components[\\/]fabricui[\\/].*\.tsx$/;
-
 export default defineConfig(({ mode }) => {
   const frontendRoot = __dirname;
   // PROJECT-LEVEL: read LAUNCHER_* / DATA_DIR from frontend/.env* as well as process.env.
@@ -113,11 +109,7 @@ export default defineConfig(({ mode }) => {
   return {
     base: "./",
     plugins: [
-      // Two JSX runtimes: the app is SolidJS, while Fabric Kit components
-      // (src/components/fabricui) are copied verbatim from the upstream React
-      // registry and run on React 19. Keep the two sets of files strictly apart.
-      solid({ exclude: [FABRIC_REACT_RE] }),
-      react({ include: FABRIC_REACT_RE }),
+      solid(),
       ...(process.env.VITE_WEB_ONLY ? [] : [electron({
         main: { entry: "electron/main.ts" },
         preload: { input: path.resolve(__dirname, "electron/preload.ts") },
@@ -132,6 +124,20 @@ export default defineConfig(({ mode }) => {
         "/covers": { target: "http://127.0.0.1:8787", changeOrigin: true },
       },
     },
-    build: { target: "chrome130" },
+    build: {
+      target: "chrome130",
+      cssMinify: true,
+      sourcemap: false,
+      reportCompressedSize: false,
+      modulePreload: { polyfill: false },
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes("canvaskit-wasm")) return "skia";
+            if (id.includes("lucide-solid")) return "icons";
+          },
+        },
+      },
+    },
   };
 });

@@ -1,3 +1,5 @@
+import { motionAllows } from "../fluid/prefs";
+
 export const RIPPLE_HOST_SELECTOR = [
   "button:not(:disabled)",
   "a.fk-btn",
@@ -18,8 +20,23 @@ export const RIPPLE_HOST_SELECTOR = [
   ".fk-sidebar__account",
   ".fk-sidebar__collapse",
   ".fk-statusbar__account",
+  ".fk-topnav__item",
+  ".fk-dock__account",
+  ".board-link",
+  ".home-news__row",
+  ".home-packs__item",
   ".fk-segmented__option",
   ".fk-tabs__tab",
+].join(",");
+
+/** Chrome destinations already have the Fluid pill or a quiet press; skip ink. */
+const QUIET_RIPPLE_SELECTOR = [
+  ".fk-topnav__item",
+  ".fk-dock__account",
+  ".fk-dock__empty",
+  ".fk-dock__chip",
+  ".fk-dock__quick-btn",
+  ".official-more__toggle",
 ].join(",");
 
 export interface RippleGeometry {
@@ -50,12 +67,12 @@ export function findRippleHost(target: EventTarget | null): HTMLElement | null {
 }
 
 export function motionAllowsRipple(root: HTMLElement = document.documentElement): boolean {
-  const motion = root.dataset.motion;
-  if (motion === "reduced" || motion === "off") return false;
-  return !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  return motionAllows(root);
 }
 
 export function spawnRipple(host: HTMLElement, clientX: number, clientY: number): void {
+  if (!motionAllowsRipple()) return;
+  if (host.matches(QUIET_RIPPLE_SELECTOR)) return;
   const rect = host.getBoundingClientRect();
   if (rect.width < 2 || rect.height < 2) return;
   const { x, y, size } = rippleGeometry(rect, clientX, clientY);

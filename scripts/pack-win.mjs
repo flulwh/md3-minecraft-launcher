@@ -88,6 +88,16 @@ function pruneBackendModules(modulesDir) {
     }
   }
   for (const file of walkFiles(modulesDir)) {
+    if (/\.wasm-base64\.(js|mjs)$/i.test(file) || /query_engine_bg|query_compiler_bg/i.test(file)) {
+      fs.rmSync(file, { force: true });
+    }
+  }
+  const engines = path.join(modulesDir, "@prisma", "engines");
+  if (fs.existsSync(engines)) {
+    const cache = path.join(engines, "node_modules");
+    if (fs.existsSync(cache)) rimraf(cache);
+  }
+  for (const file of walkFiles(modulesDir)) {
     if (/\.(map|md|markdown)$/i.test(file) || /(?:^|[\\/])(?:README|CHANGELOG|LICENSE)(?:\.|$)/i.test(file)) {
       fs.rmSync(file, { force: true });
     }

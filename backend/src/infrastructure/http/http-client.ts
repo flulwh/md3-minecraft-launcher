@@ -8,7 +8,7 @@ export interface HttpResult<T = unknown> {
   body: T;
 }
 
-const DEFAULT_USER_AGENT = "flu-launcher/1.0.0";
+const DEFAULT_USER_AGENT = "flu-launcher/1.2.2";
 const MAX_REDIRECTS = 5;
 const SENSITIVE_REDIRECT_HEADERS = new Set([
   "authorization",

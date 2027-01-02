@@ -2,6 +2,7 @@ import { createSignal, For, onMount, Show, type JSX } from "solid-js";
 import { AppIcon } from "../design-system/AppIcon";
 import { Button, EmptyState, TextInput, cx } from "../fabrickit";
 import { serverApi } from "../api/launcherApi";
+import { toolkitApi } from "../api/toolkitApi";
 import type { ServerStatus } from "../api/types";
 import { startLaunch } from "../lib/actions";
 import { toastStore } from "../stores/toastStore";
@@ -97,7 +98,20 @@ export function ServerStatusCard(props: { instanceId?: string }): JSX.Element {
   };
 
   onMount(() => {
-    if (servers().length > 0) void pingAll();
+    void toolkitApi.run("servers.list").then((result) => {
+      const remote = Array.isArray(result.data) ? result.data as Array<{ address: string }> : [];
+      if (servers().length === 0 && remote.length > 0) {
+        const parsed = remote
+          .map((item) => parseServerAddress(item.address))
+          .filter((item): item is ServerEntry => !("error" in item));
+        if (parsed.length > 0) {
+          setServers(parsed);
+          saveServers(parsed);
+        }
+      }
+    }).catch(() => undefined).finally(() => {
+      if (servers().length > 0) void pingAll();
+    });
   });
 
   const addServer = (): void => {
@@ -113,6 +127,7 @@ export function ServerStatusCard(props: { instanceId?: string }): JSX.Element {
     const next = [...servers(), parsed];
     setServers(next);
     saveServers(next);
+    void toolkitApi.run("servers.save", { name: parsed.host, address: connectTarget(parsed) }).catch(() => undefined);
     setHostInput("");
     setError(null);
     void ping(parsed);

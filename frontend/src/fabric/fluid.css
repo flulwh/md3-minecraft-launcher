@@ -2332,7 +2332,7 @@ html[data-fluid-motion="on"] .md-ripple {
    ========================================================================== */
 
 /* Route visibility is a discrete state change. Only the visible content animates. */
-.keep-alive-page:not([data-page-active]) {
+.keep-alive-page:not([data-page-active]):not([data-page-leaving]) {
   content-visibility: hidden;
   contain-intrinsic-size: 0;
   block-size: 0;

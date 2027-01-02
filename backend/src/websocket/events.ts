@@ -24,6 +24,7 @@ export const Events = {
   CONTENT_CHANGED: "content.changed",
   JAVA_SCAN_DONE: "java.scan.done",
   PROVISIONING_FAILED: "provisioning.failed",
+  MEMORY_TRIM: "memory.trim",
 } as const;
 
 export interface MinecraftLogData {

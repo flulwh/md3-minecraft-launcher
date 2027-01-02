@@ -37,11 +37,14 @@ export function CommandPalette(): JSX.Element {
       { id: "nav-home", icon: "home", label: "前往启动页", group: "页面", run: () => navigate("/") },
       { id: "nav-instances", icon: "widgets", label: "前往实例", group: "页面", run: () => navigate("/instances") },
       { id: "nav-marketplace", icon: "storefront", label: "前往市场", group: "页面", run: () => navigate("/marketplace") },
-      { id: "nav-downloads", icon: "download", label: "前往下载", group: "页面", run: () => navigate("/downloads") },
+      { id: "nav-downloads", icon: "download", label: "前往下载", group: "页面", run: () => navigate("/marketplace") },
+      { id: "nav-tasks", icon: "downloading", label: "前往下载任务", group: "页面", run: () => navigate("/downloads") },
+      { id: "nav-multiplayer", icon: "public", label: "前往联机", group: "页面", run: () => navigate("/multiplayer") },
       { id: "nav-accounts", icon: "person", label: "前往账户", group: "页面", run: () => navigate("/accounts") },
       { id: "nav-studio", icon: "auto_fix", label: "前往工作室", hint: "集合、统计与工具", group: "页面", run: () => navigate("/studio") },
       { id: "nav-settings", icon: "settings", label: "前往设置", group: "页面", run: () => navigate("/settings") },
       { id: "nav-help", icon: "help", label: "前往帮助", hint: "安装、导入与排查", group: "页面", run: () => navigate("/help") },
+      { id: "nav-utilities", icon: "handyman", label: "前往实用工具", hint: "设置页中的换算、哈希与目录", group: "页面", run: () => navigate("/settings?tab=utilities") },
     ];
     const actions: Command[] = [
       {

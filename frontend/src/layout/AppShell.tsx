@@ -1,13 +1,13 @@
 import { Toaster } from "../fabrickit";
 import { ShortcutDialog } from "../components/ShortcutDialog";
 import { useLocation, useNavigate } from "@solidjs/router";
-import { createEffect, createSignal, For, on, onCleanup, onMount, Show, type JSX } from "solid-js";
+import { createEffect, createSignal, For, lazy, on, onCleanup, onMount, Show, Suspense, type JSX } from "solid-js";
 import { KeepAliveOutlet, prefetchKeepAlivePages } from "./KeepAlivePages";
 import type { DownloadProgressData, EventEnvelope } from "../api/types";
 import { CommandPalette } from "./CommandPalette";
-import { Sidebar } from "./Sidebar";
-import { StatusBar } from "./StatusBar";
+import { LaunchDock } from "./LaunchDock";
 import { TitleBar } from "./TitleBar";
+const SkiaShell = lazy(() => import("../skia/SkiaShell").then((mod) => ({ default: mod.SkiaShell })));
 import { downloadStore } from "../stores/downloadStore";
 import { installStore } from "../stores/installStore";
 import { launchStore } from "../stores/launchStore";
@@ -25,6 +25,7 @@ import { marketStore } from "../stores/marketStore";
 import { bindActions, startLaunch } from "../lib/actions";
 import { APP_NAME } from "../theme/tokens";
 import { UpdatePrompt } from "../components/UpdatePrompt";
+import { MemoryCleanBanner } from "../components/MemoryCleanBanner";
 
 export function dispatchWsEvent(env: EventEnvelope, qc: ReturnType<typeof useQueryClient>): void {
   switch (env.type) {
@@ -160,9 +161,10 @@ export function dispatchWsEvent(env: EventEnvelope, qc: ReturnType<typeof useQue
 function pageTitle(path: string): string {
   if (path === "/") return "启动";
   if (path.startsWith("/instances/")) return "实例详情";
-  if (path.startsWith("/instances")) return "实例";
-  if (path.startsWith("/marketplace")) return "市场";
-  if (path.startsWith("/downloads")) return "下载";
+  if (path.startsWith("/instances")) return "游戏";
+  if (path.startsWith("/marketplace")) return "下载";
+  if (path.startsWith("/downloads")) return "下载任务";
+  if (path.startsWith("/multiplayer")) return "联机";
   if (path.startsWith("/studio")) return "工作室";
   if (path.startsWith("/accounts")) return "账户";
   if (path.startsWith("/help")) return "帮助";
@@ -298,10 +300,29 @@ export function AppShell(_props: { children?: JSX.Element }): JSX.Element {
           return;
         }
       }
+      if (!typing && e.key === "Enter" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+        const target = e.target as HTMLElement | null;
+        if (target && (["INPUT", "TEXTAREA", "SELECT", "BUTTON", "A"].includes(target.tagName) || target.isContentEditable)) return;
+        if (document.querySelector("[role='dialog'], [role='listbox']")) return;
+        const selected = uiStore.getState().currentInstanceId;
+        if (!selected) return;
+        e.preventDefault();
+        void startLaunch(selected);
+        return;
+      }
       if (!typing && e.key === "?" && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         setShortcutsOpen(true);
         return;
+      }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !typing) {
+        const routes = ["/", "/instances", "/marketplace", "/multiplayer", "/studio", "/settings"];
+        const index = Number(e.key) - 1;
+        if (index >= 0 && index < routes.length) {
+          e.preventDefault();
+          navigate(routes[index]!);
+          return;
+        }
       }
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
         if (e.key.toLowerCase() === "k") {
@@ -311,12 +332,14 @@ export function AppShell(_props: { children?: JSX.Element }): JSX.Element {
         }
         if (e.key === "Enter") {
           const target = e.target as HTMLElement | null;
-          if (target && (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable)) return;
+          if (target && (["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(target.tagName) || target.isContentEditable)) return;
+          if (document.querySelector("[role='dialog']")) return;
           e.preventDefault();
+          const selected = uiStore.getState().currentInstanceId;
           const history = qc.getQueryData<{ sessions: { instanceId: string; startedAt: string }[] }>(
             [...qk.historySessions],
           );
-          const last = history?.sessions?.[0]?.instanceId;
+          const last = selected ?? history?.sessions?.[0]?.instanceId;
           if (last) void startLaunch(last);
         }
       }
@@ -327,12 +350,14 @@ export function AppShell(_props: { children?: JSX.Element }): JSX.Element {
 
   return (
     <div class="fk-shell">
+      <Suspense fallback={null}>
+        <SkiaShell />
+      </Suspense>
       <a class="fk-skip" href="#main-content" onClick={(event) => { event.preventDefault(); mainEl?.focus(); }}>
         跳转到主要内容
       </a>
       <TitleBar />
       <div class="fk-shell__body">
-        <Sidebar />
         <main
           class="fk-main"
           id="main-content"
@@ -342,10 +367,11 @@ export function AppShell(_props: { children?: JSX.Element }): JSX.Element {
           <KeepAliveOutlet />
         </main>
       </div>
-      <StatusBar />
+      <LaunchDock />
       <CommandPalette />
       <ShortcutDialog open={shortcutsOpen()} onClose={() => setShortcutsOpen(false)} />
       <UpdatePrompt />
+      <MemoryCleanBanner />
       <Toaster />
     </div>
   );

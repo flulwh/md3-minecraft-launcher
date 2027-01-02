@@ -17,6 +17,12 @@ export async function settingsRoutes(app: FastifyInstance, c: AppContainer): Pro
     if (body.downloadConcurrency !== undefined) {
       c.downloadManager.setConcurrency(body.downloadConcurrency);
     }
+    if (body.downloadSpeedLimitKBps !== undefined) {
+      await c.toolkit.run("downloads.speedLimit", { kBps: body.downloadSpeedLimitKBps });
+    }
+    if (body.httpProxy !== undefined) {
+      await c.toolkit.run("proxy.set", { url: body.httpProxy ?? "" });
+    }
 
     return ok(reply, result);
   });

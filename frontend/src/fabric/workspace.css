@@ -1,0 +1,126 @@
+/* BoardUI-style workspace: sidebar, tools table, overview cards. */
+
+.fk-shell__body {
+  display: flex;
+  min-height: 0;
+}
+
+.fk-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.tools-stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.tools-stat {
+  padding: 12px 14px;
+}
+
+.tools-stat small {
+  display: block;
+  opacity: 0.7;
+}
+
+.tools-stat strong {
+  font-size: 20px;
+}
+
+.tools-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.tools-areas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tools-area,
+.tools-run {
+  border: 1px solid color-mix(in srgb, var(--fabric-border, #c9d7d0) 80%, transparent);
+  background: var(--fabric-surface, #fff);
+  border-radius: 8px;
+  min-height: 32px;
+  padding: 0 10px;
+  cursor: pointer;
+}
+
+.tools-area[data-active] {
+  background: color-mix(in srgb, var(--fabric-accent, #4d7945) 16%, transparent);
+}
+
+.tools-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(240px, 0.8fr);
+  gap: 12px;
+}
+
+.tools-table {
+  border: 1px solid color-mix(in srgb, var(--fabric-border, #c9d7d0) 80%, transparent);
+  border-radius: 10px;
+  overflow: auto;
+  max-height: calc(100vh - 320px);
+}
+
+.tools-table__head,
+.tools-table__row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 64px 72px;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+}
+
+.tools-table__head {
+  position: sticky;
+  top: 0;
+  background: var(--fabric-surface, #fff);
+  font-size: 12px;
+  opacity: 0.75;
+}
+
+.tools-table__row {
+  border-top: 1px solid color-mix(in srgb, var(--fabric-border, #c9d7d0) 70%, transparent);
+}
+
+.tools-table__row small {
+  display: block;
+  opacity: 0.7;
+}
+
+.tools-result {
+  padding: 14px;
+}
+
+.tools-result pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 420px;
+  overflow: auto;
+  font-size: 12px;
+}
+
+.tools-empty {
+  padding: 16px;
+}
+
+[data-contrast="high"] .fk-topnav,
+[data-contrast="high"] .tools-table,
+[data-contrast="high"] .board-card {
+  border-color: currentColor;
+}
+
+@media (max-width: 1100px) {
+  .tools-stats,
+  .tools-layout {
+    grid-template-columns: 1fr;
+  }
+}
